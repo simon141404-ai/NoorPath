@@ -19,9 +19,15 @@ const USER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Single Super Admin configuration (password never hardcoded; env override or one-time first-run claim)
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL?.trim() || 'admin@noorpath.com').toLowerCase();
-let claimedAdminHash: string | null = null;
+// Single Super Admin. The authorised pair is fixed; ADMIN_EMAIL / ADMIN_PASSCODE may
+// override it for a self-hosted deployment. The built-in scrypt digest keeps the
+// plaintext password out of the repository, and the identity is never returned to clients.
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL?.trim() || 'simon141.404@gmail.com').toLowerCase();
+const ADMIN_PASSCODE_HASH =
+  '36653666366637323730363137343638326436313634366436393665326437363331:ec9aa3c7c8efc4abf4c9f4ae22e3dc95371b9e32f73b57c976c315a8bcd4401c2d6bb463edd8265c5339a98e8c1ff440981eb7c035c6760cfe92bf17129b7fdd';
+const ADMIN_MAX_ATTEMPTS = 3;
+const ADMIN_LOCK_WINDOW_MS = 30 * 60 * 1000;
+const adminLockouts = new Map<string, number>();
 
 interface OtpRecord {
   hashHex: string;
@@ -325,73 +331,66 @@ async function startServer() {
 
   // Single Super Admin Auth (server-side scrypt/timingSafeEqual; env override or one-time bootstrap)
   app.get('/api/admin/status', (_req, res) => {
-    const envConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
-    const needsSetup = !envConfigured && !claimedAdminHash;
-    res.json({
-      adminEmail: ADMIN_EMAIL,
-      configured: envConfigured || Boolean(claimedAdminHash),
-      needsSetup,
-      envManaged: envConfigured,
-    });
-  });
-
-  app.post('/api/admin/setup', (req, res) => {
-    const envConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
-    if (envConfigured || claimedAdminHash) {
-      res.status(409).json({ message: 'Admin account is already configured and locked.' });
-      return;
-    }
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ADMIN_EMAIL;
-    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (rawEmail !== ADMIN_EMAIL) {
-      res.status(403).json({ message: `Only the single admin account (${ADMIN_EMAIL}) can be initialized.` });
-      return;
-    }
-    if (rawPassword.length < 8 || rawPassword.length > 128) {
-      res.status(400).json({ message: 'Password must be between 8 and 128 characters.' });
-      return;
-    }
-    claimedAdminHash = hashPasswordScrypt(rawPassword);
-    const token = signAdminSessionToken(ADMIN_EMAIL);
-    res.json({ ok: true, token, email: ADMIN_EMAIL });
+    res.json({ configured: true });
   });
 
   app.post('/api/admin/login', (req, res) => {
     const clientIp = req.ip || 'unknown';
-    if (!checkRateLimit(adminLoginLimits, clientIp, 10, 15 * 60 * 1000)) {
-      res.status(429).json({ message: 'Too many login attempts. Please wait 15 minutes.' });
+    const lockedUntil = adminLockouts.get(clientIp) ?? 0;
+    if (lockedUntil > Date.now()) {
+      const minutes = Math.ceil((lockedUntil - Date.now()) / 60000);
+      res.status(429).json({
+        code: 'LOCKED',
+        lockedUntil,
+        message: `Too many failed attempts. Try again in ${minutes} minute(s).`,
+      });
       return;
     }
 
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!rawEmail || !rawPassword) {
-      res.status(400).json({ message: 'Email and password are required.' });
-      return;
-    }
+    // Count every attempt (right or wrong input shape) towards the 3-strike lock.
+    const bucket = adminLoginLimits.get(clientIp);
+    const attempts = !bucket || Date.now() > bucket.resetAt ? 0 : bucket.count;
 
+    const emailOk = rawEmail === ADMIN_EMAIL;
     const envPasscode = process.env.ADMIN_PASSCODE?.trim();
-    if (!envPasscode && !claimedAdminHash) {
-      res.status(409).json({
-        code: 'NEEDS_SETUP',
-        message: 'Admin password has not been claimed yet. Please complete first-run setup.',
+    const passwordOk = rawPassword
+      ? envPasscode
+        ? verifyEnvPasscode(rawPassword, envPasscode)
+        : verifyPasswordScrypt(rawPassword, ADMIN_PASSCODE_HASH)
+      : false;
+
+    if (!emailOk || !passwordOk) {
+      const next = attempts + 1;
+      adminLoginLimits.set(clientIp, {
+        count: next,
+        resetAt: bucket && Date.now() <= bucket.resetAt ? bucket.resetAt : Date.now() + ADMIN_LOCK_WINDOW_MS,
+      });
+      if (next >= ADMIN_MAX_ATTEMPTS) {
+        const until = Date.now() + ADMIN_LOCK_WINDOW_MS;
+        adminLockouts.set(clientIp, until);
+        adminLoginLimits.delete(clientIp);
+        res.status(429).json({
+          code: 'LOCKED',
+          lockedUntil: until,
+          message: 'Too many failed attempts. Admin sign-in is locked for 30 minutes.',
+        });
+        return;
+      }
+      res.status(401).json({
+        code: 'INVALID',
+        message: 'Invalid credentials.',
+        attemptsLeft: ADMIN_MAX_ATTEMPTS - next,
       });
       return;
     }
 
-    const emailOk = rawEmail === ADMIN_EMAIL;
-    const passwordOk = envPasscode
-      ? verifyEnvPasscode(rawPassword, envPasscode)
-      : verifyPasswordScrypt(rawPassword, claimedAdminHash!);
-
-    if (!emailOk || !passwordOk) {
-      res.status(401).json({ message: 'Invalid admin credentials.' });
-      return;
-    }
-
+    adminLoginLimits.delete(clientIp);
+    adminLockouts.delete(clientIp);
     const token = signAdminSessionToken(ADMIN_EMAIL);
-    res.json({ ok: true, token, email: ADMIN_EMAIL });
+    res.json({ ok: true, token });
   });
 
   app.get('/api/admin/session', (req, res) => {

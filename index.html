@@ -32,7 +32,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tiro+Bangla:ital@0;1&display=swap"
       rel="stylesheet"
     />
     <script type="application/ld+json">
@@ -52,6 +52,33 @@
       }
     </script>
     <link rel="stylesheet" href="/src/index.css" />
+    <script>
+      // Applies the last saved reader theme before first paint so the page never flashes default colours.
+      (function () {
+        try {
+          var raw = localStorage.getItem('noorpath_reader_boot_v1');
+          if (!raw) return;
+          var boot = JSON.parse(raw);
+          var html = document.documentElement;
+          if (boot.tokens) {
+            for (var key in boot.tokens) {
+              if (Object.prototype.hasOwnProperty.call(boot.tokens, key)) {
+                html.style.setProperty(key, boot.tokens[key]);
+              }
+            }
+          }
+          if (boot.isDark) html.classList.add('dark');
+          if (boot.font) html.dataset.readerFont = boot.font;
+          if (boot.scale) {
+            html.style.setProperty('--np-reader-scale', String(boot.scale / 100));
+            html.style.fontSize = (16 * boot.scale) / 100 + 'px';
+          }
+          if (boot.leading) html.style.setProperty('--np-reading-leading', String(boot.leading));
+        } catch (e) {
+          /* first visit or disabled storage */
+        }
+      })();
+    </script>
   </head>
   <body class="bg-[var(--np-bg)] text-[var(--np-text)] antialiased selection:bg-[#0C4A3A]/15 selection:text-[#0C4A3A] dark:selection:bg-[#D7AE62]/25 dark:selection:text-[#F4E7C5]">
     <div id="app"></div>

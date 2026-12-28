@@ -1,5 +1,6 @@
 import { BANGLADESH_CITIES, CALC_METHODS } from '../constants';
 import { icons } from '../components/icons';
+import { THEME_PRESETS } from '../core/themes';
 import { escapeHtml, t } from '../core/i18n';
 import {
   addRecentSearch,
@@ -389,9 +390,11 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
           <div>
             <label for="st-theme" class="block text-xs font-semibold text-[var(--np-text-secondary)] mb-1.5">${t(lang, 'থিম', 'Appearance')}</label>
             <select id="st-theme" class="w-full h-11 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-sm">
-              <option value="light" ${prefs.theme === 'light' ? 'selected' : ''}>${t(lang, 'হালকা (আইভরি)', 'Light (Ivory)')}</option>
-              <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>${t(lang, 'ডার্ক (গভীর পান্না)', 'Dark (Emerald Navy)')}</option>
-              <option value="system" ${prefs.theme === 'system' ? 'selected' : ''}>${t(lang, 'সিস্টেম অনুযায়ী', 'Match System')}</option>
+              <option value="auto" ${prefs.autoTheme ? 'selected' : ''}>${t(lang, 'অটো — ডিভাইস অনুযায়ী', 'Auto — match device')}</option>
+              ${THEME_PRESETS.map(
+                (preset) =>
+                  `<option value="${preset.id}" ${!prefs.autoTheme && prefs.themePreset === preset.id ? 'selected' : ''}>${lang === 'bn' ? preset.labelBn : preset.labelEn}${preset.isDark ? ' (Dark)' : ''}</option>`
+              ).join('')}
             </select>
           </div>
           <div>
@@ -458,9 +461,6 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
           <button type="button" id="btn-reset-data" class="px-4 py-2 rounded-lg border border-[var(--np-danger)]/40 text-[var(--np-danger)] text-xs font-semibold hover:bg-[var(--np-danger-soft)]">${t(lang, 'সব স্থানীয় ডেটা মুছুন', 'Delete All Local Data')}</button>
         </div>
         <div id="settings-feedback" class="text-xs text-[var(--np-primary)]"></div>
-        <p class="pt-3 border-t border-[var(--np-border)] text-[11px] text-[var(--np-text-muted)]">
-          <a href="/admin" class="hover:text-[var(--np-primary)] hover:underline">${t(lang, 'সম্পাদকীয় পর্যালোচনা টুল (লোকাল ডেমো)', 'Editorial review tool (local demo)')}</a>
-        </p>
       </section>
     </div>
   `;
@@ -469,7 +469,11 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
     html,
     mount(el: HTMLElement) {
       el.querySelector('#st-lang')?.addEventListener('change', (e) => updatePrefs({ language: (e.target as HTMLSelectElement).value as Language }));
-      el.querySelector('#st-theme')?.addEventListener('change', (e) => updatePrefs({ theme: (e.target as HTMLSelectElement).value as ThemeMode }));
+      el.querySelector('#st-theme')?.addEventListener('change', (e) => {
+        const value = (e.target as HTMLSelectElement).value;
+        if (value === 'auto') updatePrefs({ autoTheme: true });
+        else updatePrefs({ themePreset: value, autoTheme: false });
+      });
       el.querySelector('#st-city')?.addEventListener('change', (e) => updatePrefs({ cityId: (e.target as HTMLSelectElement).value, customLat: undefined, customLng: undefined }));
       el.querySelector('#st-asr')?.addEventListener('change', (e) => updatePrefs({ asrMethod: (e.target as HTMLSelectElement).value as AsrMethod }));
       el.querySelector('#st-method')?.addEventListener('change', (e) => updatePrefs({ calcMethod: (e.target as HTMLSelectElement).value as CalcMethodId }));

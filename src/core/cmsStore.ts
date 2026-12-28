@@ -1,6 +1,7 @@
 import { APP_IMAGES, BRAND } from '../constants';
 import { DAILY_HADITH, DUAS } from '../data/duaHadithData';
 import { DAILY_VERSE } from '../data/quranData';
+import { requireAdminSession } from './auth';
 import { todayISO } from './calculations';
 
 export type CmsPostCategory = 'কুরআন' | 'হাদিস' | 'জীবনী' | 'ইতিহাস' | 'লাইব্রেরি';
@@ -273,6 +274,12 @@ export function createDefaultCmsConfig(): CmsConfig {
   };
 }
 
+
+/** CMS writes require a live super admin session; everything else is a no-op. */
+function cmsWriteAllowed(): boolean {
+  return requireAdminSession();
+}
+
 let cmsConfig: CmsConfig = createDefaultCmsConfig();
 const cmsListeners = new Set<() => void>();
 
@@ -363,6 +370,7 @@ export function applySeoMeta() {
 }
 
 export function saveCmsPost(post: CmsPost) {
+  if (!cmsWriteAllowed()) return;
   const exists = cmsConfig.posts.some((p) => p.id === post.id);
   cmsConfig = {
     ...cmsConfig,
@@ -374,6 +382,7 @@ export function saveCmsPost(post: CmsPost) {
 }
 
 export function deleteCmsPost(id: string) {
+  if (!cmsWriteAllowed()) return;
   const found = cmsConfig.posts.find((p) => p.id === id);
   cmsConfig = {
     ...cmsConfig,
@@ -383,6 +392,7 @@ export function deleteCmsPost(id: string) {
 }
 
 export function updateDailyCards(patch: Partial<CmsConfig['dailyCards']>) {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = {
     ...cmsConfig,
     dailyCards: {
@@ -395,6 +405,7 @@ export function updateDailyCards(patch: Partial<CmsConfig['dailyCards']>) {
 }
 
 export function updateCmsLayout(patch: Partial<CmsConfig['layout']>) {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = {
     ...cmsConfig,
     layout: {
@@ -409,6 +420,7 @@ export function updateCmsLayout(patch: Partial<CmsConfig['layout']>) {
 }
 
 export function addCmsMedia(label: string, url: string) {
+  if (!cmsWriteAllowed()) return;
   const item: CmsMediaItem = {
     id: `m-${Date.now()}`,
     label: label.trim() || 'মিডিয়া ছবি',
@@ -420,6 +432,7 @@ export function addCmsMedia(label: string, url: string) {
 }
 
 export function deleteCmsMedia(id: string) {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = { ...cmsConfig, media: cmsConfig.media.filter((m) => m.id !== id) };
   persistAndNotify('মিডিয়া লাইব্রেরি থেকে ছবি মুছে ফেলা হয়েছে');
 }
@@ -448,6 +461,7 @@ export function recordSignedInUser(email: string, displayName: string, provider:
 }
 
 export function removeCmsUser(email: string) {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = {
     ...cmsConfig,
     users: cmsConfig.users.filter((u) => u.email.toLowerCase() !== email.trim().toLowerCase()),
@@ -456,6 +470,7 @@ export function removeCmsUser(email: string) {
 }
 
 export function updateCmsSeo(patch: Partial<CmsConfig['seo']>) {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = { ...cmsConfig, seo: { ...cmsConfig.seo, ...patch } };
   persistAndNotify('SEO মেটা সেটিংস আপডেট করা হয়েছে');
 }
@@ -465,6 +480,7 @@ export function exportCmsJson(): string {
 }
 
 export function importCmsJson(raw: string): boolean {
+  if (!cmsWriteAllowed()) return false;
   try {
     const parsed = JSON.parse(raw) as Partial<CmsConfig>;
     if (!parsed || typeof parsed !== 'object' || (!Array.isArray(parsed.posts) && !parsed.layout)) {
@@ -511,7 +527,8 @@ export function getTafsirOverride(surahNumber: number, ayahNumber: number, tafsi
   );
 }
 
-export function saveTafsirOverride(entry: Omit<CmsTafsirOverride, 'id' | 'updatedAt'>): CmsTafsirOverride {
+export function saveTafsirOverride(entry: Omit<CmsTafsirOverride, 'id' | 'updatedAt'>): CmsTafsirOverride | null {
+  if (!cmsWriteAllowed()) return null;
   const existing = cmsConfig.tafsirOverrides.find(
     (o) => o.surahNumber === entry.surahNumber && o.ayahNumber === entry.ayahNumber && o.tafsirId === entry.tafsirId
   );
@@ -534,6 +551,7 @@ export function saveTafsirOverride(entry: Omit<CmsTafsirOverride, 'id' | 'update
 }
 
 export function deleteTafsirOverride(id: string) {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = {
     ...cmsConfig,
     tafsirOverrides: cmsConfig.tafsirOverrides.filter((o) => o.id !== id),
@@ -542,6 +560,7 @@ export function deleteTafsirOverride(id: string) {
 }
 
 export function resetCmsConfig() {
+  if (!cmsWriteAllowed()) return;
   cmsConfig = createDefaultCmsConfig();
   persistAndNotify('CMS ফ্যাক্টরি ডিফল্টে রিসেট করা হয়েছে');
 }

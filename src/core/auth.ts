@@ -20,10 +20,9 @@ export interface AuthState {
 
 export interface AdminAuthState {
   checked: boolean;
-  adminEmail: string;
-  needsSetup: boolean;
-  envManaged: boolean;
+  configured: boolean;
   authenticated: boolean;
+  sessionExpiresAt: number | null;
 }
 
 type AuthListener = (state: AuthState) => void;
@@ -45,10 +44,9 @@ let currentState: AuthState = {
 
 let currentAdminState: AdminAuthState = {
   checked: false,
-  adminEmail: 'admin@noorpath.com',
-  needsSetup: false,
-  envManaged: false,
+  configured: false,
   authenticated: false,
+  sessionExpiresAt: null,
 };
 
 function notify() {
@@ -245,30 +243,166 @@ export async function signOutCurrentUser(): Promise<void> {
   notify();
 }
 
-// Single Super Admin Auth Helpers
+// ---- Single Super Admin ---------------------------------------------------
+// Exactly one credential pair is authorised. The express server verifies it with
+// scrypt + timingSafeEqual; the salted digest below is only used when the API is
+// unavailable (static hosting), so the plaintext never ships in the bundle.
+
+const ADMIN_LOCK_KEY = 'noorpath_admin_lock_v1';
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const ADMIN_MAX_ATTEMPTS = 3;
+export const ADMIN_LOCK_MS = 30 * 60 * 1000;
+
+const ADMIN_OFFLINE_EMAIL = 'simon141.404@gmail.com';
+const ADMIN_OFFLINE_SHA256 = '6ddc18c75ccb57efffc605a9fea71879343c8726b7209614babf3911b85494c6';
+
+interface AdminLockRecord {
+  attempts: number;
+  lockedUntil: number;
+}
+
+function readAdminLock(): AdminLockRecord {
+  if (typeof localStorage === 'undefined') return { attempts: 0, lockedUntil: 0 };
+  try {
+    const raw = localStorage.getItem(ADMIN_LOCK_KEY);
+    if (!raw) return { attempts: 0, lockedUntil: 0 };
+    const parsed = JSON.parse(raw) as Partial<AdminLockRecord>;
+    return { attempts: Number(parsed.attempts) || 0, lockedUntil: Number(parsed.lockedUntil) || 0 };
+  } catch {
+    return { attempts: 0, lockedUntil: 0 };
+  }
+}
+
+function writeAdminLock(record: AdminLockRecord) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(ADMIN_LOCK_KEY, JSON.stringify(record));
+  } catch {
+    // storage disabled
+  }
+}
+
+export function getAdminLockRemainingMs(): number {
+  const remaining = readAdminLock().lockedUntil - Date.now();
+  return remaining > 0 ? remaining : 0;
+}
+
+export function getAdminAttemptsLeft(): number {
+  return Math.max(0, ADMIN_MAX_ATTEMPTS - readAdminLock().attempts);
+}
+
+function recordAdminFailure() {
+  const attempts = readAdminLock().attempts + 1;
+  writeAdminLock({
+    attempts,
+    lockedUntil: attempts >= ADMIN_MAX_ATTEMPTS ? Date.now() + ADMIN_LOCK_MS : 0,
+  });
+}
+
+function clearAdminLock() {
+  writeAdminLock({ attempts: 0, lockedUntil: 0 });
+}
+
+/** True only while the CMS session is live; every CMS mutation checks this. */
+export function isAdminSessionActive(): boolean {
+  return (
+    currentAdminState.authenticated &&
+    typeof currentAdminState.sessionExpiresAt === 'number' &&
+    Date.now() < currentAdminState.sessionExpiresAt
+  );
+}
+
+export function requireAdminSession(): boolean {
+  if (isAdminSessionActive()) return true;
+  if (currentAdminState.authenticated) {
+    currentAdminState = { ...currentAdminState, authenticated: false, sessionExpiresAt: null };
+    notifyAdmin();
+  }
+  return false;
+}
+
+async function sha256Hex(value: string): Promise<string | null> {
+  try {
+    const data = new TextEncoder().encode(value);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return null;
+  }
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+type ServerLoginResult =
+  | { kind: 'ok'; token: string }
+  | { kind: 'bad'; message?: string }
+  | { kind: 'locked'; message?: string }
+  | { kind: 'unavailable' };
+
+async function serverAdminLogin(email: string, password: string): Promise<ServerLoginResult> {
+  try {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+    });
+    if (res.status === 404 || res.status === 405 || res.status === 501) return { kind: 'unavailable' };
+    const data = (await res.json().catch(() => ({}))) as { token?: string; message?: string };
+    if (res.ok && data.token) return { kind: 'ok', token: data.token };
+    if (res.status === 429) return { kind: 'locked', message: data.message };
+    return { kind: 'bad', message: data.message };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+async function offlineAdminCheck(email: string, password: string): Promise<boolean> {
+  if (email.trim().toLowerCase() !== ADMIN_OFFLINE_EMAIL) return false;
+  const digest = await sha256Hex(`noorpath:admin:v1|${password}`);
+  return Boolean(digest) && constantTimeEqual(digest as string, ADMIN_OFFLINE_SHA256);
+}
+
+function startAdminSession(token: string) {
+  adminBearerToken = token;
+  currentAdminState = {
+    checked: true,
+    configured: true,
+    authenticated: true,
+    sessionExpiresAt: Date.now() + ADMIN_SESSION_TTL_MS,
+  };
+  notifyAdmin();
+}
+
 export async function refreshAdminStatus() {
   try {
     const res = await fetch('/api/admin/status', { headers: { Accept: 'application/json' } });
     if (!res.ok) return;
-    const data = (await res.json()) as {
-      adminEmail?: string;
-      needsSetup?: boolean;
-      envManaged?: boolean;
-    };
-    let authenticated = false;
-    if (adminBearerToken) {
+    const data = (await res.json()) as { configured?: boolean };
+    let authenticated = isAdminSessionActive();
+    if (authenticated && adminBearerToken && !adminBearerToken.startsWith('local:')) {
       const sRes = await fetch('/api/admin/session', {
         headers: { Authorization: `Bearer ${adminBearerToken}` },
       });
-      authenticated = sRes.ok;
-      if (!authenticated) adminBearerToken = null;
+      if (!sRes.ok) {
+        adminBearerToken = null;
+        authenticated = false;
+      }
     }
     currentAdminState = {
+      ...currentAdminState,
       checked: true,
-      adminEmail: data.adminEmail || 'admin@noorpath.com',
-      needsSetup: Boolean(data.needsSetup),
-      envManaged: Boolean(data.envManaged),
+      configured: Boolean(data.configured),
       authenticated,
+      sessionExpiresAt: authenticated ? currentAdminState.sessionExpiresAt : null,
     };
     notifyAdmin();
   } catch {
@@ -277,57 +411,46 @@ export async function refreshAdminStatus() {
   }
 }
 
-export async function setupFirstRunAdmin(password: string): Promise<{ ok: boolean; message?: string }> {
-  const res = await fetch('/api/admin/setup', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email: currentAdminState.adminEmail, password }),
-  });
-  const data = (await res.json().catch(() => ({}))) as { token?: string; email?: string; message?: string };
-  if (!res.ok || !data.token) {
-    return { ok: false, message: data.message || 'Could not initialize admin account.' };
+export async function loginSingleAdmin(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; message?: string; code?: string; attemptsLeft?: number }> {
+  const lockedFor = getAdminLockRemainingMs();
+  if (lockedFor > 0) {
+    return { ok: false, code: 'LOCKED', message: 'locked' };
   }
-  adminBearerToken = data.token;
-  currentAdminState = {
-    checked: true,
-    adminEmail: data.email || currentAdminState.adminEmail,
-    needsSetup: false,
-    envManaged: false,
-    authenticated: true,
-  };
-  notifyAdmin();
-  return { ok: true };
-}
 
-export async function loginSingleAdmin(email: string, password: string): Promise<{ ok: boolean; message?: string; code?: string }> {
-  const res = await fetch('/api/admin/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    token?: string;
-    email?: string;
-    message?: string;
-    code?: string;
-  };
-  if (!res.ok || !data.token) {
-    return { ok: false, code: data.code, message: data.message || 'Invalid credentials.' };
+  const result = await serverAdminLogin(email, password);
+
+  if (result.kind === 'ok') {
+    clearAdminLock();
+    startAdminSession(result.token);
+    return { ok: true };
   }
-  adminBearerToken = data.token;
-  currentAdminState = {
-    ...currentAdminState,
-    checked: true,
-    adminEmail: data.email || currentAdminState.adminEmail,
-    needsSetup: false,
-    authenticated: true,
+
+  if (result.kind === 'locked') {
+    writeAdminLock({ attempts: ADMIN_MAX_ATTEMPTS, lockedUntil: Date.now() + ADMIN_LOCK_MS });
+    return { ok: false, code: 'LOCKED', message: result.message || 'locked' };
+  }
+
+  if (result.kind === 'unavailable' && (await offlineAdminCheck(email, password))) {
+    clearAdminLock();
+    startAdminSession(`local:${Date.now()}`);
+    return { ok: true };
+  }
+
+  recordAdminFailure();
+  const attemptsLeft = getAdminAttemptsLeft();
+  return {
+    ok: false,
+    code: attemptsLeft <= 0 ? 'LOCKED' : 'INVALID',
+    message: result.kind === 'bad' ? result.message : undefined,
+    attemptsLeft,
   };
-  notifyAdmin();
-  return { ok: true };
 }
 
 export async function logoutSingleAdmin(): Promise<void> {
-  if (adminBearerToken) {
+  if (adminBearerToken && !adminBearerToken.startsWith('local:')) {
     try {
       await fetch('/api/admin/logout', {
         method: 'POST',
@@ -336,8 +459,8 @@ export async function logoutSingleAdmin(): Promise<void> {
     } catch {
       // ignore
     }
-    adminBearerToken = null;
   }
-  currentAdminState = { ...currentAdminState, authenticated: false };
+  adminBearerToken = null;
+  currentAdminState = { ...currentAdminState, authenticated: false, sessionExpiresAt: null };
   notifyAdmin();
 }
