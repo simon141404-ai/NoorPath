@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>নূরপথ — অডিও ও কুরআন তিলাওয়াত</title>
+    <link>/quran</link>
+    <description>নূরপথ আল-কুরআন পাঠক ও তিলাওয়াত অডিও ফিড।</description>
+    <language>bn</language>
+    <item>
+      <title>সূরা আল-ফাতিহা — শব্দার্থসহ তিলাওয়াত</title>
+      <link>/quran/1</link>
+      <guid>noorpath-audio-surah-1</guid>
+      <description>আল-কুরআনের সূরা আল-ফাতিহা অডিও ও বাংলা-ইংরেজি অনুবাদসহ শুনুন।</description>
+    </item>
+    <item>
+      <title>সূরা আল-ইখলাস, আল-ফালাক ও আন-নাস</title>
+      <link>/quran/112</link>
+      <guid>noorpath-audio-surah-112</guid>
+      <description>দৈনন্দিন সুরক্ষার ছোট সূরাসমূহ অডিও ও অর্থসহ শুনুন।</description>
+    </item>
+  </channel>
+</rss>

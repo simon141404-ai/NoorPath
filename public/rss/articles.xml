@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>নূরপথ — প্রবন্ধ ও ফিকহ কোর্স</title>
+    <link>/</link>
+    <description>নূরপথ ইসলামিক শিক্ষা প্ল্যাটফর্মের প্রবন্ধ ও ৭-মডিউল হানাফি ফিকহ কোর্স ফিড।</description>
+    <language>bn</language>
+    <item>
+      <title>পূর্ণাঙ্গ হানাফি ফিকহ ও নামাজ শিক্ষা কোর্স (৭টি মডিউল)</title>
+      <link>/course</link>
+      <guid>noorpath-course-v1</guid>
+      <description>কালেমা-ঈমান, তাহারাত, ওযূ-গোসল-তায়াম্মুম, আযান-ইকামত, নামাজের মাসায়েল, চিত্রসহ রাকাত পদ্ধতি ও দৈনন্দিন শিষ্টাচার।</description>
+    </item>
+    <item>
+      <title>পুরুষ ও নারীর নামাজের তুলনামূলক চিত্র (৮ ধাপ)</title>
+      <link>/course/poster</link>
+      <guid>noorpath-salah-poster-v1</guid>
+      <description>হানাফি মাজহাব অনুযায়ী তাকবিরে তাহরিমা থেকে সালাম পর্যন্ত ৮ ধাপের পাশাপাশি SVG তুলনামূলক পোস্টার।</description>
+    </item>
+  </channel>
+</rss>

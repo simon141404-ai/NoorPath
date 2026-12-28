@@ -1,0 +1,642 @@
+import type {
+  AdminContentRecord,
+  AppPreferences,
+  AppState,
+  BookmarkItem,
+  ContentWorkflowStatus,
+  CorrectionReport,
+  CourseQuizScore,
+  DailyWorshipLog,
+  Day30CheckItem,
+  EncyclopediaArticle,
+  EncyclopediaCategory,
+} from '../types';
+import { todayISO } from './calculations';
+
+const STORAGE_KEY = 'noorpath_app_state_v1';
+
+export const DEFAULT_ADMIN_QUEUE: AdminContentRecord[] = [
+  {
+    id: 'adm-1',
+    titleBn: 'ফজরের নামাজের পূর্ণাঙ্গ নিয়ম',
+    titleEn: 'Complete Fajr Prayer Guide',
+    contentType: 'namaz',
+    sourceCitation: 'Sahih al-Bukhari & Classical Hanafi/Shafi’i Manuals (Pending local scholar sign-off)',
+    status: 'published',
+    updatedAt: '2026-12-20',
+    reviewerNote: 'বর্ণিত রাকাত ও দোয়াসমূহ প্রাথমিক যাচাই সম্পন্ন।',
+  },
+  {
+    id: 'adm-2',
+    titleBn: 'সকাল ও সন্ধ্যার জিকির সংকলন',
+    titleEn: 'Morning & Evening Adhkar Collection',
+    contentType: 'dua',
+    sourceCitation: 'Hisn al-Muslim — verified reference edition required',
+    status: 'approved',
+    updatedAt: '2026-12-22',
+    reviewerNote: 'আরবি হরকত ও বাংলা উচ্চারণ সম্পাদনা সম্পন্ন।',
+  },
+  {
+    id: 'adm-3',
+    titleBn: 'তায়াম্মুমের বিস্তারিত মাসআলা',
+    titleEn: 'Detailed Rulings of Tayammum',
+    contentType: 'purification',
+    sourceCitation: 'Surah Al-Ma’idah 5:6; classical fiqh references',
+    status: 'religious_review',
+    updatedAt: '2026-12-24',
+    reviewerNote: 'মুফতি/আলেম পর্যালোচনার অপেক্ষায়।',
+  },
+  {
+    id: 'adm-4',
+    titleBn: 'সহিহ মুসলিম — ঈমান অধ্যায় (বাংলা অনুবাদ)',
+    titleEn: 'Sahih Muslim — Book of Faith (Bengali Translation)',
+    contentType: 'hadith',
+    sourceCitation: 'Licensed Bengali translation pending import',
+    status: 'editorial_review',
+    updatedAt: '2026-12-25',
+    reviewerNote: 'প্রুফরিডিং ও সোর্স এডিশন মিলিয়ে দেখা হচ্ছে।',
+  },
+  {
+    id: 'adm-5',
+    titleBn: 'সূরা আল-বাকারা পূর্ণ বাংলা তাফসীর',
+    titleEn: 'Surah Al-Baqarah Bengali Tafsir Draft',
+    contentType: 'quran',
+    sourceCitation: 'Awaiting licensed Tafsir agreement',
+    status: 'draft',
+    updatedAt: '2026-12-27',
+    reviewerNote: 'প্রকাশের পূর্বে লাইসেন্স ও আলেম অনুমোদন বাধ্যতামূলক।',
+  },
+];
+
+export function createDefaultPrefs(): AppPreferences {
+  return {
+    language: 'bn',
+    theme: 'light',
+    cityId: 'dhaka',
+    asrMethod: 'hanafi',
+    calcMethod: 'karachi',
+    prayerOffsets: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
+    sehriMarginMinutes: 0,
+    ramadanStartISO: '2027-02-08',
+    arabicFontSize: 28,
+    wordByWord: false,
+    wbwLang: 'both',
+    depthTier: 'basic',
+    azanAlerts: {
+      fajr: true,
+      dhuhr: false,
+      asr: false,
+      maghrib: true,
+      isha: false,
+    },
+    islamicReminders: {},
+    tasbihTarget: 33,
+    tasbihPresetId: 'subhanallah',
+    lastReadSurah: 1,
+    lastReadAyah: 1,
+  };
+}
+
+export function createDefaultWorshipLog(date = todayISO()): DailyWorshipLog {
+  return {
+    dateISO: date,
+    fajr: false,
+    dhuhr: false,
+    asr: false,
+    maghrib: false,
+    isha: false,
+    quranRead: false,
+    dhikrDone: false,
+  };
+}
+
+export function createDefaultState(): AppState {
+  return {
+    prefs: createDefaultPrefs(),
+    bookmarks: [],
+    completedLessons: [],
+    completedHajjChecks: [],
+    courseCompletedIds: [],
+    courseLastLesson: undefined,
+    courseQuizScores: {},
+    recentVisits: [],
+    recentSearches: [],
+    tasbihCounts: {},
+    worshipLog: createDefaultWorshipLog(),
+    worshipHistory: {},
+    day30Plan: {},
+    adminQueue: DEFAULT_ADMIN_QUEUE.map((r) => ({ ...r })),
+    customArticles: [],
+    articleOverrides: {},
+    customCategories: [],
+    correctionReports: [],
+  };
+}
+
+export const WORKFLOW_ORDER: ContentWorkflowStatus[] = [
+  'draft',
+  'editorial_review',
+  'religious_review',
+  'approved',
+  'published',
+];
+
+export function getNextWorkflowStatus(current: ContentWorkflowStatus): ContentWorkflowStatus | null {
+  const idx = WORKFLOW_ORDER.indexOf(current);
+  if (idx === -1 || idx >= WORKFLOW_ORDER.length - 1) return null;
+  return WORKFLOW_ORDER[idx + 1];
+}
+
+export function getPrevWorkflowStatus(current: ContentWorkflowStatus): ContentWorkflowStatus | null {
+  const idx = WORKFLOW_ORDER.indexOf(current);
+  if (idx <= 0) return null;
+  return WORKFLOW_ORDER[idx - 1];
+}
+
+export function countWorshipProgress(log: DailyWorshipLog): { completed: number; total: number; percent: number } {
+  const flags = [log.fajr, log.dhuhr, log.asr, log.maghrib, log.isha, log.quranRead, log.dhikrDone];
+  const completed = flags.filter(Boolean).length;
+  return { completed, total: flags.length, percent: Math.round((completed / flags.length) * 100) };
+}
+
+export function toggleBookmarkInList(list: BookmarkItem[], item: Omit<BookmarkItem, 'savedAt'>): { list: BookmarkItem[]; added: boolean } {
+  const exists = list.some((b) => b.type === item.type && b.key === item.key);
+  if (exists) {
+    return {
+      list: list.filter((b) => !(b.type === item.type && b.key === item.key)),
+      added: false,
+    };
+  }
+  return {
+    list: [{ ...item, savedAt: new Date().toISOString() }, ...list],
+    added: true,
+  };
+}
+
+let state: AppState = createDefaultState();
+const listeners = new Set<() => void>();
+
+export function loadState(): AppState {
+  if (typeof localStorage === 'undefined') return state;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return state;
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    const defaults = createDefaultState();
+    const today = todayISO();
+    state = {
+      prefs: {
+        ...defaults.prefs,
+        ...(parsed.prefs ?? {}),
+        prayerOffsets: {
+          ...defaults.prefs.prayerOffsets,
+          ...(parsed.prefs?.prayerOffsets ?? {}),
+        },
+        azanAlerts: {
+          ...defaults.prefs.azanAlerts,
+          ...(parsed.prefs?.azanAlerts ?? {}),
+        },
+        islamicReminders:
+          parsed.prefs?.islamicReminders && typeof parsed.prefs.islamicReminders === 'object'
+            ? parsed.prefs.islamicReminders
+            : {},
+      },
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+      completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
+      completedHajjChecks: Array.isArray(parsed.completedHajjChecks) ? parsed.completedHajjChecks : [],
+      courseCompletedIds: Array.isArray(parsed.courseCompletedIds) ? parsed.courseCompletedIds : [],
+      courseLastLesson:
+        parsed.courseLastLesson &&
+        typeof parsed.courseLastLesson === 'object' &&
+        typeof parsed.courseLastLesson.moduleSlug === 'string' &&
+        typeof parsed.courseLastLesson.lessonSlug === 'string'
+          ? parsed.courseLastLesson
+          : undefined,
+      courseQuizScores:
+        parsed.courseQuizScores && typeof parsed.courseQuizScores === 'object' ? parsed.courseQuizScores : {},
+      recentVisits: Array.isArray(parsed.recentVisits) ? parsed.recentVisits.slice(0, 8) : [],
+      recentSearches: Array.isArray(parsed.recentSearches) ? parsed.recentSearches.slice(0, 8) : [],
+      tasbihCounts: parsed.tasbihCounts && typeof parsed.tasbihCounts === 'object' ? parsed.tasbihCounts : {},
+      worshipLog:
+        parsed.worshipLog && parsed.worshipLog.dateISO === today
+          ? { ...createDefaultWorshipLog(today), ...parsed.worshipLog }
+          : createDefaultWorshipLog(today),
+      worshipHistory:
+        parsed.worshipHistory && typeof parsed.worshipHistory === 'object' ? parsed.worshipHistory : {},
+      day30Plan: parsed.day30Plan && typeof parsed.day30Plan === 'object' ? parsed.day30Plan : {},
+      adminQueue: Array.isArray(parsed.adminQueue) && parsed.adminQueue.length > 0 ? parsed.adminQueue : defaults.adminQueue,
+      customArticles: Array.isArray(parsed.customArticles) ? parsed.customArticles : [],
+      articleOverrides:
+        parsed.articleOverrides && typeof parsed.articleOverrides === 'object' ? parsed.articleOverrides : {},
+      customCategories: Array.isArray(parsed.customCategories) ? parsed.customCategories : [],
+      correctionReports: Array.isArray(parsed.correctionReports) ? parsed.correctionReports : [],
+    };
+  } catch {
+    state = createDefaultState();
+  }
+  return state;
+}
+
+function saveAndNotify() {
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore quota errors gracefully
+    }
+  }
+  listeners.forEach((fn) => fn());
+}
+
+export function getState(): AppState {
+  return state;
+}
+
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function updatePrefs(patch: Partial<AppPreferences>) {
+  state = {
+    ...state,
+    prefs: {
+      ...state.prefs,
+      ...patch,
+      prayerOffsets: patch.prayerOffsets ? { ...state.prefs.prayerOffsets, ...patch.prayerOffsets } : state.prefs.prayerOffsets,
+      azanAlerts: patch.azanAlerts ? { ...state.prefs.azanAlerts, ...patch.azanAlerts } : state.prefs.azanAlerts,
+      islamicReminders: patch.islamicReminders
+        ? { ...state.prefs.islamicReminders, ...patch.islamicReminders }
+        : state.prefs.islamicReminders,
+    },
+  };
+  applyThemeAndLang();
+  saveAndNotify();
+}
+
+export function toggleIslamicReminder(id: string): boolean {
+  const next = !state.prefs.islamicReminders[id];
+  updatePrefs({ islamicReminders: { [id]: next } });
+  return next;
+}
+
+export function applyThemeAndLang() {
+  if (typeof document === 'undefined') return;
+  const { theme, language } = state.prefs;
+  const html = document.documentElement;
+  html.lang = language;
+  const prefersDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+  const changed = html.classList.contains('dark') !== isDark;
+  if (changed) {
+    html.classList.add('np-theme-transition');
+    window.setTimeout(() => html.classList.remove('np-theme-transition'), 320);
+  }
+  html.classList.toggle('dark', isDark);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', isDark ? '#0F1714' : '#144530');
+  }
+}
+
+export function toggleBookmark(item: Omit<BookmarkItem, 'savedAt'>): boolean {
+  const { list, added } = toggleBookmarkInList(state.bookmarks, item);
+  state = { ...state, bookmarks: list };
+  saveAndNotify();
+  return added;
+}
+
+export function isBookmarked(type: BookmarkItem['type'], key: string): boolean {
+  return state.bookmarks.some((b) => b.type === type && b.key === key);
+}
+
+export function toggleLessonCompleted(slug: string): boolean {
+  const exists = state.completedLessons.includes(slug);
+  state = {
+    ...state,
+    completedLessons: exists
+      ? state.completedLessons.filter((s) => s !== slug)
+      : [...state.completedLessons, slug],
+  };
+  saveAndNotify();
+  return !exists;
+}
+
+export function toggleHajjCheck(id: string): boolean {
+  const exists = state.completedHajjChecks.includes(id);
+  state = {
+    ...state,
+    completedHajjChecks: exists
+      ? state.completedHajjChecks.filter((s) => s !== id)
+      : [...state.completedHajjChecks, id],
+  };
+  saveAndNotify();
+  return !exists;
+}
+
+export function recordVisit(route: string, titleBn: string, titleEn: string) {
+  if (route === '/' || route === '/search' || route === '/admin') return;
+  const filtered = state.recentVisits.filter((v) => v.route !== route);
+  state = {
+    ...state,
+    recentVisits: [{ route, titleBn, titleEn, visitedAt: new Date().toISOString() }, ...filtered].slice(0, 6),
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function recordLastRead(surah: number, ayah = 1) {
+  if (state.prefs.lastReadSurah === surah && state.prefs.lastReadAyah === ayah) return;
+  state = {
+    ...state,
+    prefs: { ...state.prefs, lastReadSurah: surah, lastReadAyah: ayah },
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function addRecentSearch(query: string) {
+  const q = query.trim();
+  if (!q) return;
+  const filtered = state.recentSearches.filter((s) => s.toLowerCase() !== q.toLowerCase());
+  state = { ...state, recentSearches: [q, ...filtered].slice(0, 8) };
+  saveAndNotify();
+}
+
+export function clearRecentSearches() {
+  state = { ...state, recentSearches: [] };
+  saveAndNotify();
+}
+
+export function incrementTasbih(presetId: string, delta = 1): number {
+  const next = Math.max(0, (state.tasbihCounts[presetId] ?? 0) + delta);
+  const nextLog = next > 0 ? { ...state.worshipLog, dhikrDone: true } : state.worshipLog;
+  state = {
+    ...state,
+    tasbihCounts: { ...state.tasbihCounts, [presetId]: next },
+    worshipLog: nextLog,
+    worshipHistory:
+      next > 0
+        ? { ...state.worshipHistory, [nextLog.dateISO]: nextLog }
+        : state.worshipHistory,
+  };
+  saveAndNotify();
+  return next;
+}
+
+export function resetTasbih(presetId: string) {
+  state = {
+    ...state,
+    tasbihCounts: { ...state.tasbihCounts, [presetId]: 0 },
+  };
+  saveAndNotify();
+}
+
+export function toggleWorshipItem(key: Exclude<keyof DailyWorshipLog, 'dateISO'>) {
+  const nextLog: DailyWorshipLog = {
+    ...state.worshipLog,
+    [key]: !state.worshipLog[key],
+  };
+  state = {
+    ...state,
+    worshipLog: nextLog,
+    worshipHistory: {
+      ...state.worshipHistory,
+      [nextLog.dateISO]: nextLog,
+    },
+  };
+  saveAndNotify();
+}
+
+export function getWorshipStreakDays(history: Record<string, DailyWorshipLog>, currentLog: DailyWorshipLog, referenceDate = new Date()): number {
+  const combined: Record<string, DailyWorshipLog> = {
+    ...history,
+    [currentLog.dateISO]: currentLog,
+  };
+  let streak = 0;
+  for (let offset = 0; offset < 365; offset += 1) {
+    const d = new Date(referenceDate);
+    d.setDate(d.getDate() - offset);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const entry = combined[iso];
+    const doneCount = entry ? countWorshipProgress(entry).completed : 0;
+    if (doneCount >= 1) {
+      streak += 1;
+    } else if (offset === 0) {
+      // Today hasn't started yet; allow checking yesterday to keep active streak visible.
+      continue;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+export function updateAdminRecordStatus(id: string, nextStatus: ContentWorkflowStatus, note?: string) {
+  state = {
+    ...state,
+    adminQueue: state.adminQueue.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            status: nextStatus,
+            updatedAt: todayISO(),
+            reviewerNote: note !== undefined ? note : item.reviewerNote,
+          }
+        : item
+    ),
+  };
+  saveAndNotify();
+}
+
+export function addAdminDraft(record: Omit<AdminContentRecord, 'id' | 'updatedAt' | 'status'>) {
+  const item: AdminContentRecord = {
+    ...record,
+    id: `adm-${Date.now()}`,
+    status: 'draft',
+    updatedAt: todayISO(),
+  };
+  state = { ...state, adminQueue: [item, ...state.adminQueue] };
+  saveAndNotify();
+}
+
+export function exportUserDataJSON(): string {
+  return JSON.stringify(state, null, 2);
+}
+
+export function saveCustomArticle(article: EncyclopediaArticle) {
+  const existingIdx = state.customArticles.findIndex((a) => a.slug === article.slug);
+  const nextList =
+    existingIdx >= 0
+      ? state.customArticles.map((a, i) => (i === existingIdx ? { ...article, isCustom: true } : a))
+      : [{ ...article, isCustom: true }, ...state.customArticles];
+  state = { ...state, customArticles: nextList };
+  saveAndNotify();
+}
+
+export function deleteCustomArticle(slug: string) {
+  state = {
+    ...state,
+    customArticles: state.customArticles.filter((a) => a.slug !== slug),
+  };
+  saveAndNotify();
+}
+
+export function saveArticleOverride(slug: string, patch: Partial<EncyclopediaArticle>) {
+  state = {
+    ...state,
+    articleOverrides: {
+      ...state.articleOverrides,
+      [slug]: { ...(state.articleOverrides[slug] ?? {}), ...patch, updatedAt: todayISO() },
+    },
+  };
+  saveAndNotify();
+}
+
+export function addCustomCategory(cat: Omit<EncyclopediaCategory, 'isCustom'>) {
+  const next = { ...cat, isCustom: true };
+  const exists = state.customCategories.some((c) => c.id === cat.id);
+  state = {
+    ...state,
+    customCategories: exists
+      ? state.customCategories.map((c) => (c.id === cat.id ? next : c))
+      : [...state.customCategories, next],
+  };
+  saveAndNotify();
+}
+
+export function addCorrectionReport(
+  report: Omit<CorrectionReport, 'id' | 'status' | 'createdAt'>
+): CorrectionReport {
+  const item: CorrectionReport = {
+    ...report,
+    id: `rpt-${Date.now()}`,
+    status: 'open',
+    createdAt: todayISO(),
+  };
+  state = {
+    ...state,
+    correctionReports: [item, ...state.correctionReports],
+  };
+  saveAndNotify();
+  return item;
+}
+
+export function updateCorrectionReportStatus(id: string, status: CorrectionReport['status']) {
+  state = {
+    ...state,
+    correctionReports: state.correctionReports.map((r) => (r.id === id ? { ...r, status } : r)),
+  };
+  saveAndNotify();
+}
+
+export function createEmptyDay30Item(): Day30CheckItem {
+  return {
+    fajr: false,
+    dhuhr: false,
+    asr: false,
+    maghrib: false,
+    isha: false,
+    quran: false,
+    dhikr: false,
+    hadith: false,
+    goodDeed: false,
+    habitGuard: false,
+    muhasaba: false,
+  };
+}
+
+export function toggleDay30Check(day: number, key: keyof Day30CheckItem) {
+  const existing = state.day30Plan[day] ?? createEmptyDay30Item();
+  state = {
+    ...state,
+    day30Plan: {
+      ...state.day30Plan,
+      [day]: { ...existing, [key]: !existing[key] },
+    },
+  };
+  saveAndNotify();
+}
+
+export function resetDay30Plan() {
+  state = { ...state, day30Plan: {} };
+  saveAndNotify();
+}
+
+export function toggleCourseLessonCompleted(lessonKey: string): boolean {
+  const exists = state.courseCompletedIds.includes(lessonKey);
+  state = {
+    ...state,
+    courseCompletedIds: exists
+      ? state.courseCompletedIds.filter((k) => k !== lessonKey)
+      : [...state.courseCompletedIds, lessonKey],
+  };
+  saveAndNotify();
+  return !exists;
+}
+
+export function recordCourseLastLesson(moduleSlug: string, lessonSlug: string) {
+  if (
+    state.courseLastLesson?.moduleSlug === moduleSlug &&
+    state.courseLastLesson?.lessonSlug === lessonSlug
+  ) {
+    return;
+  }
+  state = {
+    ...state,
+    courseLastLesson: { moduleSlug, lessonSlug },
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore quota errors
+    }
+  }
+}
+
+export function recordCourseQuizScore(moduleSlug: string, score: number, total: number): CourseQuizScore {
+  const prev = state.courseQuizScores[moduleSlug];
+  const entry: CourseQuizScore = {
+    best: Math.max(prev?.best ?? 0, score),
+    total,
+    lastScore: score,
+    attempts: (prev?.attempts ?? 0) + 1,
+    updatedAt: todayISO(),
+  };
+  state = {
+    ...state,
+    courseQuizScores: {
+      ...state.courseQuizScores,
+      [moduleSlug]: entry,
+    },
+  };
+  saveAndNotify();
+  return entry;
+}
+
+export function resetCourseProgress() {
+  state = {
+    ...state,
+    courseCompletedIds: [],
+    courseLastLesson: undefined,
+    courseQuizScores: {},
+  };
+  saveAndNotify();
+}
+
+export function resetAllLocalData() {
+  state = createDefaultState();
+  applyThemeAndLang();
+  saveAndNotify();
+}

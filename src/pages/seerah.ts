@@ -1,0 +1,117 @@
+import { icons } from '../components/icons';
+import { localizeNumber } from '../core/calculations';
+import { escapeHtml, t } from '../core/i18n';
+import { isBookmarked, recordVisit, toggleBookmark } from '../core/store';
+import { SEERAH_CHAPTERS } from '../data/seerahData';
+import type { Language } from '../types';
+
+let activeSeerahChapter = 'all';
+
+export function renderSeerahPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
+  recordVisit('/seerah', 'মহানবী (সা.)-এর পূর্ণাঙ্গ সীরাত', 'Seerah of Prophet Muhammad ﷺ');
+  const saved = isBookmarked('seerah', 'muhammad-seerah');
+  const visibleChapters =
+    activeSeerahChapter === 'all'
+      ? SEERAH_CHAPTERS
+      : SEERAH_CHAPTERS.filter((c) => c.id === activeSeerahChapter);
+
+  const html = `
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="/biographies/prophets" class="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--np-primary)] hover:underline">
+          ${icons.chevronLeft}
+          <span>${t(lang, 'নবী-রাসুলদের জীবনীতে ফিরুন', 'Back to Prophets')}</span>
+        </a>
+        <button type="button" id="seerah-bm-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--np-border)] text-xs font-semibold ${saved ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'text-[var(--np-text-secondary)]'}">
+          ${icons.bookmark(saved)}
+          <span>${saved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'বুকমার্ক', 'Bookmark')}</span>
+        </button>
+      </div>
+
+      <header class="np-surface np-subtle-lattice rounded-2xl p-6 sm:p-8 space-y-3">
+        <p class="font-arabic text-3xl sm:text-4xl text-[var(--np-primary)]" dir="rtl" lang="ar">السيرة النبوية — محمد ﷺ</p>
+        <h1 class="text-2xl sm:text-4xl font-bold text-[var(--np-text)]">${t(lang, 'মহানবী হজরত মুহাম্মদ (সা.)-এর পূর্ণাঙ্গ জীবনচরিত', 'Complete Seerah of Prophet Muhammad ﷺ')}</h1>
+        <p class="text-sm text-[var(--np-text-secondary)] leading-relaxed max-w-3xl">
+          ${t(
+            lang,
+            '৫৭০ খ্রিস্টাব্দ থেকে ৬৩২ খ্রিস্টাব্দ (১১ হিজরি) পর্যন্ত—জন্ম, বংশপরিচয়, প্রথম ওহি, হাবশা ও মদিনায় হিজরত, মদিনা সনদ, বদর-উহুদ-খন্দক, হুদায়বিয়ার সন্ধি, মক্কা বিজয়, বিদায় ভাষণ, আখলাক ও ইন্তেকাল পর্যন্ত প্রামাণ্য সীরাত সংকলন।',
+            'Chronological, source-cited biography from 570 CE to 632 CE covering birth, revelation, Hijrah, Charter of Madinah, battles, Treaty of Hudaybiyyah, Conquest of Makkah, Farewell Sermon, and enduring character.'
+          )}
+        </p>
+      </header>
+
+      <!-- Chapter Filter Tabs -->
+      <div class="flex flex-wrap gap-1.5" role="tablist">
+        <button type="button" data-seerah-tab="all" class="px-3.5 py-2 rounded-lg text-xs font-semibold border ${activeSeerahChapter === 'all' ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)]'}">
+          ${t(lang, 'সব অধ্যায় (৬)', 'All Chapters (6)')}
+        </button>
+        ${SEERAH_CHAPTERS.map(
+          (ch) => `<button type="button" data-seerah-tab="${ch.id}" class="px-3.5 py-2 rounded-lg text-xs font-semibold border ${activeSeerahChapter === ch.id ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)]'}">
+            ${localizeNumber(ch.number, lang)}. ${escapeHtml(lang === 'bn' ? ch.titleBn.split(',')[0] : ch.titleEn.split(',')[0])}
+          </button>`
+        ).join('')}
+      </div>
+
+      <!-- Chapters Content -->
+      <div class="space-y-8">
+        ${visibleChapters
+          .map(
+            (ch) => `<section class="space-y-4">
+              <div class="border-b border-[var(--np-border)] pb-3">
+                <div class="text-xs font-semibold text-[var(--np-gold)]">${t(lang, 'অধ্যায়', 'Chapter')} ${localizeNumber(ch.number, lang)} · ${escapeHtml(lang === 'bn' ? ch.spanBn : ch.spanEn)}</div>
+                <h2 class="text-xl sm:text-2xl font-bold text-[var(--np-text)] mt-0.5">${escapeHtml(lang === 'bn' ? ch.titleBn : ch.titleEn)}</h2>
+                <p class="text-sm text-[var(--np-text-secondary)] mt-1">${escapeHtml(lang === 'bn' ? ch.introBn : ch.introEn)}</p>
+              </div>
+              <div class="space-y-4">
+                ${ch.events
+                  .map(
+                    (ev) => `<article class="np-surface rounded-2xl p-6 space-y-3">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-[var(--np-primary)]">${escapeHtml(lang === 'bn' ? ev.periodBn : ev.periodEn)}</span>
+                        ${ev.hadithGradeBn ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--np-primary-soft)] text-[var(--np-primary)]">${escapeHtml(ev.hadithGradeBn)}</span>` : ''}
+                      </div>
+                      <h3 class="text-lg font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? ev.titleBn : ev.titleEn)}</h3>
+                      <p class="text-sm font-medium text-[var(--np-text-secondary)]">${escapeHtml(lang === 'bn' ? ev.summaryBn : ev.summaryEn)}</p>
+                      <ul class="space-y-1.5 text-sm text-[var(--np-text-secondary)] list-disc pl-5">
+                        ${(lang === 'bn' ? ev.detailsBn : ev.detailsEn).map((d) => `<li>${escapeHtml(d)}</li>`).join('')}
+                      </ul>
+                      <div class="rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] px-4 py-2.5 text-xs text-[var(--np-text)]">
+                        <strong class="text-[var(--np-gold)]">${t(lang, 'শিক্ষণীয় ও প্রয়োগ:', 'Lesson:')}</strong> ${escapeHtml(lang === 'bn' ? ev.lessonsBn : ev.lessonsEn)}
+                      </div>
+                      <div class="flex flex-wrap gap-1.5 pt-1">
+                        ${ev.citations.map((c) => `<span class="text-[11px] px-2 py-0.5 rounded bg-[var(--np-surface-soft)] text-[var(--np-text-muted)] border border-[var(--np-border)]">${escapeHtml(c)}</span>`).join('')}
+                      </div>
+                    </article>`
+                  )
+                  .join('')}
+              </div>
+            </section>`
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+
+  return {
+    html,
+    mount(el: HTMLElement) {
+      el.querySelector('#seerah-bm-btn')?.addEventListener('click', () => {
+        toggleBookmark({
+          type: 'seerah',
+          key: 'muhammad-seerah',
+          titleBn: 'মহানবী (সা.)-এর পূর্ণাঙ্গ সীরাত',
+          titleEn: 'Complete Seerah of Prophet Muhammad ﷺ',
+          route: '/seerah',
+        });
+      });
+      el.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement | null)?.closest('[data-seerah-tab]') as HTMLElement | null;
+        if (btn?.dataset.seerahTab) {
+          activeSeerahChapter = btn.dataset.seerahTab;
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+      });
+      return () => {};
+    },
+  };
+}

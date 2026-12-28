@@ -1,0 +1,492 @@
+import { BANGLADESH_CITIES, BRAND } from '../constants';
+import { getActiveReciter, getAudioState, nextAyah, prevAyah, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
+import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } from '../core/calculations';
+import { t } from '../core/i18n';
+import { getState, updatePrefs } from '../core/store';
+import { QURAN_META } from '../data/quranData';
+import type { Language } from '../types';
+import { brandEmblem, icons } from './icons';
+import { openJuzModal } from './juzModal';
+import { closeSearchModal, openSearchModal } from './searchModal';
+
+function isActive(currentPath: string, prefix: string): boolean {
+  if (prefix === '/') return currentPath === '/';
+  return currentPath === prefix || currentPath.startsWith(`${prefix}/`);
+}
+
+let sidebarOpen = false;
+let sidebarTimer: number | null = null;
+
+export function isSidebarOpen(): boolean {
+  return sidebarOpen;
+}
+
+export function setSidebarOpen(open: boolean) {
+  sidebarOpen = open;
+  const drawer = document.getElementById('np-sidebar');
+  const backdrop = document.getElementById('np-sidebar-backdrop');
+  const toggleBtn = document.querySelector('[data-action="toggle-sidebar"]');
+  if (drawer) {
+    drawer.classList.toggle('translate-x-0', open);
+    drawer.classList.toggle('-translate-x-full', !open);
+  }
+  if (backdrop) {
+    backdrop.classList.toggle('opacity-100', open);
+    backdrop.classList.toggle('pointer-events-auto', open);
+    backdrop.classList.toggle('opacity-0', !open);
+    backdrop.classList.toggle('pointer-events-none', !open);
+  }
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = open && window.innerWidth < 1024 ? 'hidden' : '';
+  }
+}
+
+export function closeSidebarIfOpen() {
+  if (sidebarOpen) {
+    setSidebarOpen(false);
+  }
+}
+
+function getLivePrayerContext(lang: Language) {
+  const state = getState();
+  const city = BANGLADESH_CITIES.find((c) => c.id === state.prefs.cityId) ?? BANGLADESH_CITIES[0];
+  const now = new Date();
+  const lat = state.prefs.customLat ?? city.lat;
+  const lng = state.prefs.customLng ?? city.lng;
+  const schedule = calculatePrayerTimes(
+    now,
+    lat,
+    lng,
+    city.timezoneOffsetHours,
+    state.prefs.calcMethod,
+    state.prefs.asrMethod,
+    lang,
+    state.prefs.prayerOffsets
+  );
+  const nowMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const next = getNextPrayer(schedule, nowMins);
+  return { city, schedule, next };
+}
+
+export function renderHeader(currentPath: string, lang: Language): string {
+  const navItems = [
+    { href: '/', label: t(lang, 'হোম', 'Home') },
+    { href: '/quran', label: t(lang, 'কুরআন', 'Quran') },
+    { href: '/hadith/bukhari', match: '/hadith', label: t(lang, 'হাদিস', 'Hadith') },
+    { href: '/biographies', label: t(lang, 'জীবনী', 'Biographies') },
+    { href: '/history', label: t(lang, 'ইতিহাস', 'History') },
+    { href: '/library', label: t(lang, 'লাইব্রেরি', 'Library') },
+  ];
+
+  const isDark = document.documentElement.classList.contains('dark');
+
+  return `
+    <header class="sticky top-0 z-40 h-16 w-full bg-[var(--np-surface)]/95 backdrop-blur-md border-b border-[var(--np-border)]">
+      <div class="h-full px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3 lg:gap-6">
+        <!-- Left: Mobile Sidebar Toggle + Brand Logo -->
+        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <button
+            type="button"
+            data-action="toggle-sidebar"
+            aria-controls="np-sidebar"
+            aria-expanded="${sidebarOpen ? 'true' : 'false'}"
+            aria-label="${t(lang, 'টুলস মেনু খুলুন', 'Toggle tools menu')}"
+            class="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--np-text)] hover:bg-[var(--np-surface-soft)] transition-colors"
+          >
+            ${icons.menu}
+          </button>
+          <a href="/" class="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[var(--np-text)] hover:opacity-90 transition-opacity" aria-label="${t(lang, 'নূরপথ হোম', 'NoorPath Home')}">
+            ${brandEmblem(28)}
+            <span class="text-lg font-bold tracking-tight">${t(lang, BRAND.nameBn, BRAND.nameEn)}</span>
+          </a>
+        </div>
+
+        <!-- Center: Main Reading Categories -->
+        <nav class="hidden lg:flex items-center justify-center gap-6 xl:gap-8 text-sm font-medium text-[var(--np-text-secondary)]" aria-label="${t(lang, 'প্রধান নেভিগেশন', 'Primary navigation')}">
+          ${navItems
+            .map((item) => {
+              const active = isActive(currentPath, item.match ?? item.href);
+              return `<a href="${item.href}" ${active ? 'aria-current="page"' : ''} class="np-nav-link hover:text-[var(--np-text)] transition-colors ${active ? 'text-[var(--np-primary)] font-semibold' : ''}">${item.label}</a>`;
+            })
+            .join('')}
+        </nav>
+
+        <!-- Right: Global Actions -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            data-action="open-search"
+            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
+            aria-label="${t(lang, 'অনুসন্ধান', 'Search')}"
+            title="${t(lang, 'অনুসন্ধান (Ctrl+K)', 'Search (Ctrl+K)')}"
+          >
+            ${icons.search}
+          </button>
+          <button
+            type="button"
+            data-action="toggle-lang"
+            class="min-h-[36px] px-2.5 inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-[var(--np-border)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-text)] transition-colors whitespace-nowrap shrink-0"
+            aria-label="${t(lang, 'ভাষা পরিবর্তন করুন', 'Switch language')}"
+          >
+            ${lang === 'bn' ? 'EN' : 'বাংলা'}
+          </button>
+          <button
+            type="button"
+            data-action="toggle-theme"
+            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
+            aria-label="${isDark ? t(lang, 'হালকা থিম চালু করুন', 'Switch to light mode') : t(lang, 'ডার্ক থিম চালু করুন', 'Switch to dark mode')}"
+          >
+            ${isDark ? icons.sun : icons.moon}
+          </button>
+          <a href="/qibla" class="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-semibold np-btn-primary whitespace-nowrap shrink-0">
+            ${t(lang, 'কিবলা', 'Qibla')}
+          </a>
+        </div>
+      </div>
+    </header>
+  `;
+}
+
+export function renderSidebar(currentPath: string, lang: Language): string {
+  const state = getState();
+  const { city, next } = getLivePrayerContext(lang);
+  const savedCount = state.bookmarks.length;
+
+  const toolItems = [
+    { href: '/prayer-times', icon: icons.clock, label: t(lang, 'নামাজের সময়সূচি', 'Prayer Times') },
+    { href: '/tasbih', icon: icons.beads, label: t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih') },
+    { href: '/zakat', icon: icons.calculator, label: t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator') },
+    { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
+    { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
+    { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
+    { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
+  ];
+
+  const mobileReadingLinks = [
+    { href: '/', label: t(lang, 'হোম', 'Home') },
+    { href: '/quran', label: t(lang, 'কুরআন', 'Quran') },
+    { href: '/hadith/bukhari', match: '/hadith', label: t(lang, 'হাদিস', 'Hadith') },
+    { href: '/biographies', label: t(lang, 'জীবনী', 'Biographies') },
+    { href: '/history', label: t(lang, 'ইতিহাস', 'History') },
+    { href: '/library', label: t(lang, 'লাইব্রেরি', 'Library') },
+    { href: '/course', label: t(lang, 'ফিকহ কোর্স', 'Fiqh Course') },
+  ];
+
+  return `
+    <!-- Mobile Backdrop -->
+    <div
+      id="np-sidebar-backdrop"
+      data-action="close-sidebar"
+      class="lg:hidden fixed inset-0 z-40 bg-black/45 backdrop-blur-[1px] transition-opacity duration-200 ${sidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}"
+      aria-hidden="true"
+    ></div>
+
+    <!-- Left Dashboard Sidebar -->
+    <aside
+      id="np-sidebar"
+      aria-label="${t(lang, 'দৈনন্দিন ইবাদত টুলস', 'Daily worship tools')}"
+      class="fixed lg:sticky top-0 lg:top-16 left-0 z-50 lg:z-20 w-[260px] h-[100dvh] lg:h-[calc(100vh-4rem)] shrink-0 bg-[var(--np-surface)] border-r border-[var(--np-border)] flex flex-col justify-between overflow-y-auto transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}"
+    >
+      <div class="p-3.5 lg:p-4 space-y-3.5 lg:space-y-5">
+        <!-- Mobile Drawer Header -->
+        <div class="flex lg:hidden items-center justify-between pb-2.5 border-b border-[var(--np-border)]">
+          <a href="/" data-sidebar-nav class="flex items-center gap-2 font-bold text-base text-[var(--np-text)]">
+            ${brandEmblem(24)}
+            <span>${t(lang, BRAND.nameBn, BRAND.nameEn)}</span>
+          </a>
+          <button
+            type="button"
+            data-action="close-sidebar"
+            aria-label="${t(lang, 'মেনু বন্ধ করুন', 'Close menu')}"
+            class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--np-text-muted)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]"
+          >
+            ${icons.close}
+          </button>
+        </div>
+
+        <!-- Top Widget: Live Next Prayer Countdown -->
+        <a
+          href="/prayer-times"
+          data-sidebar-nav
+          class="block rounded-xl p-3.5 lg:p-4 bg-[var(--np-primary)] text-[var(--np-primary-text)] hover:bg-[var(--np-primary-hover)] transition-colors"
+        >
+          <div class="flex items-center justify-between gap-2 text-[11px] opacity-85">
+            <span>${t(lang, 'পরবর্তী নামাজ', 'Next Prayer')}</span>
+            <span class="truncate">${lang === 'bn' ? city.nameBn : city.nameEn}</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="sidebar-next-name" class="text-lg font-bold">${lang === 'bn' ? next.nameBn : next.nameEn}</span>
+            <span id="sidebar-next-time" class="text-xs opacity-90 tabular-nums">${next.time}</span>
+          </div>
+          <div id="sidebar-countdown" class="mt-0.5 text-xl font-bold tabular-nums text-[#EED9A4]">
+            ${formatDuration(next.remainingSeconds, lang)}
+          </div>
+        </a>
+
+        <!-- Tools Menu (Daily Worship Utilities) -->
+        <div>
+          <p class="px-2.5 mb-1.5 text-[11px] font-semibold text-[var(--np-text-muted)] tracking-wide">
+            ${t(lang, 'ইবাদত টুলস', 'Worship Tools')}
+          </p>
+          <nav class="space-y-0.5" aria-label="${t(lang, 'টুলস তালিকা', 'Tools menu')}">
+            ${toolItems
+              .map((item) => {
+                const active = isActive(currentPath, item.href);
+                return `<a
+                  href="${item.href}"
+                  data-sidebar-nav
+                  ${active ? 'aria-current="page"' : ''}
+                  class="flex items-center gap-3 px-2.5 py-2 lg:py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)] font-semibold' : 'text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]'}"
+                >
+                  <span class="shrink-0 ${active ? 'text-[var(--np-primary)]' : 'text-[var(--np-text-muted)]'}">${item.icon}</span>
+                  <span class="truncate whitespace-nowrap">${item.label}</span>
+                </a>`;
+              })
+              .join('')}
+          </nav>
+        </div>
+
+        <!-- Mobile-only Reading Navigation Links -->
+        <div class="lg:hidden pt-2.5 border-t border-[var(--np-border)]">
+          <p class="px-2.5 mb-1.5 text-[11px] font-semibold text-[var(--np-text-muted)] tracking-wide">
+            ${t(lang, 'পাঠ বিভাগ', 'Reading Sections')}
+          </p>
+          <nav class="grid grid-cols-2 gap-1">
+            ${mobileReadingLinks
+              .map((item) => {
+                const active = isActive(currentPath, item.match ?? item.href);
+                return `<a href="${item.href}" data-sidebar-nav class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${active ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)] font-semibold' : 'text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)]'}">${item.label}</a>`;
+              })
+              .join('')}
+          </nav>
+        </div>
+      </div>
+
+      <!-- Bottom Widget: Saved Bookmarks -->
+      <div class="p-3.5 lg:p-4 border-t border-[var(--np-border)] space-y-2 shrink-0">
+        <a
+          href="/bookmarks"
+          data-sidebar-nav
+          ${isActive(currentPath, '/bookmarks') ? 'aria-current="page"' : ''}
+          class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-colors ${isActive(currentPath, '/bookmarks') ? 'bg-[var(--np-primary-soft)] border-[var(--np-primary)] text-[var(--np-primary)]' : 'border-[var(--np-border)] bg-[var(--np-surface-soft)]/50 text-[var(--np-text)] hover:border-[var(--np-primary)]'}"
+        >
+          <span class="flex items-center gap-2.5 text-sm font-medium min-w-0">
+            <span class="text-[var(--np-gold)] shrink-0">${icons.bookmark(savedCount > 0)}</span>
+            <span class="truncate whitespace-nowrap">${t(lang, 'সংরক্ষিত বুকমার্ক', 'Saved Bookmarks')}</span>
+          </span>
+          <span id="sidebar-bookmark-count" class="text-xs font-bold tabular-nums text-[var(--np-primary)] shrink-0">
+            ${localizeNumber(savedCount, lang)}
+          </span>
+        </a>
+        <a href="/qibla" data-sidebar-nav class="sm:hidden flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold np-btn-primary">
+          ${icons.compass}
+          <span>${t(lang, 'কিবলা কম্পাস', 'Qibla Compass')}</span>
+        </a>
+      </div>
+    </aside>
+  `;
+}
+
+export function startSidebarCountdown() {
+  if (sidebarTimer !== null) {
+    window.clearInterval(sidebarTimer);
+    sidebarTimer = null;
+  }
+  sidebarTimer = window.setInterval(() => {
+    const cdEl = document.getElementById('sidebar-countdown');
+    const nameEl = document.getElementById('sidebar-next-name');
+    const timeEl = document.getElementById('sidebar-next-time');
+    if (!cdEl) return;
+    const lang = getState().prefs.language;
+    const { next } = getLivePrayerContext(lang);
+    cdEl.textContent = formatDuration(next.remainingSeconds, lang);
+    if (nameEl) nameEl.textContent = lang === 'bn' ? next.nameBn : next.nameEn;
+    if (timeEl) timeEl.textContent = next.time;
+  }, 1000);
+}
+
+export function renderMobileBottomNav(currentPath: string, lang: Language): string {
+  const tabs = [
+    { href: '/', icon: icons.home, label: t(lang, 'হোম', 'Home') },
+    { href: '/namaz', icon: icons.pray, label: t(lang, 'নামাজ', 'Salah') },
+    { href: '/quran', icon: icons.book, label: t(lang, 'কুরআন', 'Quran') },
+    { href: '/dua', icon: icons.heart, label: t(lang, 'দোয়া', 'Duas') },
+    { href: '/settings', icon: icons.grid, label: t(lang, 'আরও', 'More') },
+  ];
+
+  const isMoreActive = ['/settings', '/course', '/library', '/biographies', '/biography', '/seerah', '/history', '/productive-life', '/basics', '/names', '/janazah', '/qurbani', '/tasbih', '/zakat', '/qibla', '/calendar', '/ramadan', '/hajj', '/umrah', '/hadith', '/bookmarks', '/prayer-times', '/admin', '/about', '/sources', '/privacy', '/terms', '/contact'].some((p) =>
+    isActive(currentPath, p)
+  );
+
+  return `
+    <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-14 pb-safe bg-[var(--np-surface)]/95 backdrop-blur-md border-t border-[var(--np-border)]" aria-label="${t(lang, 'মোবাইল নেভিগেশন', 'Mobile navigation')}">
+      <div class="grid grid-cols-5 h-full max-w-lg mx-auto">
+        ${tabs
+          .map((tab) => {
+            const active = tab.href === '/settings' ? isMoreActive : isActive(currentPath, tab.href);
+            return `<a href="${tab.href}" ${active ? 'aria-current="page"' : ''} class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors min-h-[44px] ${active ? 'text-[var(--np-primary)] font-semibold' : 'text-[var(--np-text-muted)]'}">
+              <span>${tab.icon}</span>
+              <span class="leading-none whitespace-nowrap">${tab.label}</span>
+            </a>`;
+          })
+          .join('')}
+      </div>
+    </nav>
+  `;
+}
+
+export function renderFooter(_lang: Language): string {
+  const rssIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg>`;
+
+  return `
+    <footer class="mt-12 pb-16 lg:pb-0 bg-[var(--np-surface)] border-t border-[var(--np-border)]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8">
+        <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
+          <div class="shrink-0">
+            <a href="/" class="inline-flex items-center gap-2.5 text-[var(--np-text)] font-bold text-lg hover:opacity-90 transition-opacity">
+              ${brandEmblem(26)}
+              <span>নূরপথ</span>
+            </a>
+          </div>
+
+          <div class="flex flex-col items-start md:items-end gap-3 text-sm text-[var(--np-text-secondary)]">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <a href="/contact" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Contact Us</a>
+              <span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>
+              <a href="/terms" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Terms &amp; Conditions</a>
+              <span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>
+              <a href="/privacy" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Privacy Policy</a>
+            </div>
+            <div>
+              <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Facebook</a>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <a href="/rss/articles.xml" target="_blank" rel="noopener" type="application/rss+xml" class="inline-flex items-center gap-1.5 hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">
+                ${rssIcon}
+                <span>Articles RSS</span>
+              </a>
+              <span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>
+              <a href="/rss/audio.xml" target="_blank" rel="noopener" type="application/rss+xml" class="inline-flex items-center gap-1.5 hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">
+                ${rssIcon}
+                <span>Audio RSS</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8 pt-5 border-t border-[var(--np-border)]">
+          <p class="text-xs text-[var(--np-text-muted)]">© 2026 নূরপথ</p>
+        </div>
+      </div>
+    </footer>
+  `;
+}
+
+export function renderAudioDock(lang: Language): string {
+  const audio = getAudioState();
+  if (!audio.surahNumber) return '';
+  const reciter = getActiveReciter();
+  const activeMeta = QURAN_META.find((s) => s.number === audio.surahNumber);
+  const displayTitle = activeMeta
+    ? lang === 'bn'
+      ? `সূরা ${activeMeta.nameBn}`
+      : `Surah ${activeMeta.nameEn}`
+    : audio.title;
+  const errorText = audio.error
+    ? t(
+        lang,
+        'অনলাইন অডিও এখন উপলব্ধ নয় (অফলাইন বা নেটওয়ার্ক বাধা)।',
+        'Audio stream unavailable offline or blocked by network.'
+      )
+    : `${lang === 'bn' ? reciter.nameBn : reciter.nameEn} · ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(audio.ayahNumber, lang)} / ${localizeNumber(audio.totalAyahs, lang)}`;
+  return `
+    <div id="np-audio-dock" class="fixed bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(600px,94vw)] np-surface rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg border border-[var(--np-primary)]/25">
+      <a href="/quran/${audio.surahNumber}" class="min-w-0 group">
+        <div class="text-sm font-semibold truncate text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">${displayTitle}</div>
+        <div class="text-xs truncate ${audio.error ? 'text-[var(--np-gold)]' : 'text-[var(--np-text-muted)]'}">
+          ${errorText}
+        </div>
+      </a>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" data-audio="prev" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পূর্ববর্তী আয়াত', 'Previous ayah')}">${icons.chevronLeft}</button>
+        <button type="button" data-audio="toggle" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg np-btn-primary" aria-label="${audio.playing ? t(lang, 'বিরতি', 'Pause') : t(lang, 'চালান', 'Play')}">${audio.playing ? icons.pause : icons.play}</button>
+        <button type="button" data-audio="next" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরবর্তী আয়াত', 'Next ayah')}">${icons.chevronRight}</button>
+        <button type="button" data-audio="repeat" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg ${audio.repeat ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]'}" aria-label="${t(lang, 'পুনরাবৃত্তি', 'Repeat ayah')}">${icons.repeat}</button>
+        <button type="button" data-audio="stop" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close player')}">${icons.close}</button>
+      </div>
+    </div>
+  `;
+}
+
+export function bindShellActions(root: HTMLElement) {
+  root.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    if (target.closest('[data-action="toggle-sidebar"]')) {
+      setSidebarOpen(!sidebarOpen);
+      return;
+    }
+
+    if (target.closest('[data-action="close-sidebar"]')) {
+      setSidebarOpen(false);
+      return;
+    }
+
+    if (target.closest('[data-sidebar-nav]')) {
+      closeSidebarIfOpen();
+    }
+
+    if (target.closest('[data-action="open-search"]')) {
+      closeSidebarIfOpen();
+      openSearchModal();
+      return;
+    }
+
+    const langBtn = target.closest('[data-action="toggle-lang"]');
+    if (langBtn) {
+      const next = getState().prefs.language === 'bn' ? 'en' : 'bn';
+      updatePrefs({ language: next });
+      return;
+    }
+
+    const themeBtn = target.closest('[data-action="toggle-theme"]');
+    if (themeBtn) {
+      const isDark = document.documentElement.classList.contains('dark');
+      updatePrefs({ theme: isDark ? 'light' : 'dark' });
+      return;
+    }
+
+    const juzModalBtn = target.closest('[data-open-juz-modal]') as HTMLElement | null;
+    if (juzModalBtn) {
+      const init = Number(juzModalBtn.dataset.juzInitial) || 1;
+      openJuzModal(init);
+      return;
+    }
+
+    const audioBtn = target.closest('[data-audio]') as HTMLElement | null;
+    if (audioBtn) {
+      const cmd = audioBtn.dataset.audio;
+      if (cmd === 'toggle') togglePlayPause();
+      if (cmd === 'prev') prevAyah();
+      if (cmd === 'next') nextAyah();
+      if (cmd === 'repeat') toggleRepeat();
+      if (cmd === 'stop') stopAudio();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openSearchModal();
+      return;
+    }
+    if (e.key === 'Escape' && sidebarOpen) {
+      setSidebarOpen(false);
+      closeSearchModal();
+    }
+  });
+}

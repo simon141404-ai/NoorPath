@@ -1,0 +1,269 @@
+import {
+  bindShellActions,
+  closeSidebarIfOpen,
+  renderAudioDock,
+  renderFooter,
+  renderHeader,
+  renderMobileBottomNav,
+  renderSidebar,
+  startSidebarCountdown,
+} from './components/layout';
+import { subscribeAudio } from './core/audioPlayer';
+import { t } from './core/i18n';
+import { initRouter, onRouteChange, parseRoute, type RouteMatch } from './core/router';
+import { applyThemeAndLang, getState, loadState, subscribe } from './core/store';
+import { renderAdminPage } from './pages/admin';
+import { renderBasicsPage } from './pages/basics';
+import { renderBiographiesHubPage, renderBiographyProfilePage } from './pages/biographies';
+import { renderCourseHubPage, renderCourseLessonPage } from './pages/course';
+import { renderCourseQuizPage, renderSalahPosterPage } from './pages/courseExtras';
+import { renderDuaPage } from './pages/dua';
+import { renderHadithPage } from './pages/hadith';
+import { renderHistoryPage } from './pages/history';
+import { renderHomePage } from './pages/home';
+import { renderInfoPage } from './pages/info';
+import { renderJanazahPage } from './pages/janazah';
+import { renderLibraryArticlePage, renderLibraryHubPage } from './pages/library';
+import { renderNamazDetailPage, renderNamazHubPage, renderPurificationPage } from './pages/namaz';
+import { renderNamesPage } from './pages/names';
+import { renderBookmarksPage, renderSearchPage, renderSettingsPage, type PWAInstallController } from './pages/personal';
+import { renderPilgrimagePage } from './pages/pilgrimage';
+import { renderProductiveLifePage } from './pages/productiveLife';
+import { renderQuranHubPage, renderQuranReaderPage } from './pages/quran';
+import { renderQuranGuidePage } from './pages/quranGuide';
+import { renderQurbaniPage } from './pages/qurbani';
+import { renderSeerahPage } from './pages/seerah';
+import {
+  renderCalendarPage,
+  renderPrayerTimesPage,
+  renderQiblaPage,
+  renderTasbihPage,
+  renderZakatPage,
+} from './pages/utilities';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+let isStandaloneMode = false;
+
+const pwaController: PWAInstallController = {
+  isInstallable: () => deferredInstallPrompt !== null,
+  isIOS: () => /iphone|ipad|ipod/.test(navigator.userAgent.toLowerCase()),
+  isStandalone: () =>
+    isStandaloneMode ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true,
+  async triggerInstall() {
+    if (!deferredInstallPrompt) return false;
+    await deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    if (outcome === 'accepted') {
+      isStandaloneMode = true;
+      deferredInstallPrompt = null;
+      renderApp();
+      return true;
+    }
+    return false;
+  },
+};
+
+let currentRoute: RouteMatch = parseRoute();
+let cleanupPage: (() => void) | null = null;
+let shellBound = false;
+
+function resolvePage(route: RouteMatch) {
+  const lang = getState().prefs.language;
+  const [first, second, third] = route.segments;
+
+  if (!first) return renderHomePage(lang);
+  if (first === 'course') {
+    if (!second) return renderCourseHubPage(lang);
+    if (second === 'poster' || (second === 'practical-salah' && third === 'men-vs-women-poster')) {
+      return renderSalahPosterPage(lang);
+    }
+    if (third === 'quiz') {
+      return renderCourseQuizPage(second, lang);
+    }
+    return renderCourseLessonPage(second, third, lang);
+  }
+  if (first === 'basics') return renderBasicsPage(lang);
+  if (first === 'names') return renderNamesPage(lang);
+  if (first === 'janazah') return renderJanazahPage(lang);
+  if (first === 'qurbani') return renderQurbaniPage(lang);
+  if (first === 'namaz') {
+    return second ? renderNamazDetailPage(second, lang) : renderNamazHubPage(lang);
+  }
+  if (first === 'wudu' || first === 'ghusl' || first === 'tayammum') {
+    return renderPurificationPage(first, lang);
+  }
+  if (first === 'quran') {
+    if (second === 'guide') return renderQuranGuidePage(lang);
+    return second ? renderQuranReaderPage(Number(second), lang) : renderQuranHubPage(lang);
+  }
+  if (first === 'library') {
+    return second ? renderLibraryArticlePage(second, lang) : renderLibraryHubPage(lang);
+  }
+  if (first === 'biographies') {
+    const f =
+      second === 'prophets' || second === 'sahaba' || second === 'sahabiyat' || second === 'scholars'
+        ? second
+        : 'all';
+    return renderBiographiesHubPage(f, lang);
+  }
+  if (first === 'biography' && second) {
+    return renderBiographyProfilePage(second, lang);
+  }
+  if (first === 'seerah') {
+    return renderSeerahPage(lang);
+  }
+  if (first === 'history') {
+    return renderHistoryPage(lang);
+  }
+  if (first === 'productive-life') {
+    return renderProductiveLifePage(lang);
+  }
+  if (first === 'hadith') {
+    return renderHadithPage(second, lang);
+  }
+  if (first === 'dua') {
+    return renderDuaPage(second, lang);
+  }
+  if (first === 'prayer-times') return renderPrayerTimesPage(lang);
+  if (first === 'qibla') return renderQiblaPage(lang);
+  if (first === 'calendar') return renderCalendarPage(lang, false);
+  if (first === 'ramadan') return renderCalendarPage(lang, true);
+  if (first === 'tasbih') return renderTasbihPage(lang);
+  if (first === 'zakat') return renderZakatPage(lang);
+  if (first === 'hajj') return renderPilgrimagePage('hajj', lang);
+  if (first === 'umrah') return renderPilgrimagePage('umrah', lang);
+  if (first === 'search') return renderSearchPage(lang, route.query.get('q') ?? '');
+  if (first === 'bookmarks') return renderBookmarksPage(lang);
+  if (first === 'settings') return renderSettingsPage(lang, pwaController);
+  if (first === 'about' || first === 'sources' || first === 'privacy' || first === 'terms' || first === 'contact') {
+    return renderInfoPage(first, lang);
+  }
+  if (first === 'admin') return renderAdminPage(lang);
+
+  // Clean 404 route
+  return {
+    html: `<div class="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+      <h1 class="text-3xl font-bold">${t(lang, 'পাতাটি পাওয়া যায়নি', 'Page Not Found')}</h1>
+      <p class="text-sm text-[var(--np-text-secondary)]">${t(lang, 'আপনি যে ঠিকানাটি খুঁজছেন তা উপলব্ধ নয়।', 'The page you requested does not exist.')}</p>
+      <a href="/" class="inline-flex np-btn-primary px-5 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'হোমপেজে ফিরে যান', 'Return Home')}</a>
+    </div>`,
+    mount: () => () => {},
+  };
+}
+
+function renderApp() {
+  const root = document.getElementById('app');
+  if (!root) return;
+
+  if (cleanupPage) {
+    cleanupPage();
+    cleanupPage = null;
+  }
+
+  const lang = getState().prefs.language;
+  const isOffline = !navigator.onLine;
+  const page = resolvePage(currentRoute);
+
+  root.innerHTML = `
+    <div class="min-h-screen flex flex-col bg-[var(--np-bg)] text-[var(--np-text)]">
+      ${renderHeader(currentRoute.path, lang)}
+      ${
+        isOffline
+          ? `<div role="status" class="bg-[#8C5A14] text-white text-xs text-center py-2 px-4 font-medium">
+              ${t(lang, 'অফলাইন মোড — পূর্বে সংরক্ষিত পাঠ ও টুলস ব্যবহার করা যাচ্ছে।', 'Offline Mode — Showing bundled content & local data.')}
+            </div>`
+          : ''
+      }
+      <div class="flex flex-1 w-full min-w-0">
+        ${renderSidebar(currentRoute.path, lang)}
+        <div class="flex-1 min-w-0 flex flex-col justify-between">
+          <main id="np-main" class="flex-1 w-full pb-12">${page.html}</main>
+          ${renderFooter(lang)}
+        </div>
+      </div>
+      ${renderMobileBottomNav(currentRoute.path, lang)}
+      ${renderAudioDock(lang)}
+    </div>
+  `;
+
+  if (!shellBound) {
+    bindShellActions(root);
+    startSidebarCountdown();
+    shellBound = true;
+  }
+
+  const mainEl = root.querySelector('#np-main') as HTMLElement | null;
+  if (mainEl) {
+    cleanupPage = page.mount(mainEl) ?? null;
+  }
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const isProd = Boolean((import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD);
+  if (!isProd) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
+    if (typeof caches !== 'undefined') {
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith('noorpath-static-')).map((k) => caches.delete(k))))
+        .catch(() => {});
+    }
+    return;
+  }
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Service worker registration optional on unsupported origins
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadState();
+  applyThemeAndLang();
+  initRouter();
+
+  onRouteChange((match) => {
+    closeSidebarIfOpen();
+    currentRoute = match;
+    renderApp();
+  });
+
+  subscribe(() => renderApp());
+  subscribeAudio(() => {
+    const root = document.getElementById('app');
+    if (!root) return;
+    const oldDock = root.querySelector('#np-audio-dock');
+    const html = renderAudioDock(getState().prefs.language);
+    if (oldDock) oldDock.remove();
+    if (html) {
+      root.firstElementChild?.insertAdjacentHTML('beforeend', html);
+    }
+  });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e as BeforeInstallPromptEvent;
+    renderApp();
+  });
+  window.addEventListener('appinstalled', () => {
+    isStandaloneMode = true;
+    deferredInstallPrompt = null;
+    renderApp();
+  });
+  window.addEventListener('online', () => renderApp());
+  window.addEventListener('offline', () => renderApp());
+
+  registerServiceWorker();
+  renderApp();
+});
