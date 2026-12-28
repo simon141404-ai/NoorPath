@@ -1,0 +1,286 @@
+import { localizeNumber } from '../core/calculations';
+import { escapeHtml, t } from '../core/i18n';
+import { getState } from '../core/store';
+import { loadTafsir, TAFSIR_SOURCES, type TafsirLoadResult } from '../core/tafsirService';
+import type { AyahItem, BundledSurah } from '../types';
+import { icons } from './icons';
+import { copyToClipboard } from './toast';
+
+const MODAL_ID = 'np-tafsir-drawer';
+let activeTafsirId = TAFSIR_SOURCES[0].id;
+let drawerFontSize = 16;
+let currentEscHandler: ((e: KeyboardEvent) => void) | null = null;
+
+export function closeTafsirModal() {
+  const existing = document.getElementById(MODAL_ID);
+  if (existing) existing.remove();
+  if (currentEscHandler) {
+    document.removeEventListener('keydown', currentEscHandler);
+    currentEscHandler = null;
+  }
+  document.body.style.overflow = '';
+}
+
+function renderSkeleton(): string {
+  return `
+    <div class="space-y-4 animate-pulse py-2" aria-busy="true" aria-label="Loading Tafsir">
+      <div class="h-5 w-2/5 rounded bg-[var(--np-surface-muted)]"></div>
+      <div class="space-y-2.5">
+        <div class="h-4 w-full rounded bg-[var(--np-surface-muted)]"></div>
+        <div class="h-4 w-11/12 rounded bg-[var(--np-surface-muted)]"></div>
+        <div class="h-4 w-10/12 rounded bg-[var(--np-surface-muted)]"></div>
+        <div class="h-4 w-full rounded bg-[var(--np-surface-muted)]"></div>
+      </div>
+      <div class="space-y-2.5 pt-2">
+        <div class="h-4 w-9/12 rounded bg-[var(--np-surface-muted)]"></div>
+        <div class="h-4 w-full rounded bg-[var(--np-surface-muted)]"></div>
+        <div class="h-4 w-4/5 rounded bg-[var(--np-surface-muted)]"></div>
+      </div>
+    </div>
+  `;
+}
+
+export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, preferredTafsirId?: string) {
+  closeTafsirModal();
+  if (preferredTafsirId && TAFSIR_SOURCES.some((s) => s.id === preferredTafsirId)) {
+    activeTafsirId = preferredTafsirId;
+  }
+
+  let currentAyahNum = initialAyahNum;
+  let lastResult: TafsirLoadResult | null = null;
+  let requestSeq = 0;
+
+  const lang = getState().prefs.language;
+
+  const getAyah = (num: number): AyahItem | undefined =>
+    surah.ayahs.find((a) => a.numberInSurah === num);
+
+  const wrapper = document.createElement('div');
+  wrapper.id = MODAL_ID;
+  wrapper.className = 'fixed inset-0 z-[80] flex justify-end bg-black/55 backdrop-blur-[2px]';
+  wrapper.setAttribute('role', 'dialog');
+  wrapper.setAttribute('aria-modal', 'true');
+  wrapper.setAttribute('aria-labelledby', 'np-tafsir-title');
+
+  wrapper.innerHTML = `
+    <div data-tafsir-backdrop class="flex-1 hidden sm:block"></div>
+    <div class="w-full sm:max-w-2xl h-full bg-[var(--np-surface)] border-l border-[var(--np-border)] shadow-2xl flex flex-col">
+      <!-- Drawer Header -->
+      <div class="px-5 py-4 border-b border-[var(--np-border)] flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <p class="text-[11px] font-semibold text-[var(--np-gold)]">
+            ${t(lang, 'তাফসির পাঠক (একাধিক তাফসির)', 'Multi-Tafsir Reader')}
+          </p>
+          <h2 id="np-tafsir-title" class="text-base sm:text-lg font-bold text-[var(--np-text)] truncate">
+            ${lang === 'bn' ? `সূরা ${surah.meta.nameBn}` : `Surah ${surah.meta.nameEn}`} ·
+            <span id="tafsir-ayah-label">${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(currentAyahNum, lang)}</span>
+          </h2>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-tf-font="-1" class="h-8 px-2 rounded-lg border border-[var(--np-border)] text-xs font-semibold hover:bg-[var(--np-surface-soft)]" aria-label="Decrease Tafsir font size">A-</button>
+          <button type="button" data-tf-font="1" class="h-8 px-2 rounded-lg border border-[var(--np-border)] text-xs font-semibold hover:bg-[var(--np-surface-soft)]" aria-label="Increase Tafsir font size">A+</button>
+          <button type="button" data-tafsir-close class="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[var(--np-text-muted)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close')}">
+            ${icons.close}
+          </button>
+        </div>
+      </div>
+
+      <!-- Tafsir Switcher Dropdown + Tabs -->
+      <div class="px-5 py-3 border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/50 space-y-2.5 shrink-0">
+        <div class="flex items-center gap-2">
+          <label for="tafsir-source-select" class="text-xs font-semibold text-[var(--np-text-secondary)] whitespace-nowrap">
+            ${t(lang, 'তাফসির নির্বাচন:', 'Tafsir:')}
+          </label>
+          <select id="tafsir-source-select" class="flex-1 h-9 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border-strong)] text-xs sm:text-sm font-medium text-[var(--np-text)]">
+            ${TAFSIR_SOURCES.map(
+              (src) => `<option value="${src.id}" ${src.id === activeTafsirId ? 'selected' : ''}>${escapeHtml(src.nameBn)} (${escapeHtml(src.languageLabelBn)})</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Tafsir editions">
+          ${TAFSIR_SOURCES.map(
+            (src) => `<button
+              type="button"
+              role="tab"
+              aria-selected="${src.id === activeTafsirId ? 'true' : 'false'}"
+              data-tafsir-tab="${src.id}"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
+                src.id === activeTafsirId
+                  ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border-[var(--np-primary)]'
+                  : 'bg-[var(--np-surface)] text-[var(--np-text-secondary)] border-[var(--np-border)] hover:border-[var(--np-primary)]'
+              }"
+            >${escapeHtml(src.nameBn)}</button>`
+          ).join('')}
+        </div>
+      </div>
+
+      <!-- Scrollable Reader Area -->
+      <div class="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+        <!-- Referenced Ayah Banner -->
+        <div id="tafsir-ayah-preview" class="rounded-xl p-4 bg-[var(--np-bg)] border border-[var(--np-border)] space-y-2.5"></div>
+
+        <!-- Tafsir Body -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p id="tafsir-source-badge" class="text-xs font-medium text-[var(--np-text-muted)]"></p>
+            <button type="button" id="btn-copy-tafsir" class="min-h-[30px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]">
+              ${icons.copy} <span>${t(lang, 'তাফসির কপি', 'Copy')}</span>
+            </button>
+          </div>
+          <div id="tafsir-content-body" class="prose-tafsir text-[var(--np-text)] leading-8 space-y-3" style="font-size:${drawerFontSize}px">
+            ${renderSkeleton()}
+          </div>
+        </div>
+      </div>
+
+      <!-- Drawer Footer: Prev / Next Ayah -->
+      <div class="px-5 py-3 border-t border-[var(--np-border)] bg-[var(--np-surface)] flex items-center justify-between gap-3 shrink-0">
+        <button type="button" id="tafsir-prev-ayah" class="np-btn-secondary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1">
+          ${icons.chevronLeft} <span>${t(lang, 'পূর্ববর্তী আয়াত', 'Previous Ayah')}</span>
+        </button>
+        <span id="tafsir-footer-pos" class="text-xs text-[var(--np-text-muted)] tabular-nums"></span>
+        <button type="button" id="tafsir-next-ayah" class="np-btn-secondary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1">
+          <span>${t(lang, 'পরবর্তী আয়াত', 'Next Ayah')}</span> ${icons.chevronRight}
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(wrapper);
+  document.body.style.overflow = 'hidden';
+
+  const ayahLabelEl = wrapper.querySelector('#tafsir-ayah-label') as HTMLElement;
+  const previewEl = wrapper.querySelector('#tafsir-ayah-preview') as HTMLElement;
+  const badgeEl = wrapper.querySelector('#tafsir-source-badge') as HTMLElement;
+  const bodyEl = wrapper.querySelector('#tafsir-content-body') as HTMLElement;
+  const selectEl = wrapper.querySelector('#tafsir-source-select') as HTMLSelectElement;
+  const prevBtn = wrapper.querySelector('#tafsir-prev-ayah') as HTMLButtonElement;
+  const nextBtn = wrapper.querySelector('#tafsir-next-ayah') as HTMLButtonElement;
+  const posEl = wrapper.querySelector('#tafsir-footer-pos') as HTMLElement;
+
+  const syncTabs = () => {
+    selectEl.value = activeTafsirId;
+    wrapper.querySelectorAll('[data-tafsir-tab]').forEach((btn) => {
+      const elBtn = btn as HTMLElement;
+      const active = elBtn.dataset.tafsirTab === activeTafsirId;
+      elBtn.setAttribute('aria-selected', active ? 'true' : 'false');
+      elBtn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
+        active
+          ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border-[var(--np-primary)]'
+          : 'bg-[var(--np-surface)] text-[var(--np-text-secondary)] border-[var(--np-border)] hover:border-[var(--np-primary)]'
+      }`;
+    });
+  };
+
+  const renderPreview = () => {
+    const ayah = getAyah(currentAyahNum);
+    ayahLabelEl.textContent = `${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(currentAyahNum, lang)}`;
+    posEl.textContent = `${localizeNumber(currentAyahNum, lang)} / ${localizeNumber(surah.ayahs.length, lang)}`;
+    prevBtn.disabled = currentAyahNum <= 1;
+    nextBtn.disabled = currentAyahNum >= surah.ayahs.length;
+    prevBtn.classList.toggle('opacity-40', prevBtn.disabled);
+    nextBtn.classList.toggle('opacity-40', nextBtn.disabled);
+
+    if (!ayah) {
+      previewEl.innerHTML = '';
+      return;
+    }
+    previewEl.innerHTML = `
+      <p class="font-arabic text-2xl sm:text-[26px] text-right text-[var(--np-text)] leading-[2]" dir="rtl" lang="ar">${escapeHtml(ayah.arabic)}</p>
+      ${ayah.translationBn ? `<p class="text-sm text-[var(--np-text)] leading-relaxed">${escapeHtml(ayah.translationBn)}</p>` : ''}
+      ${!ayah.translationBn && ayah.translationEn ? `<p class="text-sm text-[var(--np-text-secondary)] leading-relaxed">${escapeHtml(ayah.translationEn)}</p>` : ''}
+    `;
+  };
+
+  const fetchAndShow = async () => {
+    const seq = ++requestSeq;
+    renderPreview();
+    syncTabs();
+    const srcMeta = TAFSIR_SOURCES.find((s) => s.id === activeTafsirId) ?? TAFSIR_SOURCES[0];
+    badgeEl.textContent = t(lang, `${srcMeta.nameBn} লোড হচ্ছে...`, `Loading ${srcMeta.nameEn}...`);
+    bodyEl.innerHTML = renderSkeleton();
+    bodyEl.style.fontSize = `${drawerFontSize}px`;
+
+    const res = await loadTafsir(surah.meta.number, currentAyahNum, activeTafsirId);
+    if (seq !== requestSeq || !document.getElementById(MODAL_ID)) return;
+
+    lastResult = res;
+    badgeEl.textContent = lang === 'bn' ? res.sourceNoteBn : res.sourceNoteEn;
+    badgeEl.className =
+      res.source === 'admin_override'
+        ? 'text-xs font-semibold text-[var(--np-primary)]'
+        : res.source === 'fallback'
+          ? 'text-xs font-medium text-[var(--np-gold)]'
+          : 'text-xs font-medium text-[var(--np-text-muted)]';
+
+    bodyEl.innerHTML = res.html;
+    // Polish typography of sanitized HTML tags cleanly
+    bodyEl.querySelectorAll('h2, h3, h4').forEach((h) => {
+      h.className = 'text-base sm:text-lg font-bold text-[var(--np-primary)] pt-2';
+    });
+    bodyEl.querySelectorAll('blockquote').forEach((q) => {
+      q.className = 'border-l-4 border-[var(--np-gold)] bg-[var(--np-gold-soft)]/50 px-4 py-3 rounded-r-lg text-[var(--np-text)] my-3';
+    });
+    bodyEl.querySelectorAll('p').forEach((p) => {
+      p.className = 'leading-8';
+    });
+    bodyEl.querySelectorAll('ul').forEach((u) => {
+      u.className = 'list-disc pl-5 space-y-1.5';
+    });
+  };
+
+  wrapper.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    if (target.closest('[data-tafsir-close]') || target.hasAttribute('data-tafsir-backdrop')) {
+      closeTafsirModal();
+      return;
+    }
+
+    const tab = target.closest('[data-tafsir-tab]') as HTMLElement | null;
+    if (tab?.dataset.tafsirTab && tab.dataset.tafsirTab !== activeTafsirId) {
+      activeTafsirId = tab.dataset.tafsirTab;
+      void fetchAndShow();
+      return;
+    }
+
+    const fontBtn = target.closest('[data-tf-font]') as HTMLElement | null;
+    if (fontBtn) {
+      const delta = Number(fontBtn.dataset.tfFont) || 0;
+      drawerFontSize = Math.max(13, Math.min(24, drawerFontSize + delta));
+      bodyEl.style.fontSize = `${drawerFontSize}px`;
+      return;
+    }
+
+    if (target.closest('#tafsir-prev-ayah') && currentAyahNum > 1) {
+      currentAyahNum -= 1;
+      void fetchAndShow();
+      return;
+    }
+
+    if (target.closest('#tafsir-next-ayah') && currentAyahNum < surah.ayahs.length) {
+      currentAyahNum += 1;
+      void fetchAndShow();
+      return;
+    }
+
+    if (target.closest('#btn-copy-tafsir') && lastResult) {
+      const srcMeta = TAFSIR_SOURCES.find((s) => s.id === activeTafsirId) ?? TAFSIR_SOURCES[0];
+      const text = `সূরা ${surah.meta.nameBn} (${surah.meta.number}:${currentAyahNum}) — ${srcMeta.nameBn}\n\n${lastResult.plainText}\n\n— নূরপথ (NoorPath)`;
+      void copyToClipboard(text, t(lang, 'তাফসির কপি হয়েছে', 'Tafsir copied'), t(lang, 'কপি করা যায়নি', 'Copy failed'));
+    }
+  });
+
+  selectEl.addEventListener('change', () => {
+    activeTafsirId = selectEl.value;
+    void fetchAndShow();
+  });
+
+  currentEscHandler = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') closeTafsirModal();
+  };
+  document.addEventListener('keydown', currentEscHandler);
+
+  void fetchAndShow();
+}

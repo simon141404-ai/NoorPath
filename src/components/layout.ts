@@ -2,7 +2,9 @@ import { BANGLADESH_CITIES, BRAND } from '../constants';
 import { getActiveReciter, getAudioState, nextAyah, prevAyah, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
 import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } from '../core/calculations';
 import { getAuthState } from '../core/auth';
+import { getCmsConfig } from '../core/cmsStore';
 import { escapeHtml, t } from '../core/i18n';
+import { isSafeUrl } from '../core/sanitize';
 import { getState, updatePrefs } from '../core/store';
 import { QURAN_META } from '../data/quranData';
 import type { Language } from '../types';
@@ -74,15 +76,10 @@ function getLivePrayerContext(lang: Language) {
 }
 
 export function renderHeader(currentPath: string, lang: Language): string {
-  const navItems = [
-    { href: '/', label: t(lang, 'হোম', 'Home') },
-    { href: '/quran', label: t(lang, 'কুরআন', 'Quran') },
-    { href: '/hadith/bukhari', match: '/hadith', label: t(lang, 'হাদিস', 'Hadith') },
-    { href: '/biographies', label: t(lang, 'জীবনী', 'Biographies') },
-    { href: '/history', label: t(lang, 'ইতিহাস', 'History') },
-    { href: '/library', label: t(lang, 'লাইব্রেরি', 'Library') },
-  ];
-
+  const cmsLayout = getCmsConfig().layout;
+  const navItems = cmsLayout.navItems;
+  const brandLabel = lang === 'bn' ? cmsLayout.brandName || BRAND.nameBn : BRAND.nameEn;
+  const safeLogo = cmsLayout.logoUrl && isSafeUrl(cmsLayout.logoUrl) ? cmsLayout.logoUrl : '';
   const isDark = document.documentElement.classList.contains('dark');
 
   return `
@@ -100,41 +97,50 @@ export function renderHeader(currentPath: string, lang: Language): string {
           >
             ${icons.menu}
           </button>
-          <a href="/" class="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[var(--np-text)] hover:opacity-90 transition-opacity" aria-label="${t(lang, 'নূরপথ হোম', 'NoorPath Home')}">
-            ${brandEmblem(28)}
-            <span class="text-lg font-bold tracking-tight">${t(lang, BRAND.nameBn, BRAND.nameEn)}</span>
+          <a href="/" class="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[var(--np-text)] hover:opacity-90 transition-opacity" aria-label="${escapeHtml(brandLabel)}">
+            ${safeLogo ? `<img src="${escapeHtml(safeLogo)}" alt="" class="h-7 w-7 rounded-md object-cover shrink-0" />` : brandEmblem(28)}
+            <span class="text-lg font-bold tracking-tight">${escapeHtml(brandLabel)}</span>
           </a>
         </div>
 
-        <!-- Center: Main Reading Categories -->
+        <!-- Center: Main Reading Categories (Admin Controlled) -->
         <nav class="hidden lg:flex items-center justify-center gap-6 xl:gap-8 text-sm font-medium text-[var(--np-text-secondary)]" aria-label="${t(lang, 'প্রধান নেভিগেশন', 'Primary navigation')}">
           ${navItems
             .map((item) => {
-              const active = isActive(currentPath, item.match ?? item.href);
-              return `<a href="${item.href}" ${active ? 'aria-current="page"' : ''} class="np-nav-link hover:text-[var(--np-text)] transition-colors ${active ? 'text-[var(--np-primary)] font-semibold' : ''}">${item.label}</a>`;
+              const safeHref = isSafeUrl(item.href) ? item.href : '/';
+              const active = isActive(currentPath, item.match ?? safeHref);
+              return `<a href="${escapeHtml(safeHref)}" ${active ? 'aria-current="page"' : ''} class="np-nav-link hover:text-[var(--np-text)] transition-colors ${active ? 'text-[var(--np-primary)] font-semibold' : ''}">${escapeHtml(item.label)}</a>`;
             })
             .join('')}
         </nav>
 
         <!-- Right: Global Actions -->
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            data-action="open-search"
-            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
-            aria-label="${t(lang, 'অনুসন্ধান', 'Search')}"
-            title="${t(lang, 'অনুসন্ধান (Ctrl+K)', 'Search (Ctrl+K)')}"
-          >
-            ${icons.search}
-          </button>
-          <button
-            type="button"
-            data-action="toggle-lang"
-            class="min-h-[36px] px-2.5 inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-[var(--np-border)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-text)] transition-colors whitespace-nowrap shrink-0"
-            aria-label="${t(lang, 'ভাষা পরিবর্তন করুন', 'Switch language')}"
-          >
-            ${lang === 'bn' ? 'EN' : 'বাংলা'}
-          </button>
+          ${
+            cmsLayout.showSearch
+              ? `<button
+                  type="button"
+                  data-action="open-search"
+                  class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
+                  aria-label="${t(lang, 'অনুসন্ধান', 'Search')}"
+                  title="${t(lang, 'অনুসন্ধান (Ctrl+K)', 'Search (Ctrl+K)')}"
+                >
+                  ${icons.search}
+                </button>`
+              : ''
+          }
+          ${
+            cmsLayout.showLang
+              ? `<button
+                  type="button"
+                  data-action="toggle-lang"
+                  class="min-h-[36px] px-2.5 inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-[var(--np-border)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-text)] transition-colors whitespace-nowrap shrink-0"
+                  aria-label="${t(lang, 'ভাষা পরিবর্তন করুন', 'Switch language')}"
+                >
+                  ${lang === 'bn' ? 'EN' : 'বাংলা'}
+                </button>`
+              : ''
+          }
           <button
             type="button"
             data-action="toggle-theme"
@@ -161,9 +167,13 @@ export function renderHeader(currentPath: string, lang: Language): string {
                 : `<span class="h-5 w-5 rounded-full bg-[var(--np-primary)] text-[var(--np-primary-text)] text-[10px] font-bold inline-flex items-center justify-center shrink-0">${initial}</span><span class="hidden md:inline max-w-[96px] truncate">${firstName}</span>`;
             })()}
           </button>
-          <a href="/qibla" class="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-semibold np-btn-primary whitespace-nowrap shrink-0">
-            ${t(lang, 'কিবলা', 'Qibla')}
-          </a>
+          ${
+            cmsLayout.showQibla
+              ? `<a href="/qibla" class="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-semibold np-btn-primary whitespace-nowrap shrink-0">
+                  ${t(lang, 'কিবলা', 'Qibla')}
+                </a>`
+              : ''
+          }
         </div>
       </div>
     </header>
@@ -172,18 +182,20 @@ export function renderHeader(currentPath: string, lang: Language): string {
 
 export function renderSidebar(currentPath: string, lang: Language): string {
   const state = getState();
+  const cmsLayout = getCmsConfig().layout;
+  const vis = cmsLayout.sidebarToolsVisible;
   const { city, next } = getLivePrayerContext(lang);
   const savedCount = state.bookmarks.length;
 
   const toolItems = [
-    { href: '/prayer-times', icon: icons.clock, label: t(lang, 'নামাজের সময়সূচি', 'Prayer Times') },
-    { href: '/tasbih', icon: icons.beads, label: t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih') },
-    { href: '/zakat', icon: icons.calculator, label: t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator') },
-    { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
-    { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
-    { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
-    { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
-  ];
+    vis.prayerTimes && { href: '/prayer-times', icon: icons.clock, label: t(lang, 'নামাজের সময়সূচি', 'Prayer Times') },
+    vis.tasbih && { href: '/tasbih', icon: icons.beads, label: t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih') },
+    vis.zakat && { href: '/zakat', icon: icons.calculator, label: t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator') },
+    vis.calendar && { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
+    vis.dua && { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
+    vis.names && { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
+    vis.plan30 && { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
+  ].filter(Boolean) as Array<{ href: string; icon: string; label: string }>;
 
   const mobileReadingLinks = [
     { href: '/', label: t(lang, 'হোম', 'Home') },
@@ -360,6 +372,18 @@ export function renderMobileBottomNav(currentPath: string, lang: Language): stri
 
 export function renderFooter(_lang: Language): string {
   const rssIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg>`;
+  const cmsLayout = getCmsConfig().layout;
+  const row1 = cmsLayout.footerLinks.filter((l) => l.group === 'row1');
+  const row2 = cmsLayout.footerLinks.filter((l) => l.group === 'row2');
+  const row3 = cmsLayout.footerLinks.filter((l) => l.group === 'row3');
+  const safeLogo = cmsLayout.logoUrl && isSafeUrl(cmsLayout.logoUrl) ? cmsLayout.logoUrl : '';
+
+  const renderLink = (l: typeof cmsLayout.footerLinks[number]) => {
+    const href = isSafeUrl(l.href) ? l.href : '/';
+    const ext = l.external ? 'target="_blank" rel="noopener noreferrer"' : '';
+    const rssType = l.rss ? 'type="application/rss+xml"' : '';
+    return `<a href="${escapeHtml(href)}" ${ext} ${rssType} class="${l.rss ? 'inline-flex items-center gap-1.5' : ''} hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">${l.rss ? rssIcon : ''}<span>${escapeHtml(l.label)}</span></a>`;
+  };
 
   return `
     <footer class="mt-12 pb-16 lg:pb-0 bg-[var(--np-surface)] border-t border-[var(--np-border)]">
@@ -367,38 +391,27 @@ export function renderFooter(_lang: Language): string {
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
           <div class="shrink-0">
             <a href="/" class="inline-flex items-center gap-2.5 text-[var(--np-text)] font-bold text-lg hover:opacity-90 transition-opacity">
-              ${brandEmblem(26)}
-              <span>নূরপথ</span>
+              ${safeLogo ? `<img src="${escapeHtml(safeLogo)}" alt="" class="h-6 w-6 rounded object-cover" />` : brandEmblem(26)}
+              <span>${escapeHtml(cmsLayout.brandName || BRAND.nameBn)}</span>
             </a>
           </div>
 
           <div class="flex flex-col items-start md:items-end gap-3 text-sm text-[var(--np-text-secondary)]">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <a href="/contact" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Contact Us</a>
-              <span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>
-              <a href="/terms" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Terms &amp; Conditions</a>
-              <span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>
-              <a href="/privacy" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Privacy Policy</a>
+              ${row1.map(renderLink).join('<span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>')}
             </div>
             <div>
-              <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">Facebook</a>
+              ${row2.map(renderLink).join('<span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>')}
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <a href="/rss/articles.xml" target="_blank" rel="noopener" type="application/rss+xml" class="inline-flex items-center gap-1.5 hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">
-                ${rssIcon}
-                <span>Articles RSS</span>
-              </a>
-              <span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>
-              <a href="/rss/audio.xml" target="_blank" rel="noopener" type="application/rss+xml" class="inline-flex items-center gap-1.5 hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">
-                ${rssIcon}
-                <span>Audio RSS</span>
-              </a>
+              ${row3.map(renderLink).join('<span class="text-[var(--np-border-strong)] select-none" aria-hidden="true">|</span>')}
             </div>
           </div>
         </div>
 
-        <div class="mt-8 pt-5 border-t border-[var(--np-border)]">
-          <p class="text-xs text-[var(--np-text-muted)]">© 2026 নূরপথ</p>
+        <div class="mt-8 pt-5 border-t border-[var(--np-border)] flex items-center justify-between gap-4">
+          <p class="text-xs text-[var(--np-text-muted)]">${escapeHtml(cmsLayout.copyrightText || '© 2026 নূরপথ')}</p>
+          <a href="/admin" class="text-xs text-[var(--np-text-muted)] hover:text-[var(--np-primary)] transition-colors">Admin</a>
         </div>
       </div>
     </footer>

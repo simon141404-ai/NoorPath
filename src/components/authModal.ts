@@ -75,6 +75,9 @@ function renderModalBody(): string {
             </p>
           </div>
         </div>
+        <div class="flex items-center justify-between gap-2 text-xs text-[var(--np-text-muted)] px-1">
+          <span>${t(lang, 'আপনার বুকমার্ক ও ইবাদত ট্র্যাকার সিঙ্ক হচ্ছে।', 'Bookmarks & Daily Ibadah Tracker active.')}</span>
+        </div>
         <div class="flex items-center justify-end gap-2.5">
           <button type="button" data-auth-close class="px-4 py-2 rounded-lg text-sm font-medium np-btn-secondary">
             ${t(lang, 'বন্ধ করুন', 'Close')}
@@ -140,15 +143,15 @@ function renderModalBody(): string {
             ${modalState.loading ? 'disabled' : ''}
             class="w-full min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold np-btn-primary disabled:opacity-60"
           >
-            ${modalState.loading ? t(lang, 'পাঠানো হচ্ছে...', 'Sending...') : t(lang, '৬-ডিজিট OTP কোড পাঠান', 'Send 6-digit OTP code')}
+            ${modalState.loading ? t(lang, 'পাঠানো হচ্ছে...', 'Sending...') : t(lang, 'কোড পাঠান', 'Send Code')}
           </button>
           ${
             !authState.otpEmailConfigured
               ? `<p class="text-[11px] text-[var(--np-text-muted)] leading-relaxed">
                   ${t(
                     lang,
-                    'দ্রষ্টব্য: ইমেইল OTP পাঠানোর জন্য সার্ভার-সাইড SMTP বা Resend কী কনফিগার করা প্রয়োজন। আপাতত দ্রুত লগইনের জন্য Google সাইন-ইন ব্যবহার করুন।',
-                    'Note: Email OTP delivery requires server-side SMTP or Resend credentials. Use Google Sign-In for instant access right now.'
+                    'দ্রষ্টব্য: সরাসরি ইমেইল OTP পাঠানোর জন্য সার্ভার-সাইড SMTP বা Resend কী কনফিগার করতে হবে। এখনই দ্রুত লগইনের জন্য Google সাইন-ইন ব্যবহার করুন।',
+                    'Note: Live Gmail OTP delivery requires server-side SMTP or Resend credentials. Use Google Sign-In for instant access right now.'
                   )}
                 </p>`
               : ''
@@ -156,30 +159,26 @@ function renderModalBody(): string {
         </form>
       `
           : `
-        <form id="np-otp-verify-form" class="space-y-3" novalidate>
+        <form id="np-otp-verify-form" class="space-y-4" novalidate>
           <p class="text-xs text-[var(--np-text-secondary)] leading-relaxed">
             ${t(
               lang,
-              `${escapeHtml(modalState.email)} ঠিকানায় পাঠানো ৬-ডিজিটের কোডটি লিখুন।`,
-              `Enter the 6-digit code sent to ${escapeHtml(modalState.email)}.`
+              `${escapeHtml(modalState.email)} ঠিকানায় পাঠানো ৬-ডিজিটের কোডটি নিচের বক্সগুলোতে লিখুন।`,
+              `Enter the 6-digit code sent to ${escapeHtml(modalState.email)} below.`
             )}
           </p>
-          <div>
-            <label for="np-otp-code" class="block text-xs font-medium text-[var(--np-text-secondary)] mb-1.5">
-              ${t(lang, '৬-ডিজিট কোড', '6-digit code')}
-            </label>
-            <input
-              id="np-otp-code"
-              name="otp"
-              type="text"
-              inputmode="numeric"
-              pattern="[0-9]{6}"
-              maxlength="6"
-              required
-              autocomplete="one-time-code"
-              placeholder="123456"
-              class="w-full min-h-[44px] px-3.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-center text-lg font-bold tracking-[0.35em] tabular-nums text-[var(--np-text)] focus:border-[var(--np-primary)] outline-none"
-            />
+          <div class="grid grid-cols-6 gap-2" role="group" aria-label="${t(lang, '৬-ডিজিট OTP কোড', '6-digit OTP code')}">
+            ${Array.from({ length: 6 }, (_, i) => `
+              <input
+                type="text"
+                inputmode="numeric"
+                maxlength="1"
+                data-otp-box="${i}"
+                aria-label="${t(lang, `ডিজিট ${i + 1}`, `Digit ${i + 1}`)}"
+                autocomplete="${i === 0 ? 'one-time-code' : 'off'}"
+                class="h-12 w-full rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-center text-lg font-bold tabular-nums text-[var(--np-text)] focus:border-[var(--np-primary)] outline-none"
+              />
+            `).join('')}
           </div>
           <button
             type="submit"
@@ -210,6 +209,36 @@ function rerenderModal() {
     bodyEl.innerHTML = renderModalBody();
     bindModalInteractions(host);
   }
+}
+
+function bindOtpBoxes(form: HTMLFormElement) {
+  const boxes = Array.from(form.querySelectorAll<HTMLInputElement>('[data-otp-box]'));
+  if (boxes.length !== 6) return;
+
+  boxes.forEach((box, idx) => {
+    box.addEventListener('input', () => {
+      const digit = box.value.replace(/\D/g, '').slice(-1);
+      box.value = digit;
+      if (digit && idx < 5) boxes[idx + 1].focus();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !box.value && idx > 0) {
+        boxes[idx - 1].focus();
+      }
+    });
+    box.addEventListener('paste', (e) => {
+      const pasted = (e.clipboardData?.getData('text') ?? '').replace(/\D/g, '').slice(0, 6);
+      if (!pasted) return;
+      e.preventDefault();
+      pasted.split('').forEach((ch, i) => {
+        if (boxes[i]) boxes[i].value = ch;
+      });
+      const focusIdx = Math.min(pasted.length, 5);
+      boxes[focusIdx]?.focus();
+    });
+  });
+
+  boxes[0]?.focus();
 }
 
 function bindModalInteractions(modal: HTMLElement) {
@@ -302,43 +331,47 @@ function bindModalInteractions(modal: HTMLElement) {
   });
 
   const verifyForm = modal.querySelector('#np-otp-verify-form') as HTMLFormElement | null;
-  verifyForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const lang = getState().prefs.language;
-    const input = verifyForm.querySelector('#np-otp-code') as HTMLInputElement | null;
-    const otp = (input?.value ?? '').replace(/\D/g, '').slice(0, 6);
-    if (!/^\d{6}$/.test(otp)) {
-      modalState = {
-        ...modalState,
-        error: t(lang, 'সঠিক ৬-ডিজিটের সংখ্যা লিখুন।', 'Enter a valid 6-digit code.'),
-      };
-      rerenderModal();
-      return;
-    }
-
-    modalState = { ...modalState, loading: true, error: '', info: '' };
-    rerenderModal();
-    try {
-      const res = await verifyEmailOtp(modalState.email, otp);
-      if (res.ok && res.user) {
-        closeAuthModal();
-        showToast(t(lang, `স্বাগতম, ${res.user.displayName}`, `Welcome, ${res.user.displayName}`));
+  if (verifyForm) {
+    bindOtpBoxes(verifyForm);
+    verifyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const lang = getState().prefs.language;
+      const otp = Array.from(verifyForm.querySelectorAll<HTMLInputElement>('[data-otp-box]'))
+        .map((b) => b.value.replace(/\D/g, ''))
+        .join('');
+      if (!/^\d{6}$/.test(otp)) {
+        modalState = {
+          ...modalState,
+          error: t(lang, 'সঠিক ৬-ডিজিটের কোডটি লিখুন।', 'Enter all 6 digits of the code.'),
+        };
+        rerenderModal();
         return;
       }
-      modalState = {
-        ...modalState,
-        loading: false,
-        error: res.message || t(lang, 'কোডটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।', 'Invalid or expired code.'),
-      };
-    } catch {
-      modalState = {
-        ...modalState,
-        loading: false,
-        error: t(lang, 'যাচাইকরণ সম্পন্ন হয়নি। আবার চেষ্টা করুন।', 'Verification failed. Please try again.'),
-      };
-    }
-    rerenderModal();
-  });
+
+      modalState = { ...modalState, loading: true, error: '', info: '' };
+      rerenderModal();
+      try {
+        const res = await verifyEmailOtp(modalState.email, otp);
+        if (res.ok && res.user) {
+          closeAuthModal();
+          showToast(t(lang, `স্বাগতম, ${res.user.displayName}`, `Welcome, ${res.user.displayName}`));
+          return;
+        }
+        modalState = {
+          ...modalState,
+          loading: false,
+          error: res.message || t(lang, 'কোডটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।', 'Invalid or expired code.'),
+        };
+      } catch {
+        modalState = {
+          ...modalState,
+          loading: false,
+          error: t(lang, 'যাচাইকরণ সম্পন্ন হয়নি। আবার চেষ্টা করুন।', 'Verification failed. Please try again.'),
+        };
+      }
+      rerenderModal();
+    });
+  }
 }
 
 export function openAuthModal() {

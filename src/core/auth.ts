@@ -1,5 +1,6 @@
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { recordSignedInUser } from './cmsStore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 import { getState } from './store';
 
@@ -17,21 +18,45 @@ export interface AuthState {
   otpEmailConfigured: boolean;
 }
 
+export interface AdminAuthState {
+  checked: boolean;
+  adminEmail: string;
+  needsSetup: boolean;
+  envManaged: boolean;
+  authenticated: boolean;
+}
+
 type AuthListener = (state: AuthState) => void;
+type AdminAuthListener = (state: AdminAuthState) => void;
 
 const listeners = new Set<AuthListener>();
+const adminListeners = new Set<AdminAuthListener>();
 
-// OTP bearer token stays strictly in JS memory (never written to localStorage/sessionStorage)
+// All custom bearer tokens live strictly in JS memory (never localStorage/sessionStorage)
 let otpBearerToken: string | null = null;
+let adminBearerToken: string | null = null;
 let initialized = false;
+
 let currentState: AuthState = {
   ready: false,
   user: null,
   otpEmailConfigured: false,
 };
 
+let currentAdminState: AdminAuthState = {
+  checked: false,
+  adminEmail: 'admin@noorpath.com',
+  needsSetup: false,
+  envManaged: false,
+  authenticated: false,
+};
+
 function notify() {
   listeners.forEach((fn) => fn(currentState));
+}
+
+function notifyAdmin() {
+  adminListeners.forEach((fn) => fn(currentAdminState));
 }
 
 export function getAuthState(): AuthState {
@@ -41,6 +66,15 @@ export function getAuthState(): AuthState {
 export function subscribeAuth(listener: AuthListener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function getAdminAuthState(): AdminAuthState {
+  return currentAdminState;
+}
+
+export function subscribeAdminAuth(listener: AdminAuthListener): () => void {
+  adminListeners.add(listener);
+  return () => adminListeners.delete(listener);
 }
 
 async function syncUserProfileToFirestore(user: User) {
@@ -104,27 +138,25 @@ export function initAuth() {
   onAuthStateChanged(auth, (fbUser) => {
     if (fbUser && fbUser.email) {
       otpBearerToken = null;
+      const displayName = fbUser.displayName?.trim() || fbUser.email.split('@')[0] || 'User';
       currentState = {
         ...currentState,
         ready: true,
         user: {
           uid: fbUser.uid,
           email: fbUser.email,
-          displayName: fbUser.displayName?.trim() || fbUser.email.split('@')[0] || 'User',
+          displayName,
           photoURL: fbUser.photoURL && fbUser.photoURL.startsWith('https://') ? fbUser.photoURL : undefined,
           provider: 'google',
         },
       };
+      recordSignedInUser(fbUser.email, displayName, 'Google');
       notify();
       void syncUserProfileToFirestore(fbUser).catch(() => {
         // Error already logged with structured context in handleFirestoreError
       });
     } else if (!otpBearerToken) {
-      currentState = {
-        ...currentState,
-        ready: true,
-        user: null,
-      };
+      currentState = { ...currentState, ready: true, user: null };
       notify();
     } else {
       currentState = { ...currentState, ready: true };
@@ -133,6 +165,7 @@ export function initAuth() {
   });
 
   void refreshAuthCapabilities();
+  void refreshAdminStatus();
 }
 
 export async function signInWithGooglePopup(): Promise<AuthSessionUser> {
@@ -142,14 +175,16 @@ export async function signInWithGooglePopup(): Promise<AuthSessionUser> {
     throw new Error('Google account did not return an email address.');
   }
   otpBearerToken = null;
+  const displayName = fbUser.displayName?.trim() || fbUser.email.split('@')[0] || 'User';
   const sessionUser: AuthSessionUser = {
     uid: fbUser.uid,
     email: fbUser.email,
-    displayName: fbUser.displayName?.trim() || fbUser.email.split('@')[0] || 'User',
+    displayName,
     photoURL: fbUser.photoURL && fbUser.photoURL.startsWith('https://') ? fbUser.photoURL : undefined,
     provider: 'google',
   };
   currentState = { ...currentState, ready: true, user: sessionUser };
+  recordSignedInUser(fbUser.email, displayName, 'Google');
   notify();
   return sessionUser;
 }
@@ -162,16 +197,9 @@ export async function requestEmailOtp(email: string): Promise<{ ok: boolean; mes
   });
   const data = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
   if (!res.ok) {
-    return {
-      ok: false,
-      code: data.code,
-      message: data.message || 'Could not send OTP right now.',
-    };
+    return { ok: false, code: data.code, message: data.message || 'Could not send OTP right now.' };
   }
-  return {
-    ok: true,
-    message: data.message || 'OTP sent to your email.',
-  };
+  return { ok: true, message: data.message || 'OTP sent to your email.' };
 }
 
 export async function verifyEmailOtp(email: string, otp: string): Promise<{ ok: boolean; message?: string; user?: AuthSessionUser }> {
@@ -190,12 +218,10 @@ export async function verifyEmailOtp(email: string, otp: string): Promise<{ ok: 
     return { ok: false, message: data.message || 'Invalid or expired OTP.' };
   }
   otpBearerToken = data.token;
-  const sessionUser: AuthSessionUser = {
-    email: data.email,
-    displayName: data.displayName || data.email.split('@')[0] || 'User',
-    provider: 'otp',
-  };
+  const displayName = data.displayName || data.email.split('@')[0] || 'User';
+  const sessionUser: AuthSessionUser = { email: data.email, displayName, provider: 'otp' };
   currentState = { ...currentState, ready: true, user: sessionUser };
+  recordSignedInUser(data.email, displayName, 'Gmail OTP');
   notify();
   return { ok: true, user: sessionUser };
 }
@@ -211,10 +237,107 @@ export async function signOutCurrentUser(): Promise<void> {
         headers: { Authorization: `Bearer ${otpBearerToken}` },
       });
     } catch {
-      // Clear local session regardless of network
+      // ignore network errors on logout
     }
     otpBearerToken = null;
   }
   currentState = { ...currentState, ready: true, user: null };
   notify();
+}
+
+// Single Super Admin Auth Helpers
+export async function refreshAdminStatus() {
+  try {
+    const res = await fetch('/api/admin/status', { headers: { Accept: 'application/json' } });
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      adminEmail?: string;
+      needsSetup?: boolean;
+      envManaged?: boolean;
+    };
+    let authenticated = false;
+    if (adminBearerToken) {
+      const sRes = await fetch('/api/admin/session', {
+        headers: { Authorization: `Bearer ${adminBearerToken}` },
+      });
+      authenticated = sRes.ok;
+      if (!authenticated) adminBearerToken = null;
+    }
+    currentAdminState = {
+      checked: true,
+      adminEmail: data.adminEmail || 'admin@noorpath.com',
+      needsSetup: Boolean(data.needsSetup),
+      envManaged: Boolean(data.envManaged),
+      authenticated,
+    };
+    notifyAdmin();
+  } catch {
+    currentAdminState = { ...currentAdminState, checked: true };
+    notifyAdmin();
+  }
+}
+
+export async function setupFirstRunAdmin(password: string): Promise<{ ok: boolean; message?: string }> {
+  const res = await fetch('/api/admin/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email: currentAdminState.adminEmail, password }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { token?: string; email?: string; message?: string };
+  if (!res.ok || !data.token) {
+    return { ok: false, message: data.message || 'Could not initialize admin account.' };
+  }
+  adminBearerToken = data.token;
+  currentAdminState = {
+    checked: true,
+    adminEmail: data.email || currentAdminState.adminEmail,
+    needsSetup: false,
+    envManaged: false,
+    authenticated: true,
+  };
+  notifyAdmin();
+  return { ok: true };
+}
+
+export async function loginSingleAdmin(email: string, password: string): Promise<{ ok: boolean; message?: string; code?: string }> {
+  const res = await fetch('/api/admin/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    token?: string;
+    email?: string;
+    message?: string;
+    code?: string;
+  };
+  if (!res.ok || !data.token) {
+    return { ok: false, code: data.code, message: data.message || 'Invalid credentials.' };
+  }
+  adminBearerToken = data.token;
+  currentAdminState = {
+    ...currentAdminState,
+    checked: true,
+    adminEmail: data.email || currentAdminState.adminEmail,
+    needsSetup: false,
+    authenticated: true,
+  };
+  notifyAdmin();
+  return { ok: true };
+}
+
+export async function logoutSingleAdmin(): Promise<void> {
+  if (adminBearerToken) {
+    try {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminBearerToken}` },
+      });
+    } catch {
+      // ignore
+    }
+    adminBearerToken = null;
+  }
+  currentAdminState = { ...currentAdminState, authenticated: false };
+  notifyAdmin();
 }

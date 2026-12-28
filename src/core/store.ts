@@ -130,6 +130,7 @@ export function createDefaultState(): AppState {
     articleOverrides: {},
     customCategories: [],
     correctionReports: [],
+    ayahNotes: {},
   };
 }
 
@@ -230,6 +231,7 @@ export function loadState(): AppState {
         parsed.articleOverrides && typeof parsed.articleOverrides === 'object' ? parsed.articleOverrides : {},
       customCategories: Array.isArray(parsed.customCategories) ? parsed.customCategories : [],
       correctionReports: Array.isArray(parsed.correctionReports) ? parsed.correctionReports : [],
+      ayahNotes: parsed.ayahNotes && typeof parsed.ayahNotes === 'object' ? parsed.ayahNotes : {},
     };
   } catch {
     state = createDefaultState();
@@ -632,6 +634,23 @@ export function resetCourseProgress() {
     courseLastLesson: undefined,
     courseQuizScores: {},
   };
+  saveAndNotify();
+}
+
+export function getAyahNote(surahNumber: number, ayahNumber: number): string {
+  return state.ayahNotes[`${surahNumber}:${ayahNumber}`] ?? '';
+}
+
+export function saveAyahNote(surahNumber: number, ayahNumber: number, note: string) {
+  const key = `${surahNumber}:${ayahNumber}`;
+  const trimmed = note.trim();
+  const next = { ...state.ayahNotes };
+  if (!trimmed) {
+    delete next[key];
+  } else {
+    next[key] = trimmed.slice(0, 2000);
+  }
+  state = { ...state, ayahNotes: next };
   saveAndNotify();
 }
 

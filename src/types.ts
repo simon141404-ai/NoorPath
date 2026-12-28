@@ -683,4 +683,5 @@ export interface AppState {
   articleOverrides: Record<string, Partial<EncyclopediaArticle>>;
   customCategories: EncyclopediaCategory[];
   correctionReports: CorrectionReport[];
+  ayahNotes: Record<string, string>;
 }

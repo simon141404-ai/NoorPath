@@ -1,558 +1,1261 @@
-import { localizeNumber, todayISO } from '../core/calculations';
-import { getAllArticles, getAllCategories, getArticleBySlug } from '../core/encyclopediaService';
-import { escapeHtml, t, WORKFLOW_LABELS } from '../core/i18n';
+import { BANGLADESH_CITIES, CALC_METHODS } from '../constants';
 import {
-  addAdminDraft,
-  addCustomCategory,
-  deleteCustomArticle,
-  exportUserDataJSON,
-  getNextWorkflowStatus,
-  getPrevWorkflowStatus,
-  getState,
-  saveArticleOverride,
-  saveCustomArticle,
-  updateAdminRecordStatus,
-  updateCorrectionReportStatus,
-  WORKFLOW_ORDER,
-} from '../core/store';
-import type { AdminContentRecord, ContentWorkflowStatus, EncyclopediaArticle, HadithGrade, Language } from '../types';
+  getAdminAuthState,
+  loginSingleAdmin,
+  logoutSingleAdmin,
+  refreshAdminStatus,
+  setupFirstRunAdmin,
+} from '../core/auth';
+import { localizeNumber, todayISO } from '../core/calculations';
+import {
+  addCmsMedia,
+  CMS_POST_CATEGORIES,
+  deleteCmsMedia,
+  deleteCmsPost,
+  deleteTafsirOverride,
+  exportCmsJson,
+  getCmsConfig,
+  importCmsJson,
+  removeCmsUser,
+  resetCmsConfig,
+  saveCmsPost,
+  saveTafsirOverride,
+  updateCmsLayout,
+  updateCmsSeo,
+  updateDailyCards,
+  type CmsPost,
+  type CmsPostCategory,
+  type CmsPostStatus,
+} from '../core/cmsStore';
+import { getAllCategories } from '../core/encyclopediaService';
+import { escapeHtml, t } from '../core/i18n';
+import { isSafeUrl, sanitizeRichHtml } from '../core/sanitize';
+import { getState, updatePrefs } from '../core/store';
+import { TAFSIR_SOURCES } from '../core/tafsirService';
+import { QURAN_META } from '../data/quranData';
+import { brandEmblem, icons } from '../components/icons';
+import { copyToClipboard, showToast } from '../components/toast';
+import type { CalcMethodId, Language } from '../types';
 
-type AdminTab = 'articles' | 'categories' | 'queue' | 'reports' | 'backup';
-let adminTab: AdminTab = 'articles';
-let editingSlug: string | null = null;
+type CmsSection = 'overview' | 'posts' | 'daily' | 'layout' | 'media' | 'tafsir' | 'users' | 'settings';
+
+let activeSection: CmsSection = 'overview';
+let postSearch = '';
+let postFilterCat: 'all' | CmsPostCategory = 'all';
+let postFilterStatus: 'all' | CmsPostStatus = 'all';
+let editingPost: CmsPost | null = null;
+let showPostModal = false;
+let loginError = '';
+let tfSurah = 1;
+let tfAyah = 1;
+let tfEdition = TAFSIR_SOURCES[0].id;
+let tfContent = '';
+let tfEditingId: string | null = null;
 
 function slugify(input: string): string {
   const cleaned = input
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[^a-z0-9\u0980-\u09ff\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-');
-  return cleaned || `topic-${Date.now()}`;
+  return cleaned || `post-${Date.now()}`;
 }
 
-export function renderAdminPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
-  const { adminQueue, correctionReports } = getState();
-  const categories = getAllCategories();
-  const articles = getAllArticles();
-  const editingArt = editingSlug ? getArticleBySlug(editingSlug) : null;
-  const openReportsCount = correctionReports.filter((r) => r.status === 'open' || r.status === 'reviewing').length;
+function downloadJsonBackup(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-  const tabs: Array<{ id: AdminTab; bn: string; en: string; badge?: number }> = [
-    { id: 'articles', bn: 'বিষয় ও মনোগ্রাফ (CMS)', en: 'Articles CMS', badge: articles.length },
-    { id: 'categories', bn: 'ক্যাটাগরি', en: 'Categories', badge: categories.length },
-    { id: 'queue', bn: 'অনুমোদন কিউ', en: 'Review Queue', badge: adminQueue.length },
-    { id: 'reports', bn: 'সংশোধন রিপোর্ট', en: 'Reports', badge: openReportsCount },
-    { id: 'backup', bn: 'এক্সপোর্ট / ব্যাকআপ', en: 'Export' },
-  ];
-
-  const renderArticlesPanel = () => `
-    <div class="space-y-6">
-      <form id="cms-article-form" class="np-surface rounded-2xl p-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--np-border)] pb-3">
-          <h2 class="text-base font-bold text-[var(--np-text)]">
-            ${editingArt ? t(lang, `সম্পাদনা করছেন: ${editingArt.titleBn}`, `Editing: ${editingArt.titleEn}`) : t(lang, 'নতুন ইসলামিক বিষয় যুক্ত করুন', 'Add New Islamic Research Topic')}
-          </h2>
-          ${editingArt ? `<button type="button" id="cms-cancel-edit" class="text-xs font-medium text-[var(--np-text-muted)] hover:text-[var(--np-text)]">${t(lang, 'নতুন ফর্মে ফিরুন', 'New Entry')}</button>` : ''}
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold mb-1" for="cms-title-bn">${t(lang, 'শিরোনাম (বাংলা) *', 'Title (Bengali) *')}</label>
-            <input id="cms-title-bn" required value="${escapeHtml(editingArt?.titleBn ?? '')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1" for="cms-title-en">${t(lang, 'শিরোনাম (ইংরেজি) *', 'Title (English) *')}</label>
-            <input id="cms-title-en" required value="${escapeHtml(editingArt?.titleEn ?? '')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1" for="cms-cat">${t(lang, 'বিভাগ (ক্যাটাগরি)', 'Category')}</label>
-            <select id="cms-cat" class="w-full h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm">
-              ${categories
-                .map((c) => `<option value="${escapeHtml(c.id)}" ${editingArt?.categoryId === c.id ? 'selected' : ''}>${escapeHtml(lang === 'bn' ? c.titleBn : c.titleEn)}</option>`)
-                .join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1" for="cms-status">${t(lang, 'যাচাই ও প্রকাশনার ধাপ', 'Verification Status')}</label>
-            <select id="cms-status" class="w-full h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm">
-              ${WORKFLOW_ORDER.map((st) => `<option value="${st}" ${(editingArt?.reviewStatus ?? 'draft') === st ? 'selected' : ''}>${lang === 'bn' ? WORKFLOW_LABELS[st].bn : WORKFLOW_LABELS[st].en}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold mb-1" for="cms-def-bn">${t(lang, 'পরিচয় ও সংজ্ঞা (বাংলা) *', 'Definition (Bengali) *')}</label>
-            <textarea id="cms-def-bn" rows="3" required class="w-full p-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm">${escapeHtml(editingArt?.definitionBn ?? '')}</textarea>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1" for="cms-imp-bn">${t(lang, 'ইসলামী গুরুত্ব ও প্রয়োজনীয়তা (বাংলা)', 'Significance (Bengali)')}</label>
-            <textarea id="cms-imp-bn" rows="3" class="w-full p-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm">${escapeHtml(editingArt?.importanceBn ?? '')}</textarea>
-          </div>
-        </div>
-
-        <!-- Evidence Inputs (Quran, Hadith, Tafsir) -->
-        <div class="border-t border-[var(--np-border)] pt-4 space-y-4">
-          <h3 class="text-xs font-bold text-[var(--np-primary)] uppercase tracking-wide">${t(lang, 'কুরআন, হাদিস ও তাফসির সংযুক্তি', 'Quran, Hadith & Tafsir Attachments')}</h3>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input id="cms-q-ref" placeholder="${t(lang, 'সূরা ও আয়াত নং (যেমন 2:183)', 'Verse ref (e.g. 2:183)')}" value="${escapeHtml(editingArt?.quranEvidences[0]?.ref ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-            <input id="cms-q-ar" dir="rtl" lang="ar" placeholder="الآية الكريمة (আরবি)" value="${escapeHtml(editingArt?.quranEvidences[0]?.arabic ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm font-arabic" />
-            <input id="cms-q-bn" placeholder="${t(lang, 'বাংলা অনুবাদ', 'Bengali translation')}" value="${escapeHtml(editingArt?.quranEvidences[0]?.translationBn ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input id="cms-h-book" placeholder="${t(lang, 'হাদিস গ্রন্থ (যেমন সহিহ বুখারি)', 'Hadith Book')}" value="${escapeHtml(editingArt?.hadithEvidences[0]?.bookBn ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-            <input id="cms-h-ref" placeholder="${t(lang, 'হাদিস নম্বর', 'Hadith #')}" value="${escapeHtml(editingArt?.hadithEvidences[0]?.reference ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-            <select id="cms-h-grade" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm">
-              <option value="sahih" ${(editingArt?.hadithEvidences[0]?.grade ?? 'sahih') === 'sahih' ? 'selected' : ''}>${t(lang, 'সহিহ', 'Sahih')}</option>
-              <option value="muttafaqun" ${editingArt?.hadithEvidences[0]?.grade === 'muttafaqun' ? 'selected' : ''}>${t(lang, 'মুত্তাফাকুন আলাইহি', 'Agreed Upon')}</option>
-              <option value="hasan" ${editingArt?.hadithEvidences[0]?.grade === 'hasan' ? 'selected' : ''}>${t(lang, 'হাসান', 'Hasan')}</option>
-              <option value="daif" ${editingArt?.hadithEvidences[0]?.grade === 'daif' ? 'selected' : ''}>${t(lang, 'জয়িফ (দুর্বল)', 'Da’if (Weak)')}</option>
-              <option value="unverified" ${editingArt?.hadithEvidences[0]?.grade === 'unverified' ? 'selected' : ''}>${t(lang, 'অযাচাইকৃত', 'Unverified')}</option>
-            </select>
-            <input id="cms-h-bn" placeholder="${t(lang, 'হাদিসের বাংলা অনুবাদ', 'Hadith Bengali meaning')}" value="${escapeHtml(editingArt?.hadithEvidences[0]?.translationBn ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input id="cms-t-work" placeholder="${t(lang, 'তাফসির গ্রন্থ (যেমন তাফসির ইবনে কাসির)', 'Tafsir work')}" value="${escapeHtml(editingArt?.tafsirViews[0]?.workBn ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-            <input id="cms-t-sum" placeholder="${t(lang, 'তাফসির সারাংশ ও রেফারেন্স', 'Tafsir summary & ref')}" value="${escapeHtml(editingArt?.tafsirViews[0]?.summaryBn ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          </div>
-        </div>
-
-        <!-- Media URLs & References -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 border-t border-[var(--np-border)] pt-4">
-          <input id="cms-media-audio" type="url" placeholder="${t(lang, 'অনুমোদিত অডিও URL (ঐচ্ছিক)', 'Licensed audio URL (optional)')}" value="${escapeHtml(editingArt?.mediaAudioUrl ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          <input id="cms-media-image" type="url" placeholder="${t(lang, 'অনুমোদিত ছবির URL (ঐচ্ছিক)', 'Licensed image URL (optional)')}" value="${escapeHtml(editingArt?.mediaImageUrl ?? '')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          <input id="cms-refs" placeholder="${t(lang, 'রেফারেন্স (কমা দিয়ে আলাদা করুন)', 'References (comma separated)')}" value="${escapeHtml((editingArt?.references ?? []).join(', '))}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="submit" class="np-btn-primary px-5 py-2.5 rounded-lg text-sm font-semibold">
-            ${editingArt ? t(lang, 'পরিবর্তন সংরক্ষণ করুন', 'Save Changes') : t(lang, 'নতুন বিষয় সংরক্ষণ করুন', 'Save New Topic')}
-          </button>
-          <span id="cms-save-msg" class="text-xs text-[var(--np-primary)]"></span>
-        </div>
-      </form>
-
-      <section class="np-surface rounded-2xl p-5 overflow-x-auto">
-        <h3 class="text-sm font-bold mb-3">${t(lang, 'সংরক্ষিত সব গবেষণা মনোগ্রাফ', 'All Research Monographs')} (${localizeNumber(articles.length, lang)})</h3>
-        <table class="w-full text-sm min-w-[680px]">
-          <thead>
-            <tr class="text-left text-xs text-[var(--np-text-muted)] border-b border-[var(--np-border)]">
-              <th class="py-2 pr-3">${t(lang, 'শিরোনাম', 'Title')}</th>
-              <th class="py-2 px-3">${t(lang, 'অবস্থা', 'Status')}</th>
-              <th class="py-2 px-3">${t(lang, 'উৎস', 'Source')}</th>
-              <th class="py-2 pl-3 text-right">${t(lang, 'পদক্ষেপ', 'Actions')}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[var(--np-border)]">
-            ${articles
-              .map((art) => {
-                const st = WORKFLOW_LABELS[art.reviewStatus] ?? WORKFLOW_LABELS.draft;
-                return `
-                  <tr>
-                    <td class="py-3 pr-3">
-                      <a href="/library/${encodeURIComponent(art.slug)}" class="font-semibold text-[var(--np-text)] hover:text-[var(--np-primary)]">${escapeHtml(lang === 'bn' ? art.titleBn : art.titleEn)}</a>
-                      <div class="text-xs text-[var(--np-text-muted)]">${escapeHtml(art.slug)} · ${art.updatedAt}</div>
-                    </td>
-                    <td class="py-3 px-3 whitespace-nowrap"><span class="text-xs font-semibold ${st.tone}">${lang === 'bn' ? st.bn : st.en}</span></td>
-                    <td class="py-3 px-3 text-xs text-[var(--np-text-secondary)]">${art.isCustom ? t(lang, 'কাস্টম CMS', 'Custom CMS') : t(lang, 'মূল বিশ্বকোষ', 'Bundled Core')}</td>
-                    <td class="py-3 pl-3 text-right whitespace-nowrap space-x-1.5">
-                      <button type="button" data-cms-edit="${escapeHtml(art.slug)}" class="px-2.5 py-1 rounded border border-[var(--np-border)] text-xs hover:bg-[var(--np-surface-soft)]">${t(lang, 'সম্পাদনা', 'Edit')}</button>
-                      ${art.isCustom ? `<button type="button" data-cms-delete="${escapeHtml(art.slug)}" class="px-2.5 py-1 rounded border border-[#9E2A2B]/40 text-xs text-[#9E2A2B] dark:text-[#F49797]">${t(lang, 'মুছুন', 'Delete')}</button>` : ''}
-                    </td>
-                  </tr>
-                `;
-              })
-              .join('')}
-          </tbody>
-        </table>
-      </section>
-    </div>
-  `;
-
-  const renderCategoriesPanel = () => `
-    <div class="space-y-6">
-      <form id="cms-cat-form" class="np-surface rounded-2xl p-6 space-y-4">
-        <h2 class="text-base font-bold">${t(lang, 'নতুন ক্যাটাগরি তৈরি করুন', 'Create Custom Category')}</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <input id="cat-title-bn" required placeholder="${t(lang, 'ক্যাটাগরির নাম (বাংলা)', 'Category name (Bengali)')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          <input id="cat-title-en" required placeholder="${t(lang, 'ক্যাটাগরির নাম (ইংরেজি)', 'Category name (English)')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          <input id="cat-summary-bn" required placeholder="${t(lang, 'সংক্ষিপ্ত বিবরণ', 'Short description')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-        </div>
-        <button type="submit" class="np-btn-primary px-5 py-2 rounded-lg text-sm font-semibold">${t(lang, 'ক্যাটাগরি যোগ করুন', 'Add Category')}</button>
-      </form>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        ${categories
-          .map(
-            (c) => `<div class="np-surface rounded-xl p-4 space-y-1">
-              <div class="flex items-center justify-between text-xs text-[var(--np-gold)]">
-                <span>${t(lang, 'বিভাগ', 'Pillar')} ${localizeNumber(c.number, lang)}</span>
-                ${c.isCustom ? `<span>${t(lang, 'কাস্টম', 'Custom')}</span>` : ''}
-              </div>
-              <div class="text-sm font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? c.titleBn : c.titleEn)}</div>
-              <div class="text-xs text-[var(--np-text-muted)]">${escapeHtml(lang === 'bn' ? c.summaryBn : c.summaryEn)}</div>
-            </div>`
-          )
-          .join('')}
-      </div>
-    </div>
-  `;
-
-  const renderQueuePanel = () => `
-    <div class="space-y-6">
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        ${WORKFLOW_ORDER.map((stage) => {
-          const info = WORKFLOW_LABELS[stage];
-          const count = adminQueue.filter((r) => r.status === stage).length;
-          return `<div class="np-surface rounded-xl p-4">
-            <div class="text-xs ${info.tone} font-semibold">${lang === 'bn' ? info.bn : info.en}</div>
-            <div class="text-2xl font-bold tabular-nums mt-1">${count}</div>
-          </div>`;
-        }).join('')}
-      </div>
-
-      <form id="admin-draft-form" class="np-surface rounded-2xl p-6 space-y-4">
-        <h2 class="text-base font-bold">${t(lang, 'দ্রুত খসড়া যুক্ত করুন', 'Add Quick Draft to Pipeline')}</h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <input id="ad-title-bn" required placeholder="${t(lang, 'শিরোনাম (বাংলা)', 'Title (Bengali)')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          <input id="ad-title-en" required placeholder="${t(lang, 'শিরোনাম (ইংরেজি)', 'Title (English)')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-          <select id="ad-type" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm">
-            <option value="namaz">Namaz / Salah</option>
-            <option value="purification">Purification</option>
-            <option value="dua">Dua</option>
-            <option value="hadith">Hadith</option>
-            <option value="quran">Quran / Tafsir</option>
-          </select>
-          <input id="ad-source" required placeholder="${t(lang, 'সূত্র ও লাইসেন্স উল্লেখ', 'Source citation')}" class="h-10 px-3 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] text-sm" />
-        </div>
-        <button type="submit" class="np-btn-primary px-5 py-2 rounded-lg text-sm font-semibold">${t(lang, 'খসড়া সংরক্ষণ', 'Save Draft')}</button>
-      </form>
-
-      <section class="np-surface rounded-2xl p-5 overflow-x-auto">
-        <table class="w-full text-sm min-w-[720px]">
-          <thead>
-            <tr class="text-left text-xs text-[var(--np-text-muted)] border-b border-[var(--np-border)]">
-              <th class="py-2 pr-4">${t(lang, 'বিষয়', 'Content')}</th>
-              <th class="py-2 px-3">${t(lang, 'সূত্র', 'Source')}</th>
-              <th class="py-2 px-3">${t(lang, 'ধাপ', 'Status')}</th>
-              <th class="py-2 pl-3 text-right">${t(lang, 'পদক্ষেপ', 'Action')}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-[var(--np-border)]">
-            ${adminQueue
-              .map((rec) => {
-                const st = WORKFLOW_LABELS[rec.status];
-                const prev = getPrevWorkflowStatus(rec.status);
-                const next = getNextWorkflowStatus(rec.status);
-                return `<tr>
-                  <td class="py-3 pr-4">
-                    <div class="font-semibold">${escapeHtml(lang === 'bn' ? rec.titleBn : rec.titleEn)}</div>
-                    <div class="text-xs text-[var(--np-text-muted)]">${rec.contentType} · ${rec.updatedAt}</div>
-                  </td>
-                  <td class="py-3 px-3 text-xs text-[var(--np-text-secondary)] max-w-xs">${escapeHtml(rec.sourceCitation)}</td>
-                  <td class="py-3 px-3 whitespace-nowrap"><span class="text-xs font-semibold ${st.tone}">${lang === 'bn' ? st.bn : st.en}</span></td>
-                  <td class="py-3 pl-3 text-right whitespace-nowrap space-x-1.5">
-                    ${prev ? `<button type="button" data-wf="${rec.id}::${prev}" class="px-2.5 py-1 rounded border border-[var(--np-border)] text-xs">${t(lang, 'ফেরত', 'Back')}</button>` : ''}
-                    ${next ? `<button type="button" data-wf="${rec.id}::${next}" class="px-2.5 py-1 rounded np-btn-primary text-xs font-semibold">${t(lang, 'পরবর্তী', 'Advance')} →</button>` : ''}
-                  </td>
-                </tr>`;
-              })
-              .join('')}
-          </tbody>
-        </table>
-      </section>
-    </div>
-  `;
-
-  const reportStatusMeta: Record<'open' | 'reviewing' | 'resolved' | 'dismissed', { bn: string; en: string; tone: string }> = {
-    open: { bn: 'খোলা', en: 'Open', tone: 'text-[#B45309] dark:text-[#FBBF24] bg-[#FEF3C7]/60 dark:bg-[#78350F]/30 border-[#D97706]/30' },
-    reviewing: { bn: 'পর্যালোচনাধীন', en: 'Reviewing', tone: 'text-[var(--np-primary)] bg-[var(--np-primary-soft)] border-[var(--np-primary)]/30' },
-    resolved: { bn: 'সমাধানকৃত', en: 'Resolved', tone: 'text-[#15803D] dark:text-[#86EFAC] bg-[#DCFCE7]/60 dark:bg-[#14532D]/30 border-[#16A34A]/30' },
-    dismissed: { bn: 'বাতিল', en: 'Dismissed', tone: 'text-[var(--np-text-muted)] bg-[var(--np-surface)] border-[var(--np-border)]' },
-  };
-
-  const renderReportsPanel = () => `
-    <section class="np-surface rounded-2xl p-6 space-y-4">
-      <h2 class="text-base font-bold">${t(lang, 'ব্যবহারকারীদের তথ্য সংশোধন রিপোর্ট', 'Reader Correction Reports')}</h2>
-      ${
-        correctionReports.length === 0
-          ? `<p class="text-sm text-[var(--np-text-muted)]">${t(lang, 'এখনো কোনো সংশোধন রিপোর্ট জমা হয়নি। যেকোনো গবেষণা প্রবন্ধ থেকে পাঠকরা ভুল রিপোর্ট করতে পারবেন।', 'No correction reports submitted yet. Readers can submit issues from any research article.')}</p>`
-          : `<div class="space-y-3">
-              ${correctionReports
-                .map((r) => {
-                  const meta = reportStatusMeta[r.status] ?? reportStatusMeta.open;
-                  return `<div class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-4 space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <a href="/library/${encodeURIComponent(r.articleSlug)}" class="text-sm font-bold text-[var(--np-primary)] hover:underline">${escapeHtml(r.articleTitle)}</a>
-                        <span class="text-xs text-[var(--np-text-muted)] ml-2">${escapeHtml(r.section)} · ${r.createdAt}</span>
-                      </div>
-                      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${meta.tone}">${t(lang, meta.bn, meta.en)}</span>
-                    </div>
-                    <p class="text-sm text-[var(--np-text)]">${escapeHtml(r.issueText)}</p>
-                    ${r.sourceSuggestion ? `<p class="text-xs text-[var(--np-text-secondary)]"><strong>${t(lang, 'প্রস্তাবিত সূত্র:', 'Suggested Source:')}</strong> ${escapeHtml(r.sourceSuggestion)}</p>` : ''}
-                    <div class="flex flex-wrap gap-2 pt-1">
-                      <button type="button" data-rpt-status="${r.id}::reviewing" class="px-2.5 py-1 rounded border border-[var(--np-border)] text-xs">${t(lang, 'পর্যালোচনাধীন', 'Reviewing')}</button>
-                      <button type="button" data-rpt-status="${r.id}::resolved" class="px-2.5 py-1 rounded np-btn-primary text-xs font-semibold">${t(lang, 'সমাধানকৃত', 'Resolve')}</button>
-                      <button type="button" data-rpt-status="${r.id}::dismissed" class="px-2.5 py-1 rounded border border-[var(--np-border)] text-xs text-[var(--np-text-muted)]">${t(lang, 'বাতিল', 'Dismiss')}</button>
-                    </div>
-                  </div>`;
-                })
-                .join('')}
-            </div>`
-      }
-    </section>
-  `;
-
-  const renderBackupPanel = () => `
-    <section class="np-surface rounded-2xl p-6 space-y-4">
-      <h2 class="text-base font-bold">${t(lang, 'লোকাল CMS ডেটা ব্যাকআপ ও এক্সপোর্ট', 'Local CMS Data Backup & Export')}</h2>
-      <p class="text-sm text-[var(--np-text-secondary)]">
-        ${t(lang, 'সকল কাস্টম মনোগ্রাফ, ক্যাটাগরি, সংশোধন রিপোর্ট ও রিভিউ কিউ JSON ফাইল হিসেবে সংরক্ষণ করুন।', 'Download all custom monographs, categories, correction reports, and workflow queue as a JSON backup.')}
-      </p>
-      <button type="button" id="cms-export-json" class="np-btn-primary px-5 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'JSON ব্যাকআপ ডাউনলোড করুন', 'Download JSON Backup')}</button>
-    </section>
-  `;
-
-  const activeBody =
-    adminTab === 'categories'
-      ? renderCategoriesPanel()
-      : adminTab === 'queue'
-        ? renderQueuePanel()
-        : adminTab === 'reports'
-          ? renderReportsPanel()
-          : adminTab === 'backup'
-            ? renderBackupPanel()
-            : renderArticlesPanel();
+function renderAdminLoginGate(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
+  const admin = getAdminAuthState();
+  const isSetup = admin.checked && admin.needsSetup;
 
   const html = `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
-      <header class="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'লোকাল-ফার্স্ট CMS · প্রোডাকশনে অথেন্টিকেশন ও RBAC আবশ্যক', 'Local-First CMS · Requires Auth & RBAC in Production')}</p>
-          <h1 class="text-2xl sm:text-3xl font-bold mt-1">${t(lang, 'ইসলামিক রিসার্চ CMS ও সম্পাদনা প্যানেল', 'Islamic Research CMS & Editorial Console')}</h1>
-          <p class="text-sm text-[var(--np-text-secondary)] mt-1 max-w-3xl">
-            ${t(lang, 'নতুন বিষয় যুক্ত, সম্পাদনা, কুরআন-হাদিস-তাফসির সংযুক্তি, ক্যাটাগরি ব্যবস্থাপনা, অনুমোদন কিউ ও ভুল সংশোধন রিপোর্ট পরিচালনা করুন।', 'Create and edit topics, attach Quran/Hadith/Tafsir evidence, manage categories, approve drafts, and review correction reports.')}
+    <div class="min-h-[75vh] flex items-center justify-center px-4 py-12 np-page-enter">
+      <div class="w-full max-w-md np-surface rounded-2xl p-6 sm:p-8 space-y-6">
+        <div class="text-center space-y-2">
+          <div class="inline-flex items-center justify-center">${brandEmblem(40)}</div>
+          <h1 class="text-xl sm:text-2xl font-bold text-[var(--np-text)]">
+            ${isSetup ? t(lang, 'একক অ্যাডমিন পাসওয়ার্ড সেটআপ', 'Single Admin First-Run Setup') : t(lang, 'নূরপথ অ্যাডমিন CMS লগইন', 'NoorPath Admin CMS Login')}
+          </h1>
+          <p class="text-xs text-[var(--np-text-muted)] leading-relaxed">
+            ${
+              isSetup
+                ? t(
+                    lang,
+                    'প্রথমবার ব্যবহারের জন্য আপনার একক সুপার অ্যাডমিন পাসওয়ার্ড নির্ধারণ করুন (ন্যূনতম ৮ অক্ষর)। সেটআপ শেষ হলে এটি লক হয়ে যাবে।',
+                    'Claim the single super admin account by setting a password (minimum 8 characters). This setup locks once claimed.'
+                  )
+                : t(
+                    lang,
+                    'শুধুমাত্র নির্ধারিত একক অ্যাডমিন অ্যাকাউন্ট দিয়ে CMS ড্যাশবোর্ডে প্রবেশ করুন।',
+                    'Access the full-control CMS workspace with the single super admin account.'
+                  )
+            }
           </p>
         </div>
-        <a href="/library" class="np-btn-secondary px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap self-start md:self-auto">${t(lang, 'লাইব্রেরি দেখুন →', 'Open Library →')}</a>
-      </header>
 
-      <div class="flex flex-wrap gap-1.5 p-1 rounded-xl bg-[var(--np-surface-soft)] border border-[var(--np-border)]" role="tablist">
-        ${tabs
-          .map((tab) => {
-            const active = adminTab === tab.id;
-            return `<button type="button" role="tab" aria-selected="${active}" data-admin-tab="${tab.id}" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
-              active ? 'bg-[var(--np-surface)] text-[var(--np-primary)] shadow-sm' : 'text-[var(--np-text-secondary)] hover:text-[var(--np-text)]'
-            }">
-              <span>${t(lang, tab.bn, tab.en)}</span>
-              ${tab.badge !== undefined ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--np-primary-soft)] text-[var(--np-primary)]">${localizeNumber(tab.badge, lang)}</span>` : ''}
-            </button>`;
-          })
-          .join('')}
+        ${loginError ? `<div role="alert" class="rounded-lg px-3.5 py-2.5 text-xs bg-[var(--np-danger-soft)] text-[var(--np-danger)] border border-[var(--np-danger)]/20">${escapeHtml(loginError)}</div>` : ''}
+
+        <form id="np-admin-auth-form" class="space-y-4">
+          <div>
+            <label for="admin-email" class="block text-xs font-semibold text-[var(--np-text-secondary)] mb-1.5">${t(lang, 'অ্যাডমিন ইমেইল', 'Admin Email')}</label>
+            <input
+              id="admin-email"
+              type="email"
+              required
+              value="${escapeHtml(admin.adminEmail)}"
+              ${isSetup ? 'readonly' : ''}
+              class="w-full h-11 px-3.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm text-[var(--np-text)] outline-none focus:border-[var(--np-primary)]"
+            />
+          </div>
+          <div>
+            <label for="admin-password" class="block text-xs font-semibold text-[var(--np-text-secondary)] mb-1.5">${isSetup ? t(lang, 'নতুন পাসওয়ার্ড (ন্যূনতম ৮ অক্ষর)', 'New Password (min 8 chars)') : t(lang, 'পাসওয়ার্ড', 'Password')}</label>
+            <input
+              id="admin-password"
+              type="password"
+              required
+              minlength="${isSetup ? '8' : '1'}"
+              autocomplete="${isSetup ? 'new-password' : 'current-password'}"
+              class="w-full h-11 px-3.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm text-[var(--np-text)] outline-none focus:border-[var(--np-primary)]"
+            />
+          </div>
+          <button type="submit" class="w-full min-h-[44px] rounded-lg np-btn-primary text-sm font-semibold">
+            ${isSetup ? t(lang, 'পাসওয়ার্ড সংরক্ষণ ও CMS খুলুন', 'Claim Admin & Open CMS') : t(lang, 'CMS-এ লগইন করুন', 'Sign In to CMS')}
+          </button>
+        </form>
+
+        <div class="text-center">
+          <a href="/" class="text-xs font-medium text-[var(--np-text-muted)] hover:text-[var(--np-primary)]">← ${t(lang, 'মূল ওয়েবসাইটে ফিরুন', 'Back to Live Site')}</a>
+        </div>
       </div>
-
-      ${activeBody}
     </div>
   `;
 
   return {
     html,
     mount(el: HTMLElement) {
-      const cmsForm = el.querySelector('#cms-article-form') as HTMLFormElement | null;
-      cmsForm?.addEventListener('submit', (e) => {
+      if (!admin.checked) void refreshAdminStatus();
+      const form = el.querySelector('#np-admin-auth-form') as HTMLFormElement | null;
+      form?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const titleBn = (el.querySelector('#cms-title-bn') as HTMLInputElement).value.trim();
-        const titleEn = (el.querySelector('#cms-title-en') as HTMLInputElement).value.trim();
-        const categoryId = (el.querySelector('#cms-cat') as HTMLSelectElement).value;
-        const reviewStatus = (el.querySelector('#cms-status') as HTMLSelectElement).value as ContentWorkflowStatus;
-        const definitionBn = (el.querySelector('#cms-def-bn') as HTMLTextAreaElement).value.trim();
-        const importanceBn = (el.querySelector('#cms-imp-bn') as HTMLTextAreaElement).value.trim();
-        const qRef = (el.querySelector('#cms-q-ref') as HTMLInputElement).value.trim();
-        const qAr = (el.querySelector('#cms-q-ar') as HTMLInputElement).value.trim();
-        const qBn = (el.querySelector('#cms-q-bn') as HTMLInputElement).value.trim();
-        const hBook = (el.querySelector('#cms-h-book') as HTMLInputElement).value.trim();
-        const hRef = (el.querySelector('#cms-h-ref') as HTMLInputElement).value.trim();
-        const hGrade = (el.querySelector('#cms-h-grade') as HTMLSelectElement).value as HadithGrade;
-        const hBn = (el.querySelector('#cms-h-bn') as HTMLInputElement).value.trim();
-        const tWork = (el.querySelector('#cms-t-work') as HTMLInputElement).value.trim();
-        const tSum = (el.querySelector('#cms-t-sum') as HTMLInputElement).value.trim();
-        const mediaAudioUrl = (el.querySelector('#cms-media-audio') as HTMLInputElement).value.trim();
-        const mediaImageUrl = (el.querySelector('#cms-media-image') as HTMLInputElement).value.trim();
-        const refs = (el.querySelector('#cms-refs') as HTMLInputElement).value
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
+        loginError = '';
+        const email = (el.querySelector('#admin-email') as HTMLInputElement).value.trim();
+        const password = (el.querySelector('#admin-password') as HTMLInputElement).value;
+        const res = isSetup ? await setupFirstRunAdmin(password) : await loginSingleAdmin(email, password);
+        if (!res.ok) {
+          loginError = res.message || 'Authentication failed.';
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        } else {
+          showToast(t(lang, 'অ্যাডমিন CMS-এ স্বাগতম', 'Welcome to Admin CMS'));
+        }
+      });
+      return () => {};
+    },
+  };
+}
 
-        if (!titleBn || !titleEn || !definitionBn) return;
+export function renderAdminPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
+  const adminAuth = getAdminAuthState();
+  if (!adminAuth.authenticated) {
+    return renderAdminLoginGate(lang);
+  }
 
-        if (editingArt && !editingArt.isCustom) {
-          saveArticleOverride(editingArt.slug, {
-            titleBn,
-            titleEn,
-            categoryId,
-            reviewStatus,
-            definitionBn,
-            importanceBn: importanceBn || editingArt.importanceBn,
-            mediaAudioUrl: mediaAudioUrl || undefined,
-            mediaImageUrl: mediaImageUrl || undefined,
-            references: refs.length > 0 ? refs : editingArt.references,
-          });
-          editingSlug = null;
+  const cms = getCmsConfig();
+  const appState = getState();
+  const categories = getAllCategories();
+  const publishedCount = cms.posts.filter((p) => p.status === 'published').length;
+  const draftCount = cms.posts.filter((p) => p.status === 'draft').length;
+
+  const sidebarMenu: Array<{ id: CmsSection; label: string }> = [
+    { id: 'overview', label: t(lang, 'ড্যাশবোর্ড ওভারভিউ', 'Overview') },
+    { id: 'posts', label: t(lang, 'পোস্ট ও প্রবন্ধ ম্যানেজার', 'Articles & Posts') },
+    { id: 'daily', label: t(lang, 'দৈনিক ইসলামিক কার্ড', 'Daily Islamic Cards') },
+    { id: 'layout', label: t(lang, 'সাইট লেআউট ও সেকশন', 'Layout Customizer') },
+    { id: 'media', label: t(lang, 'মিডিয়া লাইব্রেরি', 'Media Library') },
+    { id: 'tafsir', label: t(lang, 'তাফসির নোট / ওভাররাইড', 'Tafsir Overrides') },
+    { id: 'users', label: t(lang, 'পাঠক ও ইউজার তালিকা', 'Registered Users') },
+    { id: 'settings', label: t(lang, 'সেটিংস, SEO ও ব্যাকআপ', 'Settings, SEO & Backup') },
+  ];
+
+  // 1. Overview
+  const renderOverview = () => `
+    <div class="space-y-6">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'প্রকাশিত প্রবন্ধ', 'Published Posts')}</p>
+          <p class="text-2xl font-bold tabular-nums text-[var(--np-primary)] mt-1">${localizeNumber(publishedCount, lang)}</p>
+        </div>
+        <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'খসড়া (Draft)', 'Drafts')}</p>
+          <p class="text-2xl font-bold tabular-nums text-[var(--np-gold)] mt-1">${localizeNumber(draftCount, lang)}</p>
+        </div>
+        <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'মোট ক্যাটাগরি', 'Categories')}</p>
+          <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(categories.length, lang)}</p>
+        </div>
+        <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'নিবন্ধিত ইউজার', 'Registered Users')}</p>
+          <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(cms.users.length, lang)}</p>
+        </div>
+        <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'সংরক্ষিত বুকমার্ক', 'Total Bookmarks')}</p>
+          <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(appState.bookmarks.length, lang)}</p>
+        </div>
+      </div>
+
+      <div class="np-surface rounded-2xl p-6 space-y-4">
+        <h2 class="text-base font-bold">${t(lang, 'দ্রুত কার্যক্রম (Quick Actions)', 'Quick Actions')}</h2>
+        <div class="flex flex-wrap gap-3">
+          <button type="button" data-quick-new-post class="np-btn-primary px-4 py-2.5 rounded-lg text-sm font-semibold">+ ${t(lang, 'নতুন প্রবন্ধ লিখুন', 'Write New Article')}</button>
+          <button type="button" data-cms-nav="daily" class="np-btn-secondary px-4 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'দৈনিক আয়াত আপডেট', 'Update Daily Verse')}</button>
+          <button type="button" data-cms-export class="np-btn-secondary px-4 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'ব্যাকআপ ডাউনলোড (.json)', 'Download Backup')}</button>
+        </div>
+      </div>
+
+      <div class="np-surface rounded-2xl p-6 space-y-3">
+        <h2 class="text-base font-bold">${t(lang, 'সাম্প্রতিক কার্যক্রম (Activity Log)', 'Recent Activity')}</h2>
+        <ul class="divide-y divide-[var(--np-border)] text-sm">
+          ${cms.activityLog
+            .slice(0, 10)
+            .map(
+              (a) => `<li class="py-2.5 flex items-center justify-between gap-4">
+                <span class="text-[var(--np-text)]">${escapeHtml(a.text)}</span>
+                <span class="text-xs text-[var(--np-text-muted)] shrink-0 tabular-nums">${escapeHtml(a.at)}</span>
+              </li>`
+            )
+            .join('')}
+        </ul>
+      </div>
+    </div>
+  `;
+
+  // 2. Posts CRUD + Rich Text Modal
+  const renderPosts = () => {
+    const filtered = cms.posts.filter((p) => {
+      const matchCat = postFilterCat === 'all' || p.category === postFilterCat;
+      const matchSt = postFilterStatus === 'all' || p.status === postFilterStatus;
+      const q = postSearch.trim().toLowerCase();
+      const matchQ =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        p.summary.toLowerCase().includes(q) ||
+        p.author.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q);
+      return matchCat && matchSt && matchQ;
+    });
+
+    return `
+      <div class="space-y-5">
+        <div class="np-surface rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 flex-1">
+            <input id="cms-post-search" type="text" placeholder="${t(lang, 'প্রবন্ধ খুঁজুন...', 'Search articles...')}" value="${escapeHtml(postSearch)}" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm flex-1 min-w-[180px]" />
+            <select id="cms-post-cat-filter" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+              <option value="all">${t(lang, 'সব ক্যাটাগরি', 'All Categories')}</option>
+              ${CMS_POST_CATEGORIES.map((c) => `<option value="${c}" ${postFilterCat === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+            <select id="cms-post-status-filter" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+              <option value="all">${t(lang, 'সব অবস্থা', 'All Status')}</option>
+              <option value="published" ${postFilterStatus === 'published' ? 'selected' : ''}>Published</option>
+              <option value="draft" ${postFilterStatus === 'draft' ? 'selected' : ''}>Draft</option>
+            </select>
+          </div>
+          <button type="button" data-quick-new-post class="np-btn-primary px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">+ ${t(lang, 'নতুন প্রবন্ধ', 'New Article')}</button>
+        </div>
+
+        <div class="np-surface rounded-2xl overflow-x-auto">
+          <table class="w-full text-sm min-w-[700px]">
+            <thead>
+              <tr class="text-left text-xs text-[var(--np-text-muted)] border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/50">
+                <th class="py-3 px-4">${t(lang, 'শিরোনাম ও স্লাগ', 'Title & Slug')}</th>
+                <th class="py-3 px-3">${t(lang, 'ক্যাটাগরি', 'Category')}</th>
+                <th class="py-3 px-3">${t(lang, 'লেখক', 'Author')}</th>
+                <th class="py-3 px-3">${t(lang, 'অবস্থা', 'Status')}</th>
+                <th class="py-3 px-4 text-right">${t(lang, 'পদক্ষেপ', 'Actions')}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--np-border)]">
+              ${filtered
+                .map(
+                  (p) => `<tr>
+                    <td class="py-3 px-4">
+                      <div class="font-semibold text-[var(--np-text)]">${escapeHtml(p.title)}</div>
+                      <div class="text-xs text-[var(--np-text-muted)]">${escapeHtml(p.slug)} · ${escapeHtml(p.updatedAt)}</div>
+                    </td>
+                    <td class="py-3 px-3 text-xs">${escapeHtml(p.category)}</td>
+                    <td class="py-3 px-3 text-xs text-[var(--np-text-secondary)]">${escapeHtml(p.author)}</td>
+                    <td class="py-3 px-3 text-xs font-semibold ${p.status === 'published' ? 'text-[var(--np-success)]' : 'text-[var(--np-gold)]'}">
+                      ${p.status === 'published' ? 'Published' : 'Draft'}
+                    </td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                      <button type="button" data-edit-post="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'সম্পাদনা', 'Edit')}</button>
+                      <button type="button" data-del-post="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded border border-[var(--np-danger)]/40 text-xs font-medium text-[var(--np-danger)] hover:bg-[var(--np-danger-soft)]">${t(lang, 'মুছুন', 'Delete')}</button>
+                    </td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      ${
+        showPostModal
+          ? `
+        <div id="cms-post-modal" class="fixed inset-0 z-[85] flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-[2px]" role="dialog" aria-modal="true">
+          <div class="w-full max-w-3xl max-h-[92vh] rounded-2xl bg-[var(--np-surface)] border border-[var(--np-border)] shadow-2xl flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-[var(--np-border)] flex items-center justify-between">
+              <h3 class="text-base font-bold">${editingPost ? t(lang, 'প্রবন্ধ সম্পাদনা করুন', 'Edit Article') : t(lang, 'নতুন প্রবন্ধ লিখুন', 'Create New Article')}</h3>
+              <button type="button" data-close-post-modal class="h-8 w-8 rounded-lg inline-flex items-center justify-center hover:bg-[var(--np-surface-soft)]">${icons.close}</button>
+            </div>
+            <form id="cms-post-modal-form" class="overflow-y-auto p-5 space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-title">${t(lang, 'শিরোনাম *', 'Title *')}</label>
+                  <input id="pf-title" required value="${escapeHtml(editingPost?.title ?? '')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-slug">${t(lang, 'স্লাগ (Slug)', 'Slug')}</label>
+                  <input id="pf-slug" value="${escapeHtml(editingPost?.slug ?? '')}" placeholder="auto-generated" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-cat">${t(lang, 'ক্যাটাগরি', 'Category')}</label>
+                  <select id="pf-cat" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+                    ${CMS_POST_CATEGORIES.map((c) => `<option value="${c}" ${editingPost?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-author">${t(lang, 'লেখকের নাম', 'Author Name')}</label>
+                  <input id="pf-author" value="${escapeHtml(editingPost?.author ?? 'নূরপথ সম্পাদনা পর্ষদ')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                <div class="sm:col-span-8">
+                  <label class="block text-xs font-semibold mb-1" for="pf-cover">${t(lang, 'কভার ছবির URL', 'Featured Cover Image URL')}</label>
+                  <input id="pf-cover" value="${escapeHtml(editingPost?.coverUrl ?? '/images/namaz-arch.jpg')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+                <div class="sm:col-span-4">
+                  <img id="pf-cover-preview" src="${escapeHtml(isSafeUrl(editingPost?.coverUrl ?? '/images/namaz-arch.jpg') ? editingPost?.coverUrl ?? '/images/namaz-arch.jpg' : '')}" alt="" class="h-16 w-full object-cover rounded-lg border border-[var(--np-border)] bg-[var(--np-surface-soft)]" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold mb-1" for="pf-summary">${t(lang, 'সংক্ষিপ্ত সারাংশ *', 'Summary *')}</label>
+                <textarea id="pf-summary" rows="2" required class="w-full p-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(editingPost?.summary ?? '')}</textarea>
+              </div>
+
+              <div class="space-y-1.5">
+                <label class="block text-xs font-semibold">${t(lang, 'মূল প্রবন্ধ (Rich Text Toolbar)', 'Article Body (Rich Text Toolbar)')}</label>
+                <div class="flex flex-wrap gap-1.5 p-2 rounded-t-lg border border-b-0 border-[var(--np-border-strong)] bg-[var(--np-surface-soft)]">
+                  <button type="button" data-rt-cmd="bold" class="px-2.5 py-1 rounded text-xs font-bold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">B</button>
+                  <button type="button" data-rt-cmd="italic" class="px-2.5 py-1 rounded text-xs italic font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">I</button>
+                  <button type="button" data-rt-cmd="h2" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">Heading</button>
+                  <button type="button" data-rt-cmd="quote" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">${t(lang, 'উদ্ধৃতি / হাদিস বক্স', 'Quote / Hadith Box')}</button>
+                  <button type="button" data-rt-cmd="list" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">${t(lang, 'বুলেট লিস্ট', 'Bullet List')}</button>
+                </div>
+                <textarea id="pf-content" rows="7" required class="w-full p-3 rounded-b-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm font-mono">${escapeHtml(editingPost?.contentHtml ?? '<p>এখানে মূল লেখা লিখুন...</p>')}</textarea>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--np-border)]">
+                <label class="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
+                  <input id="pf-status" type="checkbox" ${editingPost?.status !== 'draft' ? 'checked' : ''} class="h-4 w-4 accent-[var(--np-primary)]" />
+                  <span>${t(lang, 'সরাসরি প্রকাশ করুন (Published)', 'Publish immediately')}</span>
+                </label>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-close-post-modal class="np-btn-secondary px-4 py-2 rounded-lg text-sm font-medium">${t(lang, 'বাতিল', 'Cancel')}</button>
+                  <button type="submit" class="np-btn-primary px-5 py-2 rounded-lg text-sm font-semibold">${t(lang, 'সংরক্ষণ করুন', 'Save Article')}</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      `
+          : ''
+      }
+    `;
+  };
+
+  // 3. Daily Islamic Cards Editor
+  const renderDaily = () => `
+    <form id="cms-daily-form" class="space-y-6">
+      ${(['verse', 'hadith', 'dua'] as const)
+        .map((key) => {
+          const card = cms.dailyCards[key];
+          const label =
+            key === 'verse'
+              ? t(lang, 'আজকের কুরআনের আয়াত', 'Daily Quran Verse')
+              : key === 'hadith'
+                ? t(lang, 'আজকের হাদিস', 'Daily Hadith')
+                : t(lang, 'আজকের দোয়া', 'Daily Dua');
+          return `
+            <section class="np-surface rounded-2xl p-6 space-y-4">
+              <h2 class="text-base font-bold text-[var(--np-primary)]">${label}</h2>
+              ${
+                key === 'dua'
+                  ? `<div>
+                      <label class="block text-xs font-semibold mb-1" for="dc-${key}-title">${t(lang, 'দোয়ার শিরোনাম', 'Dua Title')}</label>
+                      <input id="dc-${key}-title" value="${escapeHtml(card.title ?? '')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                    </div>`
+                  : ''
+              }
+              <div>
+                <label class="block text-xs font-semibold mb-1" for="dc-${key}-ar">${t(lang, 'আরবি পাঠ (RTL)', 'Arabic Text (RTL)')}</label>
+                <textarea id="dc-${key}-ar" rows="2" dir="rtl" lang="ar" class="w-full p-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] font-arabic text-xl">${escapeHtml(card.arabic)}</textarea>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="dc-${key}-tr">${t(lang, 'বাংলা উচ্চারণ', 'Bengali Pronunciation')}</label>
+                  <input id="dc-${key}-tr" value="${escapeHtml(card.transliteration)}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="dc-${key}-ref">${t(lang, 'রেফারেন্স / সূত্র', 'Reference')}</label>
+                  <input id="dc-${key}-ref" value="${escapeHtml(card.reference)}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1" for="dc-${key}-bn">${t(lang, 'বাংলা অর্থ', 'Bengali Translation')}</label>
+                <textarea id="dc-${key}-bn" rows="2" class="w-full p-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(card.translation)}</textarea>
+              </div>
+            </section>
+          `;
+        })
+        .join('')}
+      <button type="submit" class="np-btn-primary px-6 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'সকল দৈনিক কার্ড আপডেট করুন', 'Save Daily Cards')}</button>
+    </form>
+  `;
+
+  // 4. Visual Section & Layout Customizer
+  const renderLayout = () => {
+    const l = cms.layout;
+    return `
+      <form id="cms-layout-form" class="space-y-6">
+        <!-- Header & Navbar -->
+        <section class="np-surface rounded-2xl p-6 space-y-4">
+          <h2 class="text-base font-bold text-[var(--np-primary)]">${t(lang, 'হেডার ও টপ নেভবার', 'Header & Top Navbar')}</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold mb-1" for="ly-brand">${t(lang, 'ব্র্যান্ড নাম', 'Brand Name')}</label>
+              <input id="ly-brand" value="${escapeHtml(l.brandName)}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" for="ly-logo">${t(lang, 'লোগো ইমেজ URL (ঐচ্ছিক)', 'Logo URL (optional)')}</label>
+              <input id="ly-logo" value="${escapeHtml(l.logoUrl)}" placeholder="/images/..." class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-4 text-sm">
+            <label class="inline-flex items-center gap-2 cursor-pointer"><input id="ly-show-search" type="checkbox" ${l.showSearch ? 'checked' : ''} class="h-4 w-4 accent-[var(--np-primary)]" /> Search</label>
+            <label class="inline-flex items-center gap-2 cursor-pointer"><input id="ly-show-lang" type="checkbox" ${l.showLang ? 'checked' : ''} class="h-4 w-4 accent-[var(--np-primary)]" /> Language</label>
+            <label class="inline-flex items-center gap-2 cursor-pointer"><input id="ly-show-qibla" type="checkbox" ${l.showQibla ? 'checked' : ''} class="h-4 w-4 accent-[var(--np-primary)]" /> Qibla CTA</label>
+          </div>
+          <div class="space-y-2 pt-2 border-t border-[var(--np-border)]">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold text-[var(--np-text-secondary)]">${t(lang, 'নেভবার মেনু আইটেম', 'Navbar Menu Items')}</p>
+              <button type="button" data-nav-add class="text-xs font-semibold text-[var(--np-primary)] hover:underline">+ ${t(lang, 'মেনু যোগ করুন', 'Add Item')}</button>
+            </div>
+            <div class="space-y-2">
+              ${l.navItems
+                .map(
+                  (item, idx) => `
+                  <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <input data-nav-label="${idx}" value="${escapeHtml(item.label)}" class="h-9 px-2.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-xs w-32 sm:w-40" />
+                    <input data-nav-href="${idx}" value="${escapeHtml(item.href)}" class="h-9 px-2.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-xs flex-1 min-w-[120px]" />
+                    <button type="button" data-nav-up="${idx}" class="h-9 px-2 rounded border border-[var(--np-border)] text-xs" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                    <button type="button" data-nav-down="${idx}" class="h-9 px-2 rounded border border-[var(--np-border)] text-xs" ${idx === l.navItems.length - 1 ? 'disabled' : ''}>↓</button>
+                    <button type="button" data-nav-del="${idx}" class="h-9 px-2.5 rounded border border-[var(--np-danger)]/40 text-xs text-[var(--np-danger)]">×</button>
+                  </div>`
+                )
+                .join('')}
+            </div>
+          </div>
+        </section>
+
+        <!-- Hero Section -->
+        <section class="np-surface rounded-2xl p-6 space-y-4">
+          <h2 class="text-base font-bold text-[var(--np-primary)]">${t(lang, 'হিরো সেকশন', 'Hero Section')}</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <input id="ly-hero-greeting" value="${escapeHtml(l.heroGreeting)}" placeholder="Greeting" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+            <select id="ly-hero-bg" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+              <option value="photo" ${l.heroBgStyle === 'photo' ? 'selected' : ''}>Mosque Photo</option>
+              <option value="emerald" ${l.heroBgStyle === 'emerald' ? 'selected' : ''}>Deep Emerald Gradient</option>
+              <option value="midnight" ${l.heroBgStyle === 'midnight' ? 'selected' : ''}>Midnight Green Gradient</option>
+            </select>
+          </div>
+          <input id="ly-hero-title" value="${escapeHtml(l.heroTitle)}" placeholder="Hero Title" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+          <input id="ly-hero-sub" value="${escapeHtml(l.heroSubtitle)}" placeholder="${t(lang, 'অতিরিক্ত সাবটাইটেল (ঐচ্ছিক)', 'Optional subtitle')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <input id="ly-cta1-text" value="${escapeHtml(l.heroPrimaryText)}" placeholder="Primary CTA" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+            <input id="ly-cta1-href" value="${escapeHtml(l.heroPrimaryHref)}" placeholder="/quran/1" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+            <input id="ly-cta2-text" value="${escapeHtml(l.heroSecondaryText)}" placeholder="Secondary CTA" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+            <input id="ly-cta2-href" value="${escapeHtml(l.heroSecondaryHref)}" placeholder="/namaz" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+          </div>
+        </section>
+
+        <!-- Sidebar & Prayer Settings -->
+        <section class="np-surface rounded-2xl p-6 space-y-4">
+          <h2 class="text-base font-bold text-[var(--np-primary)]">${t(lang, 'সাইডবার ও নামাজের ডিফল্ট সেটিংস', 'Sidebar & Prayer Defaults')}</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <select id="ly-city" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+              ${BANGLADESH_CITIES.map((c) => `<option value="${c.id}" ${appState.prefs.cityId === c.id ? 'selected' : ''}>${c.nameBn}</option>`).join('')}
+            </select>
+            <select id="ly-method" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+              ${Object.values(CALC_METHODS).map((m) => `<option value="${m.id}" ${appState.prefs.calcMethod === m.id ? 'selected' : ''}>${m.nameBn}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm">
+            ${(
+              [
+                ['prayerTimes', 'নামাজের সময়সূচি'],
+                ['tasbih', 'ডিজিটাল তাসবিহ'],
+                ['zakat', 'যাকাত ক্যালকুলেটর'],
+                ['calendar', 'হিজরি ক্যালেন্ডার'],
+                ['dua', 'দৈনন্দিন দোয়া'],
+                ['names', 'আল্লাহর ৯৯টি নাম'],
+                ['plan30', '৩০ দিনের প্ল্যান'],
+              ] as const
+            )
+              .map(
+                ([k, lbl]) => `<label class="inline-flex items-center gap-2 cursor-pointer"><input id="ly-vis-${k}" type="checkbox" ${l.sidebarToolsVisible[k] ? 'checked' : ''} class="h-4 w-4 accent-[var(--np-primary)]" /> ${lbl}</label>`
+              )
+              .join('')}
+          </div>
+        </section>
+
+        <!-- Footer Editor -->
+        <section class="np-surface rounded-2xl p-6 space-y-4">
+          <h2 class="text-base font-bold text-[var(--np-primary)]">${t(lang, 'ফুটার এডিটর', 'Footer Editor')}</h2>
+          <input id="ly-copy" value="${escapeHtml(l.copyrightText)}" placeholder="© 2026 নূরপথ" class="w-full max-w-sm h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+          <div class="space-y-2">
+            ${l.footerLinks
+              .map(
+                (fl, idx) => `<div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  <input data-fl-label="${idx}" value="${escapeHtml(fl.label)}" class="h-9 px-2.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-xs w-40" />
+                  <input data-fl-href="${idx}" value="${escapeHtml(fl.href)}" class="h-9 px-2.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-xs flex-1 min-w-[140px]" />
+                  <span class="text-[11px] text-[var(--np-text-muted)] w-12">${fl.group}</span>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </section>
+
+        <button type="submit" class="np-btn-primary px-6 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'লেআউট পরিবর্তন সংরক্ষণ করুন', 'Save Layout Changes')}</button>
+      </form>
+    `;
+  };
+
+  // 5. Media Library
+  const renderMedia = () => `
+    <div class="space-y-6">
+      <form id="cms-media-form" class="np-surface rounded-2xl p-6 flex flex-col sm:flex-row gap-3">
+        <input id="media-label" required placeholder="${t(lang, 'ছবির নাম / বিবরণ', 'Image label')}" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm sm:w-56" />
+        <input id="media-url" required placeholder="https://... বা /images/..." class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm flex-1" />
+        <button type="submit" class="np-btn-primary px-5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">+ ${t(lang, 'ছবি যোগ করুন', 'Add Image')}</button>
+      </form>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        ${cms.media
+          .map((m) => {
+            const safe = isSafeUrl(m.url) ? m.url : '';
+            return `<div class="np-surface rounded-xl overflow-hidden flex flex-col">
+              <img src="${escapeHtml(safe)}" alt="${escapeHtml(m.label)}" referrerpolicy="no-referrer" class="h-36 w-full object-cover bg-[var(--np-surface-soft)]" />
+              <div class="p-3 space-y-2 flex-1 flex flex-col justify-between">
+                <div>
+                  <p class="text-sm font-semibold truncate">${escapeHtml(m.label)}</p>
+                  <p class="text-[11px] text-[var(--np-text-muted)] truncate">${escapeHtml(m.url)}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" data-copy-media="${escapeHtml(m.url)}" class="flex-1 py-1.5 rounded border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'URL কপি', 'Copy URL')}</button>
+                  <button type="button" data-del-media="${escapeHtml(m.id)}" class="px-2.5 py-1.5 rounded border border-[var(--np-danger)]/40 text-xs text-[var(--np-danger)]">${t(lang, 'মুছুন', 'Delete')}</button>
+                </div>
+              </div>
+            </div>`;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+
+  // 6. Registered Users
+  const renderUsers = () => `
+    <div class="np-surface rounded-2xl overflow-x-auto">
+      <div class="p-5 border-b border-[var(--np-border)] flex items-center justify-between">
+        <h2 class="text-base font-bold">${t(lang, 'নিবন্ধিত পাঠক ও ইউজার তালিকা', 'Registered Readers & Users')} (${localizeNumber(cms.users.length, lang)})</h2>
+      </div>
+      ${
+        cms.users.length === 0
+          ? `<div class="p-8 text-center text-sm text-[var(--np-text-muted)]">${t(lang, 'এখনো কোনো পাঠক Google বা Gmail OTP দিয়ে সাইন ইন করেননি।', 'No readers have signed in via Google or Gmail OTP yet.')}</div>`
+          : `<table class="w-full text-sm min-w-[640px]">
+              <thead>
+                <tr class="text-left text-xs text-[var(--np-text-muted)] border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/50">
+                  <th class="py-3 px-4">${t(lang, 'নাম', 'Name')}</th>
+                  <th class="py-3 px-3">${t(lang, 'ইমেইল', 'Email')}</th>
+                  <th class="py-3 px-3">${t(lang, 'লগইন মাধ্যম', 'Method')}</th>
+                  <th class="py-3 px-3">${t(lang, 'যোগদানের তারিখ', 'Joined')}</th>
+                  <th class="py-3 px-4 text-right">${t(lang, 'পদক্ষেপ', 'Action')}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--np-border)]">
+                ${cms.users
+                  .map(
+                    (u) => `<tr>
+                      <td class="py-3 px-4 font-semibold">${escapeHtml(u.displayName)}</td>
+                      <td class="py-3 px-3 text-xs">${escapeHtml(u.email)}</td>
+                      <td class="py-3 px-3 text-xs text-[var(--np-primary)] font-medium">${escapeHtml(u.provider)}</td>
+                      <td class="py-3 px-3 text-xs tabular-nums text-[var(--np-text-muted)]">${escapeHtml(u.joinedAt)}</td>
+                      <td class="py-3 px-4 text-right"><button type="button" data-del-user="${escapeHtml(u.email)}" class="px-2.5 py-1 rounded border border-[var(--np-danger)]/40 text-xs text-[var(--np-danger)]">${t(lang, 'সরান', 'Remove')}</button></td>
+                    </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>`
+      }
+    </div>
+  `;
+
+  // 7. Settings, SEO & Backup
+  const renderSettings = () => `
+    <div class="space-y-6">
+      <form id="cms-seo-form" class="np-surface rounded-2xl p-6 space-y-4">
+        <h2 class="text-base font-bold text-[var(--np-primary)]">${t(lang, 'সাধারণ ও SEO মেটা সেটিংস', 'General & SEO Settings')}</h2>
+        <div>
+          <label class="block text-xs font-semibold mb-1" for="seo-title">Meta Title</label>
+          <input id="seo-title" value="${escapeHtml(cms.seo.metaTitle)}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1" for="seo-desc">Meta Description</label>
+          <textarea id="seo-desc" rows="2" class="w-full p-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(cms.seo.metaDescription)}</textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1" for="seo-kw">Keywords</label>
+          <input id="seo-kw" value="${escapeHtml(cms.seo.metaKeywords)}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+        </div>
+        <button type="submit" class="np-btn-primary px-5 py-2 rounded-lg text-sm font-semibold">${t(lang, 'SEO সেটিংস সংরক্ষণ করুন', 'Save SEO Settings')}</button>
+      </form>
+
+      <section class="np-surface rounded-2xl p-6 space-y-4">
+        <h2 class="text-base font-bold text-[var(--np-primary)]">${t(lang, 'ওয়ান-ক্লিক ব্যাকআপ ও পুনরুদ্ধার', 'One-Click Backup & Restore')}</h2>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" data-cms-export class="np-btn-primary px-4 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'JSON ব্যাকআপ এক্সপোর্ট', 'Export .json Backup')}</button>
+          <label class="cursor-pointer np-btn-secondary px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center">
+            <span>${t(lang, 'JSON ইম্পোর্ট করুন', 'Import .json')}</span>
+            <input id="cms-import-file" type="file" accept="application/json,.json" class="sr-only" />
+          </label>
+          <button type="button" id="cms-factory-reset" class="px-4 py-2.5 rounded-lg text-sm font-semibold border border-[var(--np-danger)]/40 text-[var(--np-danger)] hover:bg-[var(--np-danger-soft)]">${t(lang, 'ফ্যাক্টরি ডিফল্টে রিসেট', 'Reset to Defaults')}</button>
+        </div>
+      </section>
+    </div>
+  `;
+
+  // 6. Custom Tafsir Overrides (Bengali override for any Surah/Ayah/Edition)
+  const renderTafsirOverrides = () => {
+    const selectedSurahMeta = QURAN_META.find((s) => s.number === tfSurah) ?? QURAN_META[0];
+    const maxAyah = selectedSurahMeta.ayahCount;
+    const clampedAyah = Math.max(1, Math.min(tfAyah, maxAyah));
+    return `
+      <div class="space-y-6">
+        <form id="cms-tafsir-form" class="np-surface rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[var(--np-primary)]">
+                ${tfEditingId ? t(lang, 'কাস্টম তাফসির নোট সম্পাদনা', 'Edit Custom Tafsir Note') : t(lang, 'নতুন বাংলা তাফসির নোট / ওভাররাইড যোগ করুন', 'Add Custom Bengali Tafsir Override')}
+              </h2>
+              <p class="text-xs text-[var(--np-text-muted)] mt-0.5">
+                ${t(lang, 'এখানে সংরক্ষিত বাংলা তাফসির API-এর ওপরে সর্বোচ্চ অগ্রাধিকার নিয়ে সরাসরি কুরআন পাঠকের তাফসির ড্রয়ারে প্রদর্শিত হবে।', 'Saved Bengali notes override the external API directly in the Quran Tafsir drawer.')}
+              </p>
+            </div>
+            ${
+              tfEditingId
+                ? `<button type="button" data-reset-tafsir-form class="px-3 py-1.5 rounded-lg border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'বাতিল করুন', 'Cancel Edit')}</button>`
+                : ''
+            }
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div class="md:col-span-5">
+              <label for="tf-surah" class="block text-xs font-semibold mb-1">${t(lang, 'সূরা নির্বাচন (১–১১৪)', 'Select Surah (1–114)')}</label>
+              <select id="tf-surah" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+                ${QURAN_META.map(
+                  (s) =>
+                    `<option value="${s.number}" ${s.number === tfSurah ? 'selected' : ''}>${localizeNumber(s.number, lang)}. ${escapeHtml(s.nameBn)} (${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'ayahs')})</option>`
+                ).join('')}
+              </select>
+            </div>
+            <div class="md:col-span-3">
+              <label for="tf-ayah" class="block text-xs font-semibold mb-1">
+                ${t(lang, 'আয়াত নম্বর', 'Ayah No.')} (<span id="tf-ayah-max-hint">1–${maxAyah}</span>)
+              </label>
+              <input id="tf-ayah" type="number" min="1" max="${maxAyah}" value="${clampedAyah}" required class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm tabular-nums" />
+            </div>
+            <div class="md:col-span-4">
+              <label for="tf-edition" class="block text-xs font-semibold mb-1">${t(lang, 'তাফসির সংস্করণ', 'Tafsir Edition')}</label>
+              <select id="tf-edition" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+                ${TAFSIR_SOURCES.map(
+                  (src) =>
+                    `<option value="${escapeHtml(src.id)}" ${src.id === tfEdition ? 'selected' : ''}>${escapeHtml(lang === 'bn' ? src.nameBn : src.nameEn)}</option>`
+                ).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="tf-content" class="block text-xs font-semibold">${t(lang, 'বাংলা তাফসির বিবরণ (Rich Text Toolbar)', 'Bengali Tafsir Body (Rich Text Toolbar)')}</label>
+            <div class="flex flex-wrap gap-1.5 p-2 rounded-t-lg border border-b-0 border-[var(--np-border-strong)] bg-[var(--np-surface-soft)]">
+              <button type="button" data-tf-rt-cmd="bold" class="px-2.5 py-1 rounded text-xs font-bold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">B</button>
+              <button type="button" data-tf-rt-cmd="italic" class="px-2.5 py-1 rounded text-xs italic font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">I</button>
+              <button type="button" data-tf-rt-cmd="h3" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">Heading</button>
+              <button type="button" data-tf-rt-cmd="quote" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">${t(lang, 'উদ্ধৃতি / হাদিস বক্স', 'Quote / Hadith Box')}</button>
+              <button type="button" data-tf-rt-cmd="list" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--np-border)] bg-[var(--np-surface)] hover:border-[var(--np-primary)]">${t(lang, 'বুলেট লিস্ট', 'Bullet List')}</button>
+            </div>
+            <textarea id="tf-content" rows="6" required placeholder="${t(lang, '<p>এই আয়াতের বাংলা তাফসির ও ব্যাখ্যা এখানে লিখুন...</p>', '<p>Write Bengali tafsir commentary here...</p>')}" class="w-full p-3 rounded-b-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm font-mono">${escapeHtml(tfContent)}</textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <a href="/quran/${clampedAyah ? tfSurah : 1}" class="text-xs font-medium text-[var(--np-primary)] hover:underline">
+              ${t(lang, `লাইভ দেখুন: সূরা ${localizeNumber(tfSurah, lang)} →`, `View Live: Surah ${tfSurah} →`)}
+            </a>
+            <button type="submit" class="np-btn-primary px-5 py-2.5 rounded-lg text-sm font-semibold">
+              ${tfEditingId ? t(lang, 'তাফসির আপডেট করুন', 'Update Override') : t(lang, 'তাফসির সংরক্ষণ করুন', 'Save Tafsir Override')}
+            </button>
+          </div>
+        </form>
+
+        <div class="np-surface rounded-2xl overflow-x-auto">
+          <div class="p-5 border-b border-[var(--np-border)] flex items-center justify-between">
+            <h3 class="text-base font-bold">${t(lang, 'সংরক্ষিত কাস্টম তাফসির তালিকা', 'Saved Tafsir Overrides')} (${localizeNumber(cms.tafsirOverrides.length, lang)})</h3>
+          </div>
+          ${
+            cms.tafsirOverrides.length === 0
+              ? `<div class="p-8 text-center text-sm text-[var(--np-text-muted)]">${t(lang, 'এখনো কোনো কাস্টম তাফসির নোট সংরক্ষণ করা হয়নি। উপরের ফর্ম থেকে যেকোনো আয়াতের বাংলা ব্যাখ্যা যুক্ত করুন।', 'No custom Tafsir overrides yet. Use the form above to add Bengali commentary for any Ayah.')}</div>`
+              : `<table class="w-full text-sm min-w-[680px]">
+                  <thead>
+                    <tr class="text-left text-xs text-[var(--np-text-muted)] border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/50">
+                      <th class="py-3 px-4">${t(lang, 'সূরা ও আয়াত', 'Surah : Ayah')}</th>
+                      <th class="py-3 px-3">${t(lang, 'তাফসির সংস্করণ', 'Edition')}</th>
+                      <th class="py-3 px-3">${t(lang, 'সংক্ষিপ্ত অংশ', 'Preview')}</th>
+                      <th class="py-3 px-3">${t(lang, 'হালনাগাদ', 'Updated')}</th>
+                      <th class="py-3 px-4 text-right">${t(lang, 'পদক্ষেপ', 'Actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--np-border)]">
+                    ${cms.tafsirOverrides
+                      .map((item) => {
+                        const sMeta = QURAN_META.find((m) => m.number === item.surahNumber);
+                        const tMeta = TAFSIR_SOURCES.find((src) => src.id === item.tafsirId);
+                        const plainSnippet = item.contentHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+                        return `<tr>
+                          <td class="py-3 px-4 whitespace-nowrap">
+                            <div class="font-semibold text-[var(--np-text)]">${sMeta ? escapeHtml(sMeta.nameBn) : `সূরা ${item.surahNumber}`}</div>
+                            <div class="text-xs text-[var(--np-text-muted)] tabular-nums">${item.surahNumber}:${item.ayahNumber}</div>
+                          </td>
+                          <td class="py-3 px-3 text-xs font-medium text-[var(--np-primary)]">${escapeHtml(tMeta?.nameBn ?? item.tafsirId)}</td>
+                          <td class="py-3 px-3 text-xs text-[var(--np-text-secondary)] max-w-[260px] truncate">${escapeHtml(plainSnippet.slice(0, 110))}</td>
+                          <td class="py-3 px-3 text-xs tabular-nums text-[var(--np-text-muted)]">${escapeHtml(item.updatedAt)}</td>
+                          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <button type="button" data-edit-tafsir="${escapeHtml(item.id)}" class="px-2.5 py-1 rounded border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'সম্পাদনা', 'Edit')}</button>
+                            <button type="button" data-del-tafsir="${escapeHtml(item.id)}" class="px-2.5 py-1 rounded border border-[var(--np-danger)]/40 text-xs font-medium text-[var(--np-danger)] hover:bg-[var(--np-danger-soft)]">${t(lang, 'মুছুন', 'Delete')}</button>
+                          </td>
+                        </tr>`;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>`
+          }
+        </div>
+      </div>
+    `;
+  };
+
+  const body =
+    activeSection === 'posts'
+      ? renderPosts()
+      : activeSection === 'daily'
+        ? renderDaily()
+        : activeSection === 'layout'
+          ? renderLayout()
+          : activeSection === 'media'
+            ? renderMedia()
+            : activeSection === 'tafsir'
+              ? renderTafsirOverrides()
+              : activeSection === 'users'
+                ? renderUsers()
+                : activeSection === 'settings'
+                  ? renderSettings()
+                  : renderOverview();
+
+  const html = `
+    <div class="min-h-screen bg-[var(--np-bg)] text-[var(--np-text)] flex flex-col">
+      <!-- Dedicated Admin CMS Top Bar -->
+      <header class="sticky top-0 z-40 h-16 px-4 sm:px-6 bg-[var(--np-surface)] border-b border-[var(--np-border)] flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          ${brandEmblem(26)}
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-bold truncate">${t(lang, 'নূরপথ অ্যাডমিন CMS', 'NoorPath Admin CMS')}</h1>
+            <p class="text-[11px] text-[var(--np-text-muted)] truncate">${escapeHtml(adminAuth.adminEmail)}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="/" class="np-btn-secondary px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap">${t(lang, 'মূল ওয়েবসাইট দেখুন', 'View Live Site')}</a>
+          <button type="button" id="admin-logout-btn" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--np-danger-soft)] text-[var(--np-danger)] hover:opacity-90 whitespace-nowrap">${t(lang, 'লগআউট', 'Logout')}</button>
+        </div>
+      </header>
+
+      <div class="flex-1 flex flex-col lg:flex-row min-h-0">
+        <!-- Left CMS Sidebar (8 Modules) -->
+        <aside class="lg:w-64 shrink-0 bg-[var(--np-surface)] border-b lg:border-b-0 lg:border-r border-[var(--np-border)] p-3 lg:p-4">
+          <nav class="flex lg:flex-col gap-1 overflow-x-auto no-scrollbar" aria-label="CMS Navigation">
+            ${sidebarMenu
+              .map(
+                (item) => `<button
+                  type="button"
+                  data-cms-nav="${item.id}"
+                  class="px-3 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-left whitespace-nowrap transition-colors ${
+                    activeSection === item.id
+                      ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] font-semibold'
+                      : 'text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]'
+                  }"
+                >${item.label}</button>`
+              )
+              .join('')}
+          </nav>
+        </aside>
+
+        <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-6xl">
+          ${body}
+        </main>
+      </div>
+    </div>
+  `;
+
+  return {
+    html,
+    mount(el: HTMLElement) {
+      el.querySelector('#admin-logout-btn')?.addEventListener('click', async () => {
+        await logoutSingleAdmin();
+        showToast(t(lang, 'অ্যাডমিন সেশন লগআউট হয়েছে', 'Admin logged out'));
+      });
+
+      const searchInput = el.querySelector('#cms-post-search') as HTMLInputElement | null;
+      searchInput?.addEventListener('input', () => {
+        postSearch = searchInput.value;
+        const tbody = el.querySelector('table tbody');
+        if (!tbody) return;
+        const q = postSearch.trim().toLowerCase();
+        const filtered = cms.posts.filter((p) => {
+          const matchCat = postFilterCat === 'all' || p.category === postFilterCat;
+          const matchSt = postFilterStatus === 'all' || p.status === postFilterStatus;
+          const matchQ =
+            !q ||
+            p.title.toLowerCase().includes(q) ||
+            p.summary.toLowerCase().includes(q) ||
+            p.author.toLowerCase().includes(q) ||
+            p.category.toLowerCase().includes(q);
+          return matchCat && matchSt && matchQ;
+        });
+        tbody.innerHTML = filtered
+          .map(
+            (p) => `<tr>
+              <td class="py-3 px-4">
+                <div class="font-semibold text-[var(--np-text)]">${escapeHtml(p.title)}</div>
+                <div class="text-xs text-[var(--np-text-muted)]">${escapeHtml(p.slug)} · ${escapeHtml(p.updatedAt)}</div>
+              </td>
+              <td class="py-3 px-3 text-xs">${escapeHtml(p.category)}</td>
+              <td class="py-3 px-3 text-xs text-[var(--np-text-secondary)]">${escapeHtml(p.author)}</td>
+              <td class="py-3 px-3 text-xs font-semibold ${p.status === 'published' ? 'text-[var(--np-success)]' : 'text-[var(--np-gold)]'}">
+                ${p.status === 'published' ? 'Published' : 'Draft'}
+              </td>
+              <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                <button type="button" data-edit-post="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'সম্পাদনা', 'Edit')}</button>
+                <button type="button" data-del-post="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded border border-[var(--np-danger)]/40 text-xs font-medium text-[var(--np-danger)] hover:bg-[var(--np-danger-soft)]">${t(lang, 'মুছুন', 'Delete')}</button>
+              </td>
+            </tr>`
+          )
+          .join('');
+      });
+      el.querySelector('#cms-post-cat-filter')?.addEventListener('change', (e) => {
+        postFilterCat = (e.target as HTMLSelectElement).value as 'all' | CmsPostCategory;
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      el.querySelector('#cms-post-status-filter')?.addEventListener('change', (e) => {
+        postFilterStatus = (e.target as HTMLSelectElement).value as 'all' | CmsPostStatus;
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+
+      const coverInput = el.querySelector('#pf-cover') as HTMLInputElement | null;
+      const coverPreview = el.querySelector('#pf-cover-preview') as HTMLImageElement | null;
+      coverInput?.addEventListener('input', () => {
+        if (coverPreview && isSafeUrl(coverInput.value)) coverPreview.src = coverInput.value;
+      });
+
+      // Rich Text Modal Submit
+      const postForm = el.querySelector('#cms-post-modal-form') as HTMLFormElement | null;
+      postForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = (el.querySelector('#pf-title') as HTMLInputElement).value.trim();
+        if (!title) return;
+        const rawSlug = (el.querySelector('#pf-slug') as HTMLInputElement).value.trim();
+        const category = (el.querySelector('#pf-cat') as HTMLSelectElement).value as CmsPostCategory;
+        const author = (el.querySelector('#pf-author') as HTMLInputElement).value.trim() || 'নূরপথ সম্পাদনা পর্ষদ';
+        const coverUrl = (el.querySelector('#pf-cover') as HTMLInputElement).value.trim();
+        const summary = (el.querySelector('#pf-summary') as HTMLTextAreaElement).value.trim();
+        const contentHtml = sanitizeRichHtml((el.querySelector('#pf-content') as HTMLTextAreaElement).value);
+        const published = (el.querySelector('#pf-status') as HTMLInputElement).checked;
+        const id = editingPost?.id || `post-${Date.now()}`;
+        showPostModal = false;
+        editingPost = null;
+        saveCmsPost({
+          id,
+          title,
+          slug: slugify(rawSlug || title),
+          category,
+          author,
+          coverUrl: isSafeUrl(coverUrl) ? coverUrl : '',
+          summary,
+          contentHtml,
+          status: published ? 'published' : 'draft',
+          updatedAt: todayISO(),
+        });
+        showToast(t(lang, 'প্রবন্ধ সংরক্ষিত হয়েছে', 'Article saved'));
+      });
+
+      // Daily Cards Form
+      el.querySelector('#cms-daily-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        updateDailyCards({
+          verse: {
+            arabic: (el.querySelector('#dc-verse-ar') as HTMLTextAreaElement).value.trim(),
+            transliteration: (el.querySelector('#dc-verse-tr') as HTMLInputElement).value.trim(),
+            reference: (el.querySelector('#dc-verse-ref') as HTMLInputElement).value.trim(),
+            translation: (el.querySelector('#dc-verse-bn') as HTMLTextAreaElement).value.trim(),
+          },
+          hadith: {
+            arabic: (el.querySelector('#dc-hadith-ar') as HTMLTextAreaElement).value.trim(),
+            transliteration: (el.querySelector('#dc-hadith-tr') as HTMLInputElement).value.trim(),
+            reference: (el.querySelector('#dc-hadith-ref') as HTMLInputElement).value.trim(),
+            translation: (el.querySelector('#dc-hadith-bn') as HTMLTextAreaElement).value.trim(),
+          },
+          dua: {
+            title: (el.querySelector('#dc-dua-title') as HTMLInputElement).value.trim(),
+            arabic: (el.querySelector('#dc-dua-ar') as HTMLTextAreaElement).value.trim(),
+            transliteration: (el.querySelector('#dc-dua-tr') as HTMLInputElement).value.trim(),
+            reference: (el.querySelector('#dc-dua-ref') as HTMLInputElement).value.trim(),
+            translation: (el.querySelector('#dc-dua-bn') as HTMLTextAreaElement).value.trim(),
+          },
+        });
+        showToast(t(lang, 'দৈনিক কার্ড আপডেট হয়েছে', 'Daily cards updated'));
+      });
+
+      // Layout Form
+      el.querySelector('#cms-layout-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const navItems = cms.layout.navItems.map((it, idx) => ({
+          ...it,
+          label: (el.querySelector(`[data-nav-label="${idx}"]`) as HTMLInputElement | null)?.value.trim() || it.label,
+          href: (el.querySelector(`[data-nav-href="${idx}"]`) as HTMLInputElement | null)?.value.trim() || it.href,
+        }));
+        const footerLinks = cms.layout.footerLinks.map((fl, idx) => ({
+          ...fl,
+          label: (el.querySelector(`[data-fl-label="${idx}"]`) as HTMLInputElement | null)?.value.trim() || fl.label,
+          href: (el.querySelector(`[data-fl-href="${idx}"]`) as HTMLInputElement | null)?.value.trim() || fl.href,
+        }));
+        updateCmsLayout({
+          brandName: (el.querySelector('#ly-brand') as HTMLInputElement).value.trim() || 'নূরপথ',
+          logoUrl: (el.querySelector('#ly-logo') as HTMLInputElement).value.trim(),
+          showSearch: (el.querySelector('#ly-show-search') as HTMLInputElement).checked,
+          showLang: (el.querySelector('#ly-show-lang') as HTMLInputElement).checked,
+          showQibla: (el.querySelector('#ly-show-qibla') as HTMLInputElement).checked,
+          navItems,
+          heroGreeting: (el.querySelector('#ly-hero-greeting') as HTMLInputElement).value.trim(),
+          heroBgStyle: (el.querySelector('#ly-hero-bg') as HTMLSelectElement).value as 'photo' | 'emerald' | 'midnight',
+          heroTitle: (el.querySelector('#ly-hero-title') as HTMLInputElement).value.trim(),
+          heroSubtitle: (el.querySelector('#ly-hero-sub') as HTMLInputElement).value.trim(),
+          heroPrimaryText: (el.querySelector('#ly-cta1-text') as HTMLInputElement).value.trim(),
+          heroPrimaryHref: (el.querySelector('#ly-cta1-href') as HTMLInputElement).value.trim(),
+          heroSecondaryText: (el.querySelector('#ly-cta2-text') as HTMLInputElement).value.trim(),
+          heroSecondaryHref: (el.querySelector('#ly-cta2-href') as HTMLInputElement).value.trim(),
+          sidebarToolsVisible: {
+            prayerTimes: (el.querySelector('#ly-vis-prayerTimes') as HTMLInputElement).checked,
+            tasbih: (el.querySelector('#ly-vis-tasbih') as HTMLInputElement).checked,
+            zakat: (el.querySelector('#ly-vis-zakat') as HTMLInputElement).checked,
+            calendar: (el.querySelector('#ly-vis-calendar') as HTMLInputElement).checked,
+            dua: (el.querySelector('#ly-vis-dua') as HTMLInputElement).checked,
+            names: (el.querySelector('#ly-vis-names') as HTMLInputElement).checked,
+            plan30: (el.querySelector('#ly-vis-plan30') as HTMLInputElement).checked,
+          },
+          footerLinks,
+          copyrightText: (el.querySelector('#ly-copy') as HTMLInputElement).value.trim() || '© 2026 নূরপথ',
+        });
+        updatePrefs({
+          cityId: (el.querySelector('#ly-city') as HTMLSelectElement).value,
+          calcMethod: (el.querySelector('#ly-method') as HTMLSelectElement).value as CalcMethodId,
+        });
+        showToast(t(lang, 'সাইট লেআউট সংরক্ষিত হয়েছে', 'Site layout saved'));
+      });
+
+      // Media Form
+      el.querySelector('#cms-media-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = (el.querySelector('#media-label') as HTMLInputElement).value.trim();
+        const url = (el.querySelector('#media-url') as HTMLInputElement).value.trim();
+        if (!isSafeUrl(url)) {
+          showToast(t(lang, 'সঠিক https:// বা /images/ URL দিন', 'Enter a valid https:// or /images/ URL'));
           return;
         }
-
-        const slug = editingArt?.slug ?? slugify(titleEn);
-        const built: EncyclopediaArticle = {
-          slug,
-          categoryId,
-          titleBn,
-          titleEn,
-          subtitleBn: t(lang, 'CMS থেকে সংরক্ষিত গবেষণা প্রবন্ধ', 'Research monograph authored via CMS'),
-          subtitleEn: 'Research monograph authored via CMS',
-          reviewStatus,
-          verifiedTagBn: reviewStatus === 'published' ? 'যাচাই ও অনুমোদিত' : 'খসড়া / যাচাই অপেক্ষমাণ',
-          verifiedTagEn: reviewStatus === 'published' ? 'Reviewed & Approved' : 'Draft / Pending Review',
-          updatedAt: todayISO(),
-          mediaAudioUrl: mediaAudioUrl || undefined,
-          mediaImageUrl: mediaImageUrl || undefined,
-          definitionBn,
-          definitionEn: definitionBn,
-          importanceBn: importanceBn || definitionBn,
-          importanceEn: importanceBn || definitionBn,
-          quranEvidences:
-            qRef && (qAr || qBn)
-              ? [{ ref: qRef, surahNumber: Number(qRef.split(':')[0]) || 1, surahNameBn: `সূরা ${qRef.split(':')[0]}`, surahNameEn: `Surah ${qRef.split(':')[0]}`, arabic: qAr, transliterationBn: '', translationBn: qBn, translationEn: qBn, explanationBn: '', explanationEn: '' }]
-              : [],
-          hadithEvidences:
-            hBook && hBn
-              ? [{ bookBn: hBook, bookEn: hBook, reference: hRef || 'যাচাই অপেক্ষমাণ', grade: hGrade, gradeNoteBn: hGrade, gradeNoteEn: hGrade, arabic: '', translationBn: hBn, translationEn: hBn, explanationBn: '', explanationEn: '' }]
-              : [],
-          tafsirViews:
-            tWork && tSum
-              ? [{ workBn: tWork, workEn: tWork, authorBn: '', authorEn: '', verseRef: qRef || '-', summaryBn: tSum, summaryEn: tSum, referenceNote: 'CMS সংযুক্ত উৎস' }]
-              : [],
-          fiqh: {
-            shariRulingBn: 'বিস্তারিত ফিকহি পর্যালোচনা সংযোজন অপেক্ষমাণ।',
-            shariRulingEn: 'Detailed juristic review pending.',
-            classifications: [],
-            madhabOpinions: [],
-            dosBn: [],
-            dosEn: [],
-            dontsBn: [],
-            dontsEn: [],
-          },
-          practice: {
-            howToBn: 'মূল সূত্র অনুযায়ী আমল করুন এবং প্রয়োজনে স্থানীয় আলেমের পরামর্শ নিন।',
-            howToEn: 'Follow verified sources and consult local scholars for specific rulings.',
-            stepsBn: [],
-            stepsEn: [],
-            duasBn: [],
-            mistakesBn: [],
-            mistakesEn: [],
-            faqs: [],
-            masailBn: [],
-            masailEn: [],
-          },
-          salafNotes: [],
-          summaryBn: definitionBn,
-          summaryEn: definitionBn,
-          references: refs.length > 0 ? refs : ['রেফারেন্স সংযোজন অপেক্ষমাণ'],
-          relatedSlugs: [],
-          isCustom: true,
-        };
-        saveCustomArticle(built);
-        editingSlug = null;
+        addCmsMedia(label, url);
+        showToast(t(lang, 'ছবি মিডিয়া লাইব্রেরিতে যুক্ত হয়েছে', 'Image added to library'));
       });
 
-      const catForm = el.querySelector('#cms-cat-form') as HTMLFormElement | null;
-      catForm?.addEventListener('submit', (e) => {
+      // Tafsir Override Form
+      const tfSurahSelect = el.querySelector('#tf-surah') as HTMLSelectElement | null;
+      const tfAyahInput = el.querySelector('#tf-ayah') as HTMLInputElement | null;
+      const tfMaxHint = el.querySelector('#tf-ayah-max-hint') as HTMLElement | null;
+      tfSurahSelect?.addEventListener('change', () => {
+        tfSurah = Number(tfSurahSelect.value) || 1;
+        const max = QURAN_META.find((s) => s.number === tfSurah)?.ayahCount ?? 1;
+        if (tfAyahInput) {
+          tfAyahInput.max = String(max);
+          const cur = Number(tfAyahInput.value) || 1;
+          if (cur > max) {
+            tfAyahInput.value = String(max);
+            tfAyah = max;
+          }
+        }
+        if (tfMaxHint) tfMaxHint.textContent = `1–${max}`;
+      });
+      el.querySelector('#cms-tafsir-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
-        const titleBn = (el.querySelector('#cat-title-bn') as HTMLInputElement).value.trim();
-        const titleEn = (el.querySelector('#cat-title-en') as HTMLInputElement).value.trim();
-        const summaryBn = (el.querySelector('#cat-summary-bn') as HTMLInputElement).value.trim();
-        if (!titleBn || !titleEn) return;
-        addCustomCategory({
-          id: slugify(titleEn),
-          number: categories.length + 1,
-          titleBn,
-          titleEn,
-          summaryBn,
-          summaryEn: summaryBn,
-          primaryRoute: '/library',
-          subtopics: [],
-        });
+        const surahNumber = Number((el.querySelector('#tf-surah') as HTMLSelectElement).value) || 1;
+        const max = QURAN_META.find((s) => s.number === surahNumber)?.ayahCount ?? 1;
+        const rawAyah = Number((el.querySelector('#tf-ayah') as HTMLInputElement).value) || 1;
+        const ayahNumber = Math.max(1, Math.min(rawAyah, max));
+        const tafsirId = (el.querySelector('#tf-edition') as HTMLSelectElement).value || TAFSIR_SOURCES[0].id;
+        const rawHtml = (el.querySelector('#tf-content') as HTMLTextAreaElement).value.trim();
+        if (!rawHtml) return;
+        const formatted = /<[a-z][\s\S]*>/i.test(rawHtml)
+          ? rawHtml
+          : rawHtml
+              .split(/\n{2,}/)
+              .map((p) => `<p>${escapeHtml(p.trim()).replace(/\n/g, '<br />')}</p>`)
+              .join('');
+        const contentHtml = sanitizeRichHtml(formatted);
+        tfSurah = surahNumber;
+        tfAyah = ayahNumber;
+        tfEdition = tafsirId;
+        tfContent = '';
+        tfEditingId = null;
+        saveTafsirOverride({ surahNumber, ayahNumber, tafsirId, contentHtml });
+        showToast(t(lang, `তাফসির নোট সংরক্ষিত হয়েছে (${surahNumber}:${ayahNumber})`, `Tafsir override saved (${surahNumber}:${ayahNumber})`));
       });
 
-      const draftForm = el.querySelector('#admin-draft-form') as HTMLFormElement | null;
-      draftForm?.addEventListener('submit', (e) => {
+      // SEO Form
+      el.querySelector('#cms-seo-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
-        const titleBn = (el.querySelector('#ad-title-bn') as HTMLInputElement).value.trim();
-        const titleEn = (el.querySelector('#ad-title-en') as HTMLInputElement).value.trim();
-        const contentType = (el.querySelector('#ad-type') as HTMLSelectElement).value as AdminContentRecord['contentType'];
-        const sourceCitation = (el.querySelector('#ad-source') as HTMLInputElement).value.trim();
-        if (!titleBn || !titleEn || !sourceCitation) return;
-        addAdminDraft({
-          titleBn,
-          titleEn,
-          contentType,
-          sourceCitation,
-          reviewerNote: 'নতুন খসড়া যুক্ত হয়েছে — সম্পাদনা পর্যালোচনার অপেক্ষায়।',
+        updateCmsSeo({
+          metaTitle: (el.querySelector('#seo-title') as HTMLInputElement).value.trim(),
+          metaDescription: (el.querySelector('#seo-desc') as HTMLTextAreaElement).value.trim(),
+          metaKeywords: (el.querySelector('#seo-kw') as HTMLInputElement).value.trim(),
         });
+        showToast(t(lang, 'SEO সেটিংস হালনাগাদ হয়েছে', 'SEO settings updated'));
       });
 
+      // Import JSON
+      el.querySelector('#cms-import-file')?.addEventListener('change', async (e) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file) return;
+        const raw = await file.text();
+        const ok = importCmsJson(raw);
+        showToast(ok ? t(lang, 'ব্যাকআপ পুনরুদ্ধার হয়েছে', 'Backup restored successfully') : t(lang, 'অবৈধ JSON ফাইল', 'Invalid JSON file'));
+      });
+
+      el.querySelector('#cms-factory-reset')?.addEventListener('click', () => {
+        resetCmsConfig();
+        showToast(t(lang, 'CMS ডিফল্টে রিসেট হয়েছে', 'CMS reset to defaults'));
+      });
+
+      // Delegated clicks
       el.addEventListener('click', (e) => {
         const target = e.target as HTMLElement | null;
-        const tabBtn = target?.closest('[data-admin-tab]') as HTMLElement | null;
-        if (tabBtn) {
-          adminTab = tabBtn.dataset.adminTab as AdminTab;
-          editingSlug = null;
+        if (!target) return;
+
+        const navBtn = target.closest('[data-cms-nav]') as HTMLElement | null;
+        if (navBtn?.dataset.cmsNav) {
+          activeSection = navBtn.dataset.cmsNav as CmsSection;
+          showPostModal = false;
+          editingPost = null;
           window.dispatchEvent(new PopStateEvent('popstate'));
           return;
         }
 
-        const editBtn = target?.closest('[data-cms-edit]') as HTMLElement | null;
-        if (editBtn) {
-          editingSlug = editBtn.dataset.cmsEdit ?? null;
+        if (target.closest('[data-quick-new-post]')) {
+          activeSection = 'posts';
+          editingPost = null;
+          showPostModal = true;
           window.dispatchEvent(new PopStateEvent('popstate'));
           return;
         }
 
-        if (target?.closest('#cms-cancel-edit')) {
-          editingSlug = null;
+        if (target.closest('[data-close-post-modal]')) {
+          showPostModal = false;
+          editingPost = null;
           window.dispatchEvent(new PopStateEvent('popstate'));
           return;
         }
 
-        const delBtn = target?.closest('[data-cms-delete]') as HTMLElement | null;
-        if (delBtn?.dataset.cmsDelete) {
-          deleteCustomArticle(delBtn.dataset.cmsDelete);
+        const editBtn = target.closest('[data-edit-post]') as HTMLElement | null;
+        if (editBtn?.dataset.editPost) {
+          editingPost = cms.posts.find((p) => p.id === editBtn.dataset.editPost) ?? null;
+          showPostModal = Boolean(editingPost);
+          window.dispatchEvent(new PopStateEvent('popstate'));
           return;
         }
 
-        const wfBtn = target?.closest('[data-wf]') as HTMLElement | null;
-        if (wfBtn?.dataset.wf) {
-          const [id, nextStatus] = wfBtn.dataset.wf.split('::');
-          updateAdminRecordStatus(id, nextStatus as AdminContentRecord['status']);
+        const delPost = target.closest('[data-del-post]') as HTMLElement | null;
+        if (delPost?.dataset.delPost) {
+          deleteCmsPost(delPost.dataset.delPost);
+          showToast(t(lang, 'প্রবন্ধ মুছে ফেলা হয়েছে', 'Article deleted'));
           return;
         }
 
-        const rptBtn = target?.closest('[data-rpt-status]') as HTMLElement | null;
-        if (rptBtn?.dataset.rptStatus) {
-          const [id, st] = rptBtn.dataset.rptStatus.split('::');
-          updateCorrectionReportStatus(id, st as 'open' | 'reviewing' | 'resolved' | 'dismissed');
+        const rtBtn = target.closest('[data-rt-cmd]') as HTMLElement | null;
+        if (rtBtn?.dataset.rtCmd) {
+          const ta = el.querySelector('#pf-content') as HTMLTextAreaElement | null;
+          if (!ta) return;
+          const start = ta.selectionStart;
+          const end = ta.selectionEnd;
+          const sel = ta.value.slice(start, end) || 'টেক্সট';
+          const cmd = rtBtn.dataset.rtCmd;
+          const wrapped =
+            cmd === 'bold'
+              ? `<strong>${sel}</strong>`
+              : cmd === 'italic'
+                ? `<em>${sel}</em>`
+                : cmd === 'h2'
+                  ? `\n<h2>${sel}</h2>\n`
+                  : cmd === 'quote'
+                    ? `\n<blockquote>${sel}</blockquote>\n`
+                    : `\n<ul>\n  <li>${sel}</li>\n</ul>\n`;
+          ta.setRangeText(wrapped, start, end, 'end');
+          ta.focus();
           return;
         }
 
-        if (target?.closest('#cms-export-json')) {
-          const blob = new Blob([exportUserDataJSON()], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `noorpath-cms-backup-${todayISO()}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
+        if (target.closest('[data-nav-add]')) {
+          updateCmsLayout({
+            navItems: [...cms.layout.navItems, { id: `nav-${Date.now()}`, label: 'নতুন মেনু', href: '/library' }],
+          });
+          return;
+        }
+
+        const upBtn = target.closest('[data-nav-up]') as HTMLElement | null;
+        if (upBtn?.dataset.navUp) {
+          const idx = Number(upBtn.dataset.navUp);
+          if (idx > 0) {
+            const copy = [...cms.layout.navItems];
+            [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+            updateCmsLayout({ navItems: copy });
+          }
+          return;
+        }
+
+        const downBtn = target.closest('[data-nav-down]') as HTMLElement | null;
+        if (downBtn?.dataset.navDown) {
+          const idx = Number(downBtn.dataset.navDown);
+          if (idx < cms.layout.navItems.length - 1) {
+            const copy = [...cms.layout.navItems];
+            [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+            updateCmsLayout({ navItems: copy });
+          }
+          return;
+        }
+
+        const delNav = target.closest('[data-nav-del]') as HTMLElement | null;
+        if (delNav?.dataset.navDel) {
+          const idx = Number(delNav.dataset.navDel);
+          updateCmsLayout({ navItems: cms.layout.navItems.filter((_, i) => i !== idx) });
+          return;
+        }
+
+        const copyMedia = target.closest('[data-copy-media]') as HTMLElement | null;
+        if (copyMedia?.dataset.copyMedia) {
+          void copyToClipboard(copyMedia.dataset.copyMedia, t(lang, 'URL কপি হয়েছে', 'URL copied'), t(lang, 'কপি করা যায়নি', 'Copy failed'));
+          return;
+        }
+
+        const delMedia = target.closest('[data-del-media]') as HTMLElement | null;
+        if (delMedia?.dataset.delMedia) {
+          deleteCmsMedia(delMedia.dataset.delMedia);
+          return;
+        }
+
+        const tfRtBtn = target.closest('[data-tf-rt-cmd]') as HTMLElement | null;
+        if (tfRtBtn?.dataset.tfRtCmd) {
+          const ta = el.querySelector('#tf-content') as HTMLTextAreaElement | null;
+          if (!ta) return;
+          const start = ta.selectionStart;
+          const end = ta.selectionEnd;
+          const sel = ta.value.slice(start, end) || 'টেক্সট';
+          const cmd = tfRtBtn.dataset.tfRtCmd;
+          const wrapped =
+            cmd === 'bold'
+              ? `<strong>${sel}</strong>`
+              : cmd === 'italic'
+                ? `<em>${sel}</em>`
+                : cmd === 'h3'
+                  ? `\n<h3>${sel}</h3>\n`
+                  : cmd === 'quote'
+                    ? `\n<blockquote>${sel}</blockquote>\n`
+                    : `\n<ul>\n  <li>${sel}</li>\n</ul>\n`;
+          ta.setRangeText(wrapped, start, end, 'end');
+          ta.focus();
+          return;
+        }
+
+        const editTf = target.closest('[data-edit-tafsir]') as HTMLElement | null;
+        if (editTf?.dataset.editTafsir) {
+          const found = cms.tafsirOverrides.find((o) => o.id === editTf.dataset.editTafsir);
+          if (found) {
+            tfEditingId = found.id;
+            tfSurah = found.surahNumber;
+            tfAyah = found.ayahNumber;
+            tfEdition = found.tafsirId;
+            tfContent = found.contentHtml;
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }
+          return;
+        }
+
+        if (target.closest('[data-reset-tafsir-form]')) {
+          tfEditingId = null;
+          tfContent = '';
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          return;
+        }
+
+        const delTf = target.closest('[data-del-tafsir]') as HTMLElement | null;
+        if (delTf?.dataset.delTafsir) {
+          if (tfEditingId === delTf.dataset.delTafsir) {
+            tfEditingId = null;
+            tfContent = '';
+          }
+          deleteTafsirOverride(delTf.dataset.delTafsir);
+          showToast(t(lang, 'কাস্টম তাফসির মুছে ফেলা হয়েছে', 'Tafsir override deleted'));
+          return;
+        }
+
+        const delUser = target.closest('[data-del-user]') as HTMLElement | null;
+        if (delUser?.dataset.delUser) {
+          removeCmsUser(delUser.dataset.delUser);
+          return;
+        }
+
+        if (target.closest('[data-cms-export]')) {
+          downloadJsonBackup(`noorpath-cms-backup-${todayISO()}.json`, exportCmsJson());
+          showToast(t(lang, 'JSON ব্যাকআপ ডাউনলোড হয়েছে', 'JSON backup downloaded'));
         }
       });
 

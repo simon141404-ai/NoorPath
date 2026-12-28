@@ -9,7 +9,8 @@ import {
   startSidebarCountdown,
 } from './components/layout';
 import { subscribeAudio } from './core/audioPlayer';
-import { initAuth, subscribeAuth } from './core/auth';
+import { getAdminAuthState, initAuth, subscribeAdminAuth, subscribeAuth } from './core/auth';
+import { loadCmsConfig, subscribeCms } from './core/cmsStore';
 import { t } from './core/i18n';
 import { initRouter, onRouteChange, parseRoute, type RouteMatch } from './core/router';
 import { applyThemeAndLang, getState, loadState, subscribe } from './core/store';
@@ -171,6 +172,21 @@ function renderApp() {
   const lang = getState().prefs.language;
   const isOffline = !navigator.onLine;
   const page = resolvePage(currentRoute);
+  const isDedicatedAdmin = currentRoute.segments[0] === 'admin' && getAdminAuthState().authenticated;
+
+  if (isDedicatedAdmin) {
+    root.innerHTML = `<div id="np-main" class="min-h-screen bg-[var(--np-bg)] text-[var(--np-text)]">${page.html}</div>`;
+    if (!shellBound) {
+      bindShellActions(root);
+      startSidebarCountdown();
+      shellBound = true;
+    }
+    const mainEl = root.querySelector('#np-main') as HTMLElement | null;
+    if (mainEl) {
+      cleanupPage = page.mount(mainEl) ?? null;
+    }
+    return;
+  }
 
   root.innerHTML = `
     <div class="min-h-screen flex flex-col bg-[var(--np-bg)] text-[var(--np-text)]">
@@ -231,6 +247,7 @@ function registerServiceWorker() {
 
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
+  loadCmsConfig();
   applyThemeAndLang();
   initRouter();
 
@@ -241,6 +258,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   subscribe(() => renderApp());
+  subscribeCms(() => renderApp());
+  subscribeAdminAuth(() => renderApp());
   subscribeAuth(() => renderApp());
   initAuth();
   subscribeAudio(() => {

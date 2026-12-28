@@ -10,13 +10,18 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-// Ephemeral in-memory fallback when AUTH_SECRET is not set (never persisted, never logged)
+// Ephemeral in-memory signing fallback when AUTH_SECRET is not set (never persisted or logged)
 const SIGNING_SECRET = process.env.AUTH_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const USER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Single Super Admin configuration (password never hardcoded; env override or one-time first-run claim)
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL?.trim() || 'admin@noorpath.com').toLowerCase();
+let claimedAdminHash: string | null = null;
 
 interface OtpRecord {
   hashHex: string;
@@ -33,6 +38,20 @@ interface RateBucket {
 const otpStore = new Map<string, OtpRecord>();
 const emailRateLimits = new Map<string, RateBucket>();
 const ipRateLimits = new Map<string, RateBucket>();
+const adminLoginLimits = new Map<string, RateBucket>();
+const revokedTokenHashes = new Map<string, number>();
+
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function revokeToken(token: string, expMs: number): void {
+  const now = Date.now();
+  for (const [k, exp] of revokedTokenHashes) {
+    if (now > exp) revokedTokenHashes.delete(k);
+  }
+  revokedTokenHashes.set(hashToken(token), expMs);
+}
 
 function isEmailProviderConfigured(): boolean {
   const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
@@ -40,6 +59,33 @@ function isEmailProviderConfigured(): boolean {
     process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim()
   );
   return hasResend || hasSmtp;
+}
+
+function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPasswordScrypt(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function verifyEnvPasscode(password: string, expectedPasscode: string): boolean {
+  const hashA = crypto.createHash('sha256').update(password, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(expectedPasscode, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }
 
 function hashOtp(email: string, otp: string): string {
@@ -69,17 +115,13 @@ function checkRateLimit(store: Map<string, RateBucket>, key: string, max: number
   return true;
 }
 
-function signSessionToken(email: string): string {
-  const now = Date.now();
-  const payload = Buffer.from(
-    JSON.stringify({ email, provider: 'otp', iat: now, exp: now + SESSION_TTL_MS }),
-    'utf8'
-  ).toString('base64url');
+function signToken(payloadObj: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', SIGNING_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string): { email: string; provider: 'otp' } | null {
+function verifyToken(token: string): Record<string, unknown> | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
@@ -89,16 +131,24 @@ function verifySessionToken(token: string): { email: string; provider: 'otp' } |
     const a = Buffer.from(sig);
     const b = Buffer.from(expected);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
-      email?: string;
-      provider?: string;
-      exp?: number;
-    };
-    if (!parsed.email || parsed.provider !== 'otp' || !parsed.exp || Date.now() > parsed.exp) return null;
-    return { email: parsed.email, provider: 'otp' };
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (typeof parsed.exp !== 'number' || Date.now() > parsed.exp) return null;
+    const revExp = revokedTokenHashes.get(hashToken(token));
+    if (revExp && Date.now() <= revExp) return null;
+    return parsed;
   } catch {
     return null;
   }
+}
+
+function signUserSessionToken(email: string): string {
+  const now = Date.now();
+  return signToken({ email, role: 'user', provider: 'otp', iat: now, exp: now + USER_SESSION_TTL_MS });
+}
+
+function signAdminSessionToken(email: string): string {
+  const now = Date.now();
+  return signToken({ email, role: 'admin', iat: now, exp: now + ADMIN_SESSION_TTL_MS });
 }
 
 async function sendOtpEmail(email: string, otp: string): Promise<void> {
@@ -155,6 +205,7 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
 
+  // Public User Auth Capabilities & 6-Digit Gmail OTP
   app.get('/api/auth/capabilities', (_req, res) => {
     res.json({ otpEmailConfigured: isEmailProviderConfigured() });
   });
@@ -242,7 +293,7 @@ async function startServer() {
     }
 
     otpStore.delete(email);
-    const token = signSessionToken(email);
+    const token = signUserSessionToken(email);
     res.json({
       ok: true,
       token,
@@ -254,15 +305,113 @@ async function startServer() {
   app.get('/api/auth/session', (req, res) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    const session = token ? verifySessionToken(token) : null;
-    if (!session) {
+    const parsed = token ? verifyToken(token) : null;
+    if (!parsed || parsed.role !== 'user' || typeof parsed.email !== 'string') {
       res.status(401).json({ authenticated: false });
       return;
     }
-    res.json({ authenticated: true, email: session.email, provider: session.provider });
+    res.json({ authenticated: true, email: parsed.email, provider: parsed.provider });
   });
 
-  app.post('/api/auth/logout', (_req, res) => {
+  app.post('/api/auth/logout', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const parsed = token ? verifyToken(token) : null;
+    if (token && parsed && typeof parsed.exp === 'number') {
+      revokeToken(token, parsed.exp);
+    }
+    res.json({ ok: true });
+  });
+
+  // Single Super Admin Auth (server-side scrypt/timingSafeEqual; env override or one-time bootstrap)
+  app.get('/api/admin/status', (_req, res) => {
+    const envConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
+    const needsSetup = !envConfigured && !claimedAdminHash;
+    res.json({
+      adminEmail: ADMIN_EMAIL,
+      configured: envConfigured || Boolean(claimedAdminHash),
+      needsSetup,
+      envManaged: envConfigured,
+    });
+  });
+
+  app.post('/api/admin/setup', (req, res) => {
+    const envConfigured = Boolean(process.env.ADMIN_PASSCODE?.trim());
+    if (envConfigured || claimedAdminHash) {
+      res.status(409).json({ message: 'Admin account is already configured and locked.' });
+      return;
+    }
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ADMIN_EMAIL;
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (rawEmail !== ADMIN_EMAIL) {
+      res.status(403).json({ message: `Only the single admin account (${ADMIN_EMAIL}) can be initialized.` });
+      return;
+    }
+    if (rawPassword.length < 8 || rawPassword.length > 128) {
+      res.status(400).json({ message: 'Password must be between 8 and 128 characters.' });
+      return;
+    }
+    claimedAdminHash = hashPasswordScrypt(rawPassword);
+    const token = signAdminSessionToken(ADMIN_EMAIL);
+    res.json({ ok: true, token, email: ADMIN_EMAIL });
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(adminLoginLimits, clientIp, 10, 15 * 60 * 1000)) {
+      res.status(429).json({ message: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!rawEmail || !rawPassword) {
+      res.status(400).json({ message: 'Email and password are required.' });
+      return;
+    }
+
+    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    if (!envPasscode && !claimedAdminHash) {
+      res.status(409).json({
+        code: 'NEEDS_SETUP',
+        message: 'Admin password has not been claimed yet. Please complete first-run setup.',
+      });
+      return;
+    }
+
+    const emailOk = rawEmail === ADMIN_EMAIL;
+    const passwordOk = envPasscode
+      ? verifyEnvPasscode(rawPassword, envPasscode)
+      : verifyPasswordScrypt(rawPassword, claimedAdminHash!);
+
+    if (!emailOk || !passwordOk) {
+      res.status(401).json({ message: 'Invalid admin credentials.' });
+      return;
+    }
+
+    const token = signAdminSessionToken(ADMIN_EMAIL);
+    res.json({ ok: true, token, email: ADMIN_EMAIL });
+  });
+
+  app.get('/api/admin/session', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const parsed = token ? verifyToken(token) : null;
+    if (!parsed || parsed.role !== 'admin' || typeof parsed.email !== 'string') {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+    res.json({ authenticated: true, email: parsed.email });
+  });
+
+  app.post('/api/admin/logout', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const parsed = token ? verifyToken(token) : null;
+    if (token && parsed && typeof parsed.exp === 'number') {
+      revokeToken(token, parsed.exp);
+    }
     res.json({ ok: true });
   });
 
