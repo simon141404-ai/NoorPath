@@ -12,6 +12,7 @@ import type {
   EncyclopediaCategory,
 } from '../types';
 import { todayISO } from './calculations';
+import { buildThemeTokens, getPreset, prefersDarkScheme, resolvePresetId } from './themes';
 
 const STORAGE_KEY = 'noorpath_app_state_v1';
 
@@ -72,6 +73,11 @@ export function createDefaultPrefs(): AppPreferences {
   return {
     language: 'bn',
     theme: 'light',
+    themePreset: 'mint',
+    autoTheme: false,
+    readerFont: 'hind',
+    readerScale: 100,
+    readerLeading: 1.75,
     cityId: 'dhaka',
     asrMethod: 'hanafi',
     calcMethod: 'karachi',
@@ -233,6 +239,17 @@ export function loadState(): AppState {
       correctionReports: Array.isArray(parsed.correctionReports) ? parsed.correctionReports : [],
       ayahNotes: parsed.ayahNotes && typeof parsed.ayahNotes === 'object' ? parsed.ayahNotes : {},
     };
+    if (typeof parsed.prefs?.themePreset !== 'string') {
+      const mode = parsed.prefs?.theme ?? 'light';
+      state = {
+        ...state,
+        prefs: {
+          ...state.prefs,
+          autoTheme: mode === 'system',
+          themePreset: mode === 'dark' ? 'forest' : 'mint',
+        },
+      };
+    }
   } catch {
     state = createDefaultState();
   }
@@ -259,7 +276,7 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function updatePrefs(patch: Partial<AppPreferences>) {
+function mergePrefs(patch: Partial<AppPreferences>) {
   state = {
     ...state,
     prefs: {
@@ -272,8 +289,57 @@ export function updatePrefs(patch: Partial<AppPreferences>) {
         : state.prefs.islamicReminders,
     },
   };
+}
+
+/** Keeps the legacy light/dark mode, the preset and the auto flag consistent. */
+function syncThemeMode(patch: Partial<AppPreferences>) {
+  const prefs = state.prefs;
+  if ('themePreset' in patch || 'autoTheme' in patch) {
+    const preset = getPreset(prefs.themePreset);
+    state = {
+      ...state,
+      prefs: { ...prefs, theme: prefs.autoTheme ? 'system' : preset.isDark ? 'dark' : 'light' },
+    };
+    return;
+  }
+  if ('theme' in patch) {
+    const preset = getPreset(prefs.themePreset);
+    const nextPreset =
+      prefs.theme === 'dark'
+        ? preset.isDark
+          ? preset.id
+          : 'forest'
+        : prefs.theme === 'light'
+          ? preset.isDark
+            ? 'mint'
+            : preset.id
+          : prefs.themePreset;
+    state = {
+      ...state,
+      prefs: { ...prefs, autoTheme: prefs.theme === 'system', themePreset: nextPreset },
+    };
+  }
+}
+
+export function updatePrefs(patch: Partial<AppPreferences>) {
+  mergePrefs(patch);
+  syncThemeMode(patch);
   applyThemeAndLang();
   saveAndNotify();
+}
+
+/** Applies a preference immediately without re-rendering the app (used while dragging sliders). */
+export function updatePrefsQuietly(patch: Partial<AppPreferences>) {
+  mergePrefs(patch);
+  syncThemeMode(patch);
+  applyThemeAndLang();
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore quota errors gracefully
+    }
+  }
 }
 
 export function toggleIslamicReminder(id: string): boolean {
@@ -284,20 +350,51 @@ export function toggleIslamicReminder(id: string): boolean {
 
 export function applyThemeAndLang() {
   if (typeof document === 'undefined') return;
-  const { theme, language } = state.prefs;
+  applyReaderVisuals(state.prefs);
+}
+
+/** Applies the reader theme, font, text scale and line spacing to the document. */
+export function applyReaderVisuals(prefs: AppPreferences) {
+  const { language, themePreset, autoTheme, readerFont, readerScale, readerLeading } = prefs;
   const html = document.documentElement;
   html.lang = language;
-  const prefersDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
-  const changed = html.classList.contains('dark') !== isDark;
+
+  const preset = getPreset(resolvePresetId(themePreset, autoTheme, prefersDarkScheme()));
+  const isDark = preset.isDark;
+  const changed =
+    html.classList.contains('dark') !== isDark || html.dataset.themePreset !== preset.id;
+
   if (changed) {
     html.classList.add('np-theme-transition');
     window.setTimeout(() => html.classList.remove('np-theme-transition'), 320);
   }
+
+  const tokens = buildThemeTokens(preset);
+  for (const [name, value] of Object.entries(tokens)) {
+    html.style.setProperty(name, value);
+  }
+
+  html.dataset.themePreset = preset.id;
+  html.dataset.readerFont = readerFont;
+  html.style.setProperty('--np-reader-scale', String(readerScale / 100));
+  html.style.setProperty('--np-reading-leading', String(readerLeading));
+  html.style.fontSize = `${((16 * readerScale) / 100).toFixed(2)}px`;
   html.classList.toggle('dark', isDark);
+  html.classList.toggle('np-auto-theme', Boolean(autoTheme));
+
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', isDark ? '#0F1714' : '#144530');
+    metaTheme.setAttribute('content', preset.bg);
+  }
+
+  // Snapshot for the inline boot script in index.html (prevents a default-theme flash).
+  try {
+    localStorage.setItem(
+      'noorpath_reader_boot_v1',
+      JSON.stringify({ tokens, isDark, font: readerFont, scale: readerScale, leading: readerLeading })
+    );
+  } catch {
+    // storage disabled
   }
 }
 

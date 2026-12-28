@@ -9,9 +9,10 @@ import {
   startSidebarCountdown,
 } from './components/layout';
 import { subscribeAudio } from './core/audioPlayer';
-import { getAdminAuthState, initAuth, subscribeAdminAuth, subscribeAuth } from './core/auth';
+import { initAuth, isAdminSessionActive, subscribeAdminAuth, subscribeAuth } from './core/auth';
 import { loadCmsConfig, subscribeCms } from './core/cmsStore';
 import { t } from './core/i18n';
+import { openAdminLoginModal } from './components/adminLoginModal';
 import { initRouter, onRouteChange, parseRoute, type RouteMatch } from './core/router';
 import { applyThemeAndLang, getState, loadState, subscribe } from './core/store';
 import { renderAdminPage } from './pages/admin';
@@ -172,7 +173,7 @@ function renderApp() {
   const lang = getState().prefs.language;
   const isOffline = !navigator.onLine;
   const page = resolvePage(currentRoute);
-  const isDedicatedAdmin = currentRoute.segments[0] === 'admin' && getAdminAuthState().authenticated;
+  const isDedicatedAdmin = currentRoute.segments[0] === 'admin' && isAdminSessionActive();
 
   if (isDedicatedAdmin) {
     root.innerHTML = `<div id="np-main" class="min-h-screen bg-[var(--np-bg)] text-[var(--np-text)]">${page.html}</div>`;
@@ -245,11 +246,24 @@ function registerServiceWorker() {
   });
 }
 
+const ADMIN_HASH = 'noorpath-admin';
+
+function handleAdminHash() {
+  if (window.location.hash.replace('#', '').toLowerCase() !== ADMIN_HASH) return;
+  window.history.replaceState({}, '', window.location.pathname + window.location.search);
+  openAdminLoginModal();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
   loadCmsConfig();
   applyThemeAndLang();
   initRouter();
+  handleAdminHash();
+  window.addEventListener('hashchange', handleAdminHash);
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    applyThemeAndLang();
+  });
 
   onRouteChange((match) => {
     closeSidebarIfOpen();

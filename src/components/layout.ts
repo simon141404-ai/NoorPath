@@ -4,14 +4,22 @@ import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } f
 import { getAuthState } from '../core/auth';
 import { getCmsConfig } from '../core/cmsStore';
 import { escapeHtml, t } from '../core/i18n';
+import { navigate } from '../core/router';
 import { isSafeUrl } from '../core/sanitize';
 import { getState, updatePrefs } from '../core/store';
 import { QURAN_META } from '../data/quranData';
-import type { Language } from '../types';
+import type { AppPreferences, Language } from '../types';
 import { openAuthModal } from './authModal';
 import { brandEmblem, icons } from './icons';
+import { openAdminLoginModal, registerAdminSecretTap } from './adminLoginModal';
+import { applyReaderScaleFromInput, choosePreset, isReaderPanelOpen, renderReaderTrigger, setReaderPanelOpen } from './readerPanel';
 import { openJuzModal } from './juzModal';
 import { closeSearchModal, openSearchModal } from './searchModal';
+
+/** Re-runs the shell render without touching the router state. */
+function renderReaderPanelNow() {
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
 
 function isActive(currentPath: string, prefix: string): boolean {
   if (prefix === '/') return currentPath === '/';
@@ -97,7 +105,7 @@ export function renderHeader(currentPath: string, lang: Language): string {
           >
             ${icons.menu}
           </button>
-          <a href="/" class="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[var(--np-text)] hover:opacity-90 transition-opacity" aria-label="${escapeHtml(brandLabel)}">
+          <a href="/" data-brand-logo class="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[var(--np-text)] hover:opacity-90 transition-opacity" aria-label="${escapeHtml(brandLabel)}">
             ${safeLogo ? `<img src="${escapeHtml(safeLogo)}" alt="" class="h-7 w-7 rounded-md object-cover shrink-0" />` : brandEmblem(28)}
             <span class="text-lg font-bold tracking-tight">${escapeHtml(brandLabel)}</span>
           </a>
@@ -141,14 +149,7 @@ export function renderHeader(currentPath: string, lang: Language): string {
                 </button>`
               : ''
           }
-          <button
-            type="button"
-            data-action="toggle-theme"
-            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
-            aria-label="${isDark ? t(lang, 'হালকা থিম চালু করুন', 'Switch to light mode') : t(lang, 'ডার্ক থিম চালু করুন', 'Switch to dark mode')}"
-          >
-            ${isDark ? icons.sun : icons.moon}
-          </button>
+          ${renderReaderTrigger(lang)}
           <button
             type="button"
             data-action="open-auth"
@@ -349,7 +350,7 @@ export function renderMobileBottomNav(currentPath: string, lang: Language): stri
     { href: '/settings', icon: icons.grid, label: t(lang, 'আরও', 'More') },
   ];
 
-  const isMoreActive = ['/settings', '/course', '/library', '/biographies', '/biography', '/seerah', '/history', '/productive-life', '/basics', '/names', '/janazah', '/qurbani', '/tasbih', '/zakat', '/qibla', '/calendar', '/ramadan', '/hajj', '/umrah', '/hadith', '/bookmarks', '/prayer-times', '/admin', '/about', '/sources', '/privacy', '/terms', '/contact'].some((p) =>
+  const isMoreActive = ['/settings', '/course', '/library', '/biographies', '/biography', '/seerah', '/history', '/productive-life', '/basics', '/names', '/janazah', '/qurbani', '/tasbih', '/zakat', '/qibla', '/calendar', '/ramadan', '/hajj', '/umrah', '/hadith', '/bookmarks', '/prayer-times', '/about', '/sources', '/privacy', '/terms', '/contact'].some((p) =>
     isActive(currentPath, p)
   );
 
@@ -411,7 +412,6 @@ export function renderFooter(_lang: Language): string {
 
         <div class="mt-8 pt-5 border-t border-[var(--np-border)] flex items-center justify-between gap-4">
           <p class="text-xs text-[var(--np-text-muted)]">${escapeHtml(cmsLayout.copyrightText || '© 2026 নূরপথ')}</p>
-          <a href="/admin" class="text-xs text-[var(--np-text-muted)] hover:text-[var(--np-primary)] transition-colors">Admin</a>
         </div>
       </div>
     </footer>
@@ -492,10 +492,50 @@ export function bindShellActions(root: HTMLElement) {
       return;
     }
 
-    const themeBtn = target.closest('[data-action="toggle-theme"]');
-    if (themeBtn) {
-      const isDark = document.documentElement.classList.contains('dark');
-      updatePrefs({ theme: isDark ? 'light' : 'dark' });
+    if (target.closest('[data-brand-logo]')) {
+      if (registerAdminSecretTap()) return;
+    }
+
+    if (target.closest('[data-action="reader-settings"]')) {
+      setReaderPanelOpen(!isReaderPanelOpen());
+      renderReaderPanelNow();
+      return;
+    }
+
+    if (target.closest('[data-reader-close]')) {
+      setReaderPanelOpen(false);
+      renderReaderPanelNow();
+      return;
+    }
+
+    const presetBtn = target.closest('[data-reader-preset]') as HTMLElement | null;
+    if (presetBtn?.dataset.readerPreset) {
+      choosePreset(presetBtn.dataset.readerPreset);
+      return;
+    }
+
+    if (target.closest('[data-reader-auto]')) {
+      updatePrefs({ autoTheme: !getState().prefs.autoTheme });
+      return;
+    }
+
+    const fontBtn = target.closest('[data-font-choice]') as HTMLElement | null;
+    if (fontBtn?.dataset.fontChoice) {
+      updatePrefs({ readerFont: fontBtn.dataset.fontChoice as AppPreferences['readerFont'] });
+      return;
+    }
+
+    const leadingBtn = target.closest('[data-reader-leading]') as HTMLElement | null;
+    if (leadingBtn?.dataset.readerLeading) {
+      updatePrefs({ readerLeading: Number(leadingBtn.dataset.readerLeading) });
+      return;
+    }
+
+    if (target.closest('[data-reader-saved]')) {
+      setReaderPanelOpen(false);
+      renderReaderPanelNow();
+      closeSidebarIfOpen();
+      navigate('/bookmarks');
       return;
     }
 
@@ -517,11 +557,36 @@ export function bindShellActions(root: HTMLElement) {
     }
   });
 
+  root.addEventListener('input', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-reader-scale]')) {
+      applyReaderScaleFromInput(target as HTMLInputElement);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!isReaderPanelOpen()) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('#np-reader-anchor')) return;
+    setReaderPanelOpen(false);
+    renderReaderPanelNow();
+  });
+
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      openAdminLoginModal();
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openSearchModal();
       return;
+    }
+    if (e.key === 'Escape' && isReaderPanelOpen()) {
+      setReaderPanelOpen(false);
+      renderReaderPanelNow();
     }
     if (e.key === 'Escape' && sidebarOpen) {
       setSidebarOpen(false);

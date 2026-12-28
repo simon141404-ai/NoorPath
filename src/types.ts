@@ -1,5 +1,7 @@
 export type Language = 'bn' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type ReaderFontId = 'hind' | 'noto-sans' | 'noto-serif' | 'tiro';
+export type ReaderLeading = 1.5 | 1.75 | 2.1;
 export type AsrMethod = 'hanafi' | 'standard';
 export type CalcMethodId = 'karachi' | 'mwl' | 'umm_al_qura' | 'isna' | 'egypt';
 export type ContentWorkflowStatus =
@@ -240,6 +242,11 @@ export interface PrayerOffsets {
 export interface AppPreferences {
   language: Language;
   theme: ThemeMode;
+  themePreset: string;
+  autoTheme: boolean;
+  readerFont: ReaderFontId;
+  readerScale: number; // percent, 85-130
+  readerLeading: number; // 1.5 | 1.75 | 2.1
   cityId: string;
   asrMethod: AsrMethod;
   calcMethod: CalcMethodId;

@@ -34,7 +34,7 @@ export function renderInfoPage(type: 'about' | 'sources' | 'privacy' | 'terms' |
         </div>
         <div>
           <h2 class="font-bold text-base">${t(lang, '৪. ব্যাকএন্ড ও প্রমাণীকরণ (প্রস্তুত স্কিমা)', '4. Backend Database & Auth (Pending Connection)')}</h2>
-          <p class="text-[var(--np-text-secondary)] mt-1">${t(lang, 'বর্তমানে সব বুকমার্ক, তাসবিহ ও অগ্রগতি ব্রাউজারের localStorage-এ সংরক্ষিত হয়। ক্লাউড সিঙ্ক ও সুরক্ষিত অ্যাডমিন লগইনের জন্য DATABASE_SCHEMA.sql এবং .env.example প্রদত্ত রয়েছে।', 'Bookmarks, Tasbih, and progress currently persist locally in browser storage. Reference PostgreSQL schema and env template are ready for cloud deployment.')}</p>
+          <p class="text-[var(--np-text-secondary)] mt-1">${t(lang, 'বর্তমানে সব বুকমার্ক, তাসবিহ ও অগ্রগতি ব্রাউজারের localStorage-এ সংরক্ষিত হয়। ক্লাউড সিঙ্কের জন্য DATABASE_SCHEMA.sql এবং .env.example প্রদত্ত রয়েছে।', 'Bookmarks, Tasbih, and progress currently persist locally in browser storage. Reference PostgreSQL schema and env template are ready for cloud deployment.')}</p>
         </div>
       </div>
     `,

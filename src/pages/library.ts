@@ -364,7 +364,6 @@ export function renderLibraryHubPage(lang: Language): { html: string; mount: (el
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
             <a href="/quran" class="np-btn-primary px-4 py-2 rounded-lg text-xs font-semibold">${t(lang, '১১৪ সূরা ও শব্দে শব্দে', '114 Surahs & WBW')}</a>
-            <a href="/admin" class="np-btn-secondary px-4 py-2 rounded-lg text-xs font-semibold">${t(lang, 'সম্পাদনা / CMS', 'Editorial CMS')}</a>
           </div>
         </div>
 

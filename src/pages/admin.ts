@@ -1,11 +1,5 @@
 import { BANGLADESH_CITIES, CALC_METHODS } from '../constants';
-import {
-  getAdminAuthState,
-  loginSingleAdmin,
-  logoutSingleAdmin,
-  refreshAdminStatus,
-  setupFirstRunAdmin,
-} from '../core/auth';
+import { getAdminAuthState, isAdminSessionActive, logoutSingleAdmin } from '../core/auth';
 import { localizeNumber, todayISO } from '../core/calculations';
 import {
   addCmsMedia,
@@ -35,6 +29,8 @@ import { TAFSIR_SOURCES } from '../core/tafsirService';
 import { QURAN_META } from '../data/quranData';
 import { brandEmblem, icons } from '../components/icons';
 import { copyToClipboard, showToast } from '../components/toast';
+import { navigate } from '../core/router';
+import { openAdminLoginModal } from '../components/adminLoginModal';
 import type { CalcMethodId, Language } from '../types';
 
 type CmsSection = 'overview' | 'posts' | 'daily' | 'layout' | 'media' | 'tafsir' | 'users' | 'settings';
@@ -72,99 +68,18 @@ function downloadJsonBackup(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-function renderAdminLoginGate(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
-  const admin = getAdminAuthState();
-  const isSetup = admin.checked && admin.needsSetup;
-
-  const html = `
-    <div class="min-h-[75vh] flex items-center justify-center px-4 py-12 np-page-enter">
-      <div class="w-full max-w-md np-surface rounded-2xl p-6 sm:p-8 space-y-6">
-        <div class="text-center space-y-2">
-          <div class="inline-flex items-center justify-center">${brandEmblem(40)}</div>
-          <h1 class="text-xl sm:text-2xl font-bold text-[var(--np-text)]">
-            ${isSetup ? t(lang, 'একক অ্যাডমিন পাসওয়ার্ড সেটআপ', 'Single Admin First-Run Setup') : t(lang, 'নূরপথ অ্যাডমিন CMS লগইন', 'NoorPath Admin CMS Login')}
-          </h1>
-          <p class="text-xs text-[var(--np-text-muted)] leading-relaxed">
-            ${
-              isSetup
-                ? t(
-                    lang,
-                    'প্রথমবার ব্যবহারের জন্য আপনার একক সুপার অ্যাডমিন পাসওয়ার্ড নির্ধারণ করুন (ন্যূনতম ৮ অক্ষর)। সেটআপ শেষ হলে এটি লক হয়ে যাবে।',
-                    'Claim the single super admin account by setting a password (minimum 8 characters). This setup locks once claimed.'
-                  )
-                : t(
-                    lang,
-                    'শুধুমাত্র নির্ধারিত একক অ্যাডমিন অ্যাকাউন্ট দিয়ে CMS ড্যাশবোর্ডে প্রবেশ করুন।',
-                    'Access the full-control CMS workspace with the single super admin account.'
-                  )
-            }
-          </p>
-        </div>
-
-        ${loginError ? `<div role="alert" class="rounded-lg px-3.5 py-2.5 text-xs bg-[var(--np-danger-soft)] text-[var(--np-danger)] border border-[var(--np-danger)]/20">${escapeHtml(loginError)}</div>` : ''}
-
-        <form id="np-admin-auth-form" class="space-y-4">
-          <div>
-            <label for="admin-email" class="block text-xs font-semibold text-[var(--np-text-secondary)] mb-1.5">${t(lang, 'অ্যাডমিন ইমেইল', 'Admin Email')}</label>
-            <input
-              id="admin-email"
-              type="email"
-              required
-              value="${escapeHtml(admin.adminEmail)}"
-              ${isSetup ? 'readonly' : ''}
-              class="w-full h-11 px-3.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm text-[var(--np-text)] outline-none focus:border-[var(--np-primary)]"
-            />
-          </div>
-          <div>
-            <label for="admin-password" class="block text-xs font-semibold text-[var(--np-text-secondary)] mb-1.5">${isSetup ? t(lang, 'নতুন পাসওয়ার্ড (ন্যূনতম ৮ অক্ষর)', 'New Password (min 8 chars)') : t(lang, 'পাসওয়ার্ড', 'Password')}</label>
-            <input
-              id="admin-password"
-              type="password"
-              required
-              minlength="${isSetup ? '8' : '1'}"
-              autocomplete="${isSetup ? 'new-password' : 'current-password'}"
-              class="w-full h-11 px-3.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm text-[var(--np-text)] outline-none focus:border-[var(--np-primary)]"
-            />
-          </div>
-          <button type="submit" class="w-full min-h-[44px] rounded-lg np-btn-primary text-sm font-semibold">
-            ${isSetup ? t(lang, 'পাসওয়ার্ড সংরক্ষণ ও CMS খুলুন', 'Claim Admin & Open CMS') : t(lang, 'CMS-এ লগইন করুন', 'Sign In to CMS')}
-          </button>
-        </form>
-
-        <div class="text-center">
-          <a href="/" class="text-xs font-medium text-[var(--np-text-muted)] hover:text-[var(--np-primary)]">← ${t(lang, 'মূল ওয়েবসাইটে ফিরুন', 'Back to Live Site')}</a>
-        </div>
-      </div>
-    </div>
-  `;
-
-  return {
-    html,
-    mount(el: HTMLElement) {
-      if (!admin.checked) void refreshAdminStatus();
-      const form = el.querySelector('#np-admin-auth-form') as HTMLFormElement | null;
-      form?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        loginError = '';
-        const email = (el.querySelector('#admin-email') as HTMLInputElement).value.trim();
-        const password = (el.querySelector('#admin-password') as HTMLInputElement).value;
-        const res = isSetup ? await setupFirstRunAdmin(password) : await loginSingleAdmin(email, password);
-        if (!res.ok) {
-          loginError = res.message || 'Authentication failed.';
-          window.dispatchEvent(new PopStateEvent('popstate'));
-        } else {
-          showToast(t(lang, 'অ্যাডমিন CMS-এ স্বাগতম', 'Welcome to Admin CMS'));
-        }
-      });
-      return () => {};
-    },
-  };
-}
-
 export function renderAdminPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
-  const adminAuth = getAdminAuthState();
-  if (!adminAuth.authenticated) {
-    return renderAdminLoginGate(lang);
+  if (!isAdminSessionActive()) {
+    // The CMS never renders a sign-in form of its own: the hidden modal owns that.
+    openAdminLoginModal();
+    return {
+      html: `<div class="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+        <h1 class="text-3xl font-bold">${t(lang, 'পাতাটি পাওয়া যায়নি', 'Page Not Found')}</h1>
+        <p class="text-sm text-[var(--np-text-secondary)]">${t(lang, 'আপনি যে ঠিকানাটি খুঁজছেন তা উপলব্ধ নয়।', 'The page you requested does not exist.')}</p>
+        <a href="/" class="inline-flex np-btn-primary px-5 py-2.5 rounded-lg text-sm font-semibold">${t(lang, 'হোমপেজে ফিরে যান', 'Return Home')}</a>
+      </div>`,
+      mount: () => () => {},
+    };
   }
 
   const cms = getCmsConfig();
@@ -795,7 +710,7 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
           ${brandEmblem(26)}
           <div class="min-w-0">
             <h1 class="text-sm sm:text-base font-bold truncate">${t(lang, 'নূরপথ অ্যাডমিন CMS', 'NoorPath Admin CMS')}</h1>
-            <p class="text-[11px] text-[var(--np-text-muted)] truncate">${escapeHtml(adminAuth.adminEmail)}</p>
+            <p class="text-[11px] text-[var(--np-text-muted)] truncate">${t(lang, 'সুপার অ্যাডমিন সেশন সক্রিয়', 'Super admin session active')}</p>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -837,6 +752,7 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
       el.querySelector('#admin-logout-btn')?.addEventListener('click', async () => {
         await logoutSingleAdmin();
         showToast(t(lang, 'অ্যাডমিন সেশন লগআউট হয়েছে', 'Admin logged out'));
+        navigate('/');
       });
 
       const searchInput = el.querySelector('#cms-post-search') as HTMLInputElement | null;
