@@ -1,0 +1,135 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny everything unless explicitly allowed below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500 && data.photoURL.matches('^https://.*')))
+        && data.language is string
+        && data.language in ['bn', 'en']
+        && data.theme is string
+        && data.theme in ['light', 'dark', 'system']
+        && data.cityId is string
+        && data.cityId.size() > 0
+        && data.cityId.size() <= 64
+        && data.cityId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.type is string
+        && data.type in ['ayah', 'hadith', 'dua', 'lesson', 'article', 'surah', 'biography', 'name']
+        && data.key is string
+        && data.key.size() > 0
+        && data.key.size() <= 160
+        && data.titleBn is string
+        && data.titleBn.size() > 0
+        && data.titleBn.size() <= 200
+        && data.titleEn is string
+        && data.titleEn.size() > 0
+        && data.titleEn.size() <= 200
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 400))
+        && data.route is string
+        && data.route.size() > 0
+        && data.route.size() <= 240
+        && data.route.matches('^/.*')
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && incoming().keys().hasAll(['ownerId', 'email', 'displayName', 'language', 'theme', 'cityId', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'language', 'theme', 'cityId', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'language', 'theme', 'cityId', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(bookmarkId)
+          && isVerifiedOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().keys().hasAll(['ownerId', 'type', 'key', 'titleBn', 'titleEn', 'route', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'type', 'key', 'titleBn', 'titleEn', 'subtitle', 'route', 'createdAt'])
+          && isValidBookmark(incoming(), userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(bookmarkId)
+          && isVerifiedOwner(userId)
+          && isValidBookmark(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['titleBn', 'titleEn', 'subtitle', 'route']);
+
+        allow delete: if isValidId(userId) && isValidId(bookmarkId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

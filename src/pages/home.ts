@@ -122,18 +122,18 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
   ];
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-9 np-page-enter">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 md:pt-6 space-y-8 np-page-enter">
       <!-- 1. Hero Courtyard Banner + Next Prayer Countdown -->
-      <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[300px] md:min-h-[340px] flex items-end bg-[#0E2E21]">
+      <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[260px] md:min-h-[296px] flex items-center bg-[#0E2E21] scroll-mt-20">
         <img
           src="${APP_IMAGES.heroMosque}"
           alt="${t(lang, 'ভোরের শান্ত মসজিদ প্রাঙ্গণ', 'Serene mosque courtyard at dawn')}"
           referrerpolicy="no-referrer"
           class="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div class="absolute inset-0 bg-gradient-to-t from-[#081C14]/95 via-[#081C14]/72 to-[#081C14]/35"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#081C14]/95 via-[#081C14]/74 to-[#081C14]/56"></div>
 
-        <div class="relative z-10 w-full p-5 sm:p-8 grid grid-cols-1 xl:grid-cols-12 gap-6 items-end">
+        <div class="relative z-10 w-full p-5 sm:p-7 grid grid-cols-1 xl:grid-cols-12 gap-5 lg:gap-6 items-center">
           <div class="xl:col-span-7 text-[#F7F6F0]">
             <p class="text-xs sm:text-sm text-[#EED9A4] font-medium tracking-wide">
               ${t(lang, 'আসসালামু আলাইকুম ওয়া রাহমাতুল্লাহ', 'Assalamu Alaikum wa Rahmatullahi wa Barakatuh')}

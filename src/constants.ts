@@ -52,8 +52,8 @@ export interface CalcMethodConfig {
 export const CALC_METHODS: Record<CalcMethodId, CalcMethodConfig> = {
   karachi: {
     id: 'karachi',
-    nameBn: 'করাচি বিশ্ববিদ্যালয় (বাংলাদেশে বহুল প্রচলিত)',
-    nameEn: 'University of Islamic Sciences, Karachi (Common in Bangladesh)',
+    nameBn: 'ইসলামিক ফাউন্ডেশন বাংলাদেশ (হানাফি)',
+    nameEn: 'Islamic Foundation Bangladesh (Hanafi)',
     fajrAngle: 18,
     ishaAngle: 18,
   },

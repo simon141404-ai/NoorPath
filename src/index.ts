@@ -9,6 +9,7 @@ import {
   startSidebarCountdown,
 } from './components/layout';
 import { subscribeAudio } from './core/audioPlayer';
+import { initAuth, subscribeAuth } from './core/auth';
 import { t } from './core/i18n';
 import { initRouter, onRouteChange, parseRoute, type RouteMatch } from './core/router';
 import { applyThemeAndLang, getState, loadState, subscribe } from './core/store';
@@ -240,6 +241,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   subscribe(() => renderApp());
+  subscribeAuth(() => renderApp());
+  initAuth();
   subscribeAudio(() => {
     const root = document.getElementById('app');
     if (!root) return;

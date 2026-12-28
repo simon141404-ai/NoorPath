@@ -44,6 +44,9 @@ export function initRouter() {
   initialized = true;
 
   window.addEventListener('popstate', () => {
+    if (!window.location.hash) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
     const match = parseRoute();
     listeners.forEach((fn) => fn(match));
   });

@@ -1,10 +1,12 @@
 import { BANGLADESH_CITIES, BRAND } from '../constants';
 import { getActiveReciter, getAudioState, nextAyah, prevAyah, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
 import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } from '../core/calculations';
-import { t } from '../core/i18n';
+import { getAuthState } from '../core/auth';
+import { escapeHtml, t } from '../core/i18n';
 import { getState, updatePrefs } from '../core/store';
 import { QURAN_META } from '../data/quranData';
 import type { Language } from '../types';
+import { openAuthModal } from './authModal';
 import { brandEmblem, icons } from './icons';
 import { openJuzModal } from './juzModal';
 import { closeSearchModal, openSearchModal } from './searchModal';
@@ -140,6 +142,24 @@ export function renderHeader(currentPath: string, lang: Language): string {
             aria-label="${isDark ? t(lang, 'হালকা থিম চালু করুন', 'Switch to light mode') : t(lang, 'ডার্ক থিম চালু করুন', 'Switch to dark mode')}"
           >
             ${isDark ? icons.sun : icons.moon}
+          </button>
+          <button
+            type="button"
+            data-action="open-auth"
+            class="min-h-[36px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-semibold border border-[var(--np-border)] text-[var(--np-text)] hover:border-[var(--np-primary)] hover:bg-[var(--np-surface-soft)] transition-colors whitespace-nowrap shrink-0"
+            aria-label="${getAuthState().user ? t(lang, 'অ্যাকাউন্ট', 'Account') : t(lang, 'সাইন ইন', 'Sign In')}"
+          >
+            ${(() => {
+              const user = getAuthState().user;
+              if (!user) {
+                return `${icons.user}<span class="hidden sm:inline">${t(lang, 'সাইন ইন', 'Sign In')}</span>`;
+              }
+              const initial = escapeHtml((user.displayName || user.email).slice(0, 1).toUpperCase());
+              const firstName = escapeHtml((user.displayName || user.email.split('@')[0]).split(' ')[0].slice(0, 14));
+              return user.photoURL && user.photoURL.startsWith('https://')
+                ? `<img src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" class="h-5 w-5 rounded-full object-cover shrink-0" /><span class="hidden md:inline max-w-[96px] truncate">${firstName}</span>`
+                : `<span class="h-5 w-5 rounded-full bg-[var(--np-primary)] text-[var(--np-primary-text)] text-[10px] font-bold inline-flex items-center justify-center shrink-0">${initial}</span><span class="hidden md:inline max-w-[96px] truncate">${firstName}</span>`;
+            })()}
           </button>
           <a href="/qibla" class="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-semibold np-btn-primary whitespace-nowrap shrink-0">
             ${t(lang, 'কিবলা', 'Qibla')}
@@ -443,6 +463,12 @@ export function bindShellActions(root: HTMLElement) {
     if (target.closest('[data-action="open-search"]')) {
       closeSidebarIfOpen();
       openSearchModal();
+      return;
+    }
+
+    if (target.closest('[data-action="open-auth"]')) {
+      closeSidebarIfOpen();
+      openAuthModal();
       return;
     }
 
