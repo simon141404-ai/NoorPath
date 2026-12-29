@@ -493,6 +493,107 @@ export function renderQiblaPage(lang: Language): { html: string; mount: (el: HTM
   };
 }
 
+
+interface TriCalendarCell {
+  iso: string;
+  gregorianDay: number;
+  banglaDay: number;
+  banglaMonthBn: string;
+  banglaMonthEn: string;
+  hijriDay: number;
+  hijriMonthBn: string;
+  hijriMonthEn: string;
+  isToday: boolean;
+  inMonth: boolean;
+}
+
+/** Builds a Gregorian month grid where every cell carries the Bangla and Hijri date of that day. */
+function buildTriCalendar(year: number, month: number): TriCalendarCell[] {
+  const cells: TriCalendarCell[] = [];
+  const first = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const leading = first.getDay();
+  const start = new Date(year, month, 1 - leading);
+  const total = Math.ceil((leading + daysInMonth) / 7) * 7;
+  const today = new Date();
+  for (let i = 0; i < total; i += 1) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const bangla = getBanglaDate(date);
+    const hijri = gregorianToHijri(date);
+    cells.push({
+      iso: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+      gregorianDay: date.getDate(),
+      banglaDay: bangla.day,
+      banglaMonthBn: bangla.monthBn,
+      banglaMonthEn: bangla.monthEn,
+      hijriDay: hijri.day,
+      hijriMonthBn: hijri.monthNameBn,
+      hijriMonthEn: hijri.monthNameEn,
+      isToday:
+        date.getDate() === today.getDate() &&
+        date.getMonth() === today.getMonth() &&
+        date.getFullYear() === today.getFullYear(),
+      inMonth: date.getMonth() === month,
+    });
+  }
+  return cells;
+}
+
+function triCalendarHeading(year: number, month: number, lang: Language): { title: string; bangla: string; hijri: string } {
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month + 1, 0);
+  const bStart = getBanglaDate(first);
+  const bEnd = getBanglaDate(last);
+  const hStart = gregorianToHijri(first);
+  const hEnd = gregorianToHijri(last);
+  return {
+    title: first.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { month: 'long', year: 'numeric' }),
+    bangla:
+      lang === 'bn'
+        ? `${bStart.monthBn}${bStart.monthBn === bEnd.monthBn ? '' : `–${bEnd.monthBn}`} ${localizeNumber(bEnd.year, lang)}`
+        : `${bStart.monthEn}${bStart.monthEn === bEnd.monthEn ? '' : `–${bEnd.monthEn}`} ${bEnd.year}`,
+    hijri:
+      lang === 'bn'
+        ? `${hStart.monthNameBn}${hStart.monthNameBn === hEnd.monthNameBn ? '' : `–${hEnd.monthNameBn}`} ${localizeNumber(hEnd.year, lang)} হিজরি`
+        : `${hStart.monthNameEn}${hStart.monthNameEn === hEnd.monthNameEn ? '' : `–${hEnd.monthNameEn}`} ${hEnd.year} AH`,
+  };
+}
+
+function renderTriCalendarGrid(year: number, month: number, lang: Language): string {
+  const cells = buildTriCalendar(year, month);
+  const weekdays =
+    lang === 'bn' ? ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const legend = [
+    { tone: 'bg-[var(--np-primary)]', label: lang === 'bn' ? 'ইংরেজি (Gregorian)' : 'Gregorian' },
+    { tone: 'bg-[var(--np-gold)]', label: lang === 'bn' ? 'বাংলা' : 'Bangla' },
+    { tone: 'bg-[var(--np-secondary)]', label: lang === 'bn' ? 'হিজরি' : 'Hijri' },
+  ];
+  return `<div class="grid grid-cols-7 gap-1 mb-1.5">
+      ${weekdays.map((w) => `<span class="text-center text-[10px] font-semibold text-[var(--np-text-muted)]">${w}</span>`).join('')}
+    </div>
+    <div class="grid grid-cols-7 gap-1">
+      ${cells
+        .map(
+          (cell) => `<div class="min-h-[74px] rounded-lg border p-1.5 flex flex-col gap-0.5 ${
+            cell.isToday
+              ? 'border-[var(--np-primary)] bg-[var(--np-primary-soft)]'
+              : cell.inMonth
+                ? 'border-[var(--np-border)] bg-[var(--np-surface)]'
+                : 'border-transparent bg-[var(--np-surface-soft)]/40'
+          } ${cell.inMonth ? '' : 'opacity-45'}" title="${escapeHtml(cell.iso)}">
+            <span class="text-sm font-bold tabular-nums leading-none ${cell.isToday ? 'text-[var(--np-primary)]' : 'text-[var(--np-text)]'}">${localizeNumber(cell.gregorianDay, lang)}</span>
+            <span class="text-[10px] leading-tight text-[var(--np-gold)] truncate">${localizeNumber(cell.banglaDay, lang)} ${escapeHtml(lang === 'bn' ? cell.banglaMonthBn : cell.banglaMonthEn)}</span>
+            <span class="text-[10px] leading-tight text-[var(--np-secondary)] truncate">${localizeNumber(cell.hijriDay, lang)} ${escapeHtml(lang === 'bn' ? cell.hijriMonthBn : cell.hijriMonthEn)}</span>
+          </div>`
+        )
+        .join('')}
+    </div>
+    <div class="flex flex-wrap items-center gap-3 mt-3 text-[10px] text-[var(--np-text-muted)]">
+      ${legend.map((l) => `<span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full ${l.tone}"></span>${l.label}</span>`).join('')}
+      <span>${lang === 'bn' ? 'হিজরি তারিখ হিসাবকৃত — চাঁদ দেখার ওপর ±১ দিন নির্ভরশীল।' : 'Hijri dates are calculated (±1 day subject to moon sighting).'}</span>
+    </div>`;
+}
+
 export function renderCalendarPage(lang: Language, isRamadanFocus = false): { html: string; mount: (el: HTMLElement) => () => void } {
   const now = new Date();
   const hijri = gregorianToHijri(now);
@@ -517,6 +618,28 @@ export function renderCalendarPage(lang: Language, isRamadanFocus = false): { ht
     lang
   );
 
+  let calYear = now.getFullYear();
+  let calMonth = now.getMonth();
+
+  const renderCalendarSection = () => {
+    const head = triCalendarHeading(calYear, calMonth, lang);
+    return `<section class="np-surface rounded-2xl p-5 sm:p-6 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'বাংলা · ইংরেজি · হিজরি — একসাথে সমন্বিত', 'Bangla · Gregorian · Hijri — in sync')}</p>
+          <h2 class="text-xl font-bold mt-0.5" id="tri-cal-title">${escapeHtml(head.title)}</h2>
+          <p class="text-[11px] text-[var(--np-text-secondary)] mt-0.5" id="tri-cal-sub">${escapeHtml(head.bangla)} · ${escapeHtml(head.hijri)}</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-tri-nav="-1" class="h-9 w-9 rounded-lg border border-[var(--np-border-strong)] text-sm font-semibold hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'আগের মাস', 'Previous month')}">‹</button>
+          <button type="button" data-tri-today class="h-9 px-3 rounded-lg border border-[var(--np-border-strong)] text-xs font-semibold hover:bg-[var(--np-surface-soft)]">${t(lang, 'আজ', 'Today')}</button>
+          <button type="button" data-tri-nav="1" class="h-9 w-9 rounded-lg border border-[var(--np-border-strong)] text-sm font-semibold hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরের মাস', 'Next month')}">›</button>
+        </div>
+      </div>
+      <div id="tri-cal-grid">${renderTriCalendarGrid(calYear, calMonth, lang)}</div>
+    </section>`;
+  };
+
   const html = `
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
       ${
@@ -538,6 +661,8 @@ export function renderCalendarPage(lang: Language, isRamadanFocus = false): { ht
               <a href="/prayer-times" class="np-btn-secondary px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap self-start sm:self-auto">${t(lang, 'মিনিট সমন্বয় সেটিংস', 'Minute Offset Settings')}</a>
             </header>`
       }
+
+      ${renderCalendarSection()}
 
       <section class="np-surface rounded-2xl p-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
         <div>
@@ -731,6 +856,30 @@ export function renderCalendarPage(lang: Language, isRamadanFocus = false): { ht
   return {
     html,
     mount(el: HTMLElement) {
+      const refreshTri = () => {
+        const grid = el.querySelector('#tri-cal-grid');
+        const head = triCalendarHeading(calYear, calMonth, lang);
+        if (grid) grid.innerHTML = renderTriCalendarGrid(calYear, calMonth, lang);
+        const title = el.querySelector('#tri-cal-title');
+        if (title) title.textContent = head.title;
+        const sub = el.querySelector('#tri-cal-sub');
+        if (sub) sub.textContent = `${head.bangla} · ${head.hijri}`;
+      };
+      el.querySelectorAll<HTMLElement>('[data-tri-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const step = Number(btn.dataset.triNav) || 0;
+          const next = new Date(calYear, calMonth + step, 1);
+          calYear = next.getFullYear();
+          calMonth = next.getMonth();
+          refreshTri();
+        });
+      });
+      el.querySelector('[data-tri-today]')?.addEventListener('click', () => {
+        const today = new Date();
+        calYear = today.getFullYear();
+        calMonth = today.getMonth();
+        refreshTri();
+      });
       el.querySelector('#ram-start-date')?.addEventListener('change', (e) => {
         const val = (e.target as HTMLInputElement).value;
         if (val) updatePrefs({ ramadanStartISO: val });

@@ -168,13 +168,6 @@ export function renderHeader(currentPath: string, lang: Language): string {
                 : `<span class="h-5 w-5 rounded-full bg-[var(--np-primary)] text-[var(--np-primary-text)] text-[10px] font-bold inline-flex items-center justify-center shrink-0">${initial}</span><span class="hidden md:inline max-w-[96px] truncate">${firstName}</span>`;
             })()}
           </button>
-          ${
-            cmsLayout.showQibla
-              ? `<a href="/qibla" class="hidden sm:inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs font-semibold np-btn-primary whitespace-nowrap shrink-0">
-                  ${t(lang, 'কিবলা', 'Qibla')}
-                </a>`
-              : ''
-          }
         </div>
       </div>
     </header>
@@ -193,6 +186,7 @@ export function renderSidebar(currentPath: string, lang: Language): string {
     vis.tasbih && { href: '/tasbih', icon: icons.beads, label: t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih') },
     vis.zakat && { href: '/zakat', icon: icons.calculator, label: t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator') },
     vis.calendar && { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
+    vis.qibla !== false && { href: '/qibla', icon: icons.compass, label: t(lang, 'কিবলা কম্পাস', 'Qibla Compass') },
     vis.dua && { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
     vis.names && { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
     vis.plan30 && { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
@@ -313,10 +307,6 @@ export function renderSidebar(currentPath: string, lang: Language): string {
           <span id="sidebar-bookmark-count" class="text-xs font-bold tabular-nums text-[var(--np-primary)] shrink-0">
             ${localizeNumber(savedCount, lang)}
           </span>
-        </a>
-        <a href="/qibla" data-sidebar-nav class="sm:hidden flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold np-btn-primary">
-          ${icons.compass}
-          <span>${t(lang, 'কিবলা কম্পাস', 'Qibla Compass')}</span>
         </a>
       </div>
     </aside>

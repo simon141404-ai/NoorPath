@@ -130,10 +130,10 @@ export function renderReaderAside(lang: Language, config: ReaderConfig): string 
   </aside>`;
 }
 
-export function renderAudioPanel(lang: Language, config: ReaderConfig): string {
+export function renderAudioPanel(lang: Language, config: ReaderConfig, inline = false): string {
   const s = getTtsState();
   return `
-  <aside class="hidden lg:block w-72 shrink-0 np-reader-audio">
+  <aside class="${inline ? 'block w-full' : 'hidden lg:block w-72 shrink-0'} np-reader-audio">
     <div class="sticky top-[120px] np-surface rounded-2xl p-4 space-y-3 border border-[var(--np-primary)]/20">
       <div class="flex items-center justify-between">
         <p class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'শুনতে প্রস্তুত', 'Ready to listen')}</p>

@@ -4,6 +4,7 @@ import { setJuzExplorerFilterHandler } from '../components/juzModal';
 import { openTafsirModal } from '../components/tafsirModal';
 import { copyToClipboard, showToast } from '../components/toast';
 import { getAudioState, playAyah, RECITERS, setReciter, subscribeAudio, togglePlayPause } from '../core/audioPlayer';
+import { mountReaderChrome, renderAudioPanel, renderReaderToolbar, type ReaderConfig } from '../components/readerChrome';
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
 import { getCachedSurahNumbers, loadSurahData, readCachedSurah } from '../core/quranAdapter';
@@ -966,6 +967,20 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
   recordVisit(`/quran/${safeNum}`, `সূরা ${meta.nameBn}`, `Surah ${meta.nameEn}`);
   recordLastRead(safeNum, 1);
 
+  const readerConfig: ReaderConfig = {
+    offlineKey: `surah-${safeNum}`,
+    titleBn: `সূরা ${meta.nameBn}`,
+    titleEn: `Surah ${meta.nameEn}`,
+    subtitleBn: `পারা ${juzSpanText} · ${localizeNumber(meta.ayahCount, lang)} আয়াত`,
+    subtitleEn: `Juz ${juzSpanText} · ${meta.ayahCount} ayahs`,
+    route: `/quran/${safeNum}`,
+    chapters: [],
+    printHtml: () => document.querySelector('#quran-reader-body')?.innerHTML ?? '',
+    bookmark: { type: 'surah', key: String(safeNum), subtitle: lang === 'bn' ? meta.nameBn : meta.nameEn },
+    prev: prevMeta ? { href: `/quran/${prevMeta.number}`, labelBn: prevMeta.nameBn, labelEn: prevMeta.nameEn } : undefined,
+    next: nextMeta ? { href: `/quran/${nextMeta.number}`, labelBn: nextMeta.nameBn, labelEn: nextMeta.nameEn } : undefined,
+  };
+
   const html = `
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 md:pt-7 np-page-enter">
       <div class="flex flex-col xl:flex-row gap-6 items-start">
@@ -994,6 +1009,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
         <!-- Main Surah Reader Column -->
         <div class="flex-1 min-w-0 w-full space-y-4">
+          ${renderReaderToolbar(lang, readerConfig)}
           <!-- Top Reader Controls Bar -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex items-center gap-2 min-w-0">
@@ -1040,7 +1056,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             </div>
           </div>
 
-          <div id="quran-reader-body">
+          <div id="quran-reader-body" data-rdr-body>
             ${
               currentSurah
                 ? renderSurahContent({
@@ -1078,6 +1094,23 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             }
           </nav>
         </div>
+
+        <!-- Right column: reading progress + TTS recitation aid -->
+        <aside class="hidden xl:block w-72 shrink-0">
+          <div class="sticky top-24 space-y-3">
+            <div class="np-surface rounded-xl p-4 space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--np-text-muted)]">
+                <span>${t(lang, 'পাঠ অগ্রগতি', 'Reading progress')}</span>
+                <span data-rdr-percent class="tabular-nums text-[var(--np-primary)]">০%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-[var(--np-surface-soft)] overflow-hidden">
+                <div data-rdr-bar class="h-full bg-[var(--np-primary)] transition-[width] duration-150" style="width:0%"></div>
+              </div>
+              <p data-rdr-remaining class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'গণনা চলছে…', 'Calculating…')}</p>
+            </div>
+            ${renderAudioPanel(lang, readerConfig, true)}
+          </div>
+        </aside>
       </div>
     </div>
   `;
@@ -1086,6 +1119,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
     html,
     mount(el: HTMLElement) {
       let disposed = false;
+      const cleanupReader = mountReaderChrome(el, readerConfig, lang);
 
       const renderFetchError = () => {
         const body = el.querySelector('#quran-reader-body');
@@ -1373,6 +1407,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       el.addEventListener('click', onClick);
       return () => {
         disposed = true;
+        cleanupReader();
         unsubAudio();
         el.removeEventListener('input', onInput);
         el.removeEventListener('click', onClick);

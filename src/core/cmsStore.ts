@@ -52,6 +52,97 @@ export interface CmsPost {
   tags?: string[];
   quran?: CmsQuranFields;
   hadith?: CmsHadithFields;
+  views?: number;
+  seoTitle?: string;
+  seoDescription?: string;
+  featured?: boolean;
+}
+
+export interface CmsCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  accent?: string;
+}
+
+export interface CmsAuthor {
+  id: string;
+  name: string;
+  role: string;
+  bio: string;
+  email?: string;
+  initials: string;
+  accent: string;
+  cmsRole: 'admin' | 'editor' | 'contributor' | 'author';
+}
+
+export interface CmsEpisode {
+  id: string;
+  title: string;
+  durationSec: number;
+  audioUrl?: string;
+  notes?: string;
+}
+
+export interface CmsSeries {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  accent: string;
+  episodes: CmsEpisode[];
+}
+
+export type CmsEditorialStatus = 'draft' | 'published' | 'archived';
+
+export interface CmsPoem {
+  id: string;
+  title: string;
+  poet: string;
+  body: string;
+  status: CmsEditorialStatus;
+  updatedAt: string;
+}
+
+export interface CmsPearl {
+  id: string;
+  text: string;
+  source: string;
+  status: CmsEditorialStatus;
+  updatedAt: string;
+}
+
+export type CmsCommentStatus = 'pending' | 'approved' | 'flagged';
+
+export interface CmsComment {
+  id: string;
+  postId: string;
+  postTitle: string;
+  authorName: string;
+  body: string;
+  status: CmsCommentStatus;
+  createdAt: string;
+}
+
+export type CmsMessageStatus = 'new' | 'read' | 'replied';
+
+export interface CmsMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  body: string;
+  status: CmsMessageStatus;
+  createdAt: string;
+}
+
+export interface CmsSettings {
+  defaultTimezone: string;
+  maxUploadSizeMb: number;
+  defaultImportStatus: 'draft' | 'review';
+  autosaveSeconds: number;
+  editorialNote: string;
 }
 
 export interface CmsDailyCard {
@@ -101,6 +192,7 @@ export interface CmsActivityEntry {
 }
 
 export interface CmsSidebarVisibility {
+  qibla: boolean;
   prayerTimes: boolean;
   tasbih: boolean;
   zakat: boolean;
@@ -137,6 +229,15 @@ export interface CmsConfig {
     copyrightText: string;
   };
   media: CmsMediaItem[];
+  categories: CmsCategory[];
+  tags: string[];
+  authors: CmsAuthor[];
+  series: CmsSeries[];
+  poems: CmsPoem[];
+  pearls: CmsPearl[];
+  comments: CmsComment[];
+  messages: CmsMessage[];
+  cmsSettings: CmsSettings;
   users: CmsUserEntry[];
   seo: {
     metaTitle: string;
@@ -273,6 +374,7 @@ export function createDefaultCmsConfig(): CmsConfig {
       heroSecondaryText: 'নামাজ শিখুন',
       heroSecondaryHref: '/namaz',
       sidebarToolsVisible: {
+        qibla: true,
         prayerTimes: true,
         tasbih: true,
         zakat: true,
@@ -297,6 +399,94 @@ export function createDefaultCmsConfig(): CmsConfig {
       { id: 'm-namaz', label: 'নামাজের ঘর ও খিলান', url: APP_IMAGES.namazArch, addedAt: '2026-12-01' },
       { id: 'm-kaaba', label: 'পবিত্র কাবা শরীফ', url: APP_IMAGES.kaabaDusk, addedAt: '2026-12-01' },
     ],
+    categories: CMS_POST_CATEGORIES.map((name, i) => ({
+      id: `cat-${i + 1}`,
+      name,
+      slug: ['quran', 'hadith', 'biography', 'history', 'library'][i] ?? `cat-${i + 1}`,
+      description: '',
+      accent: ['#1A4D2E', '#8A6A2F', '#2F6F8A', '#6B4E8A', '#8A4E4E'][i] ?? '#1A4D2E',
+    })),
+    tags: ['নামাজ', 'দোয়া', 'হাদিস', 'তাফসির', 'সিরাত', 'আখলাক'],
+    authors: [
+      {
+        id: 'author-editorial',
+        name: 'নূরপথ সম্পাদনা পর্ষদ',
+        role: 'প্রধান সম্পাদক',
+        bio: 'কুরআন ও সুন্নাহভিত্তিক বাংলা কনটেন্ট সম্পাদনা ও যাচাই করে নূরপথ সম্পাদনা পর্ষদ।',
+        initials: 'নূ',
+        accent: '#1A4D2E',
+        cmsRole: 'admin',
+      },
+      {
+        id: 'author-hadith-desk',
+        name: 'মাওলানা সম্পাদকীয় ডেস্ক',
+        role: 'হাদিস ও ফিকহ ডেস্ক',
+        bio: 'সহিহ সনদ যাচাই ও ফিকহি তথ্যসূত্র সংযোজন করেন এই ডেস্কের সম্পাদকগণ।',
+        initials: 'হা',
+        accent: '#8A6A2F',
+        cmsRole: 'editor',
+      },
+      {
+        id: 'author-research',
+        name: 'সীরাত গবেষণা বিভাগ',
+        role: 'গবেষণা সহকারী',
+        bio: 'সীরাত ও ইসলামের ইতিহাসের প্রামাণ্য তথ্য সংগ্রহ ও অনুবাদ করে।',
+        initials: 'সী',
+        accent: '#2F6F8A',
+        cmsRole: 'contributor',
+      },
+    ],
+    series: [
+      {
+        id: 'series-namaz-masterclass',
+        title: 'নামাজ মাস্টারক্লাস',
+        description: 'শুদ্ধ নামাজ শেখার ধারাবাহিক অডিও ও পাঠ সিরিজ।',
+        category: 'কুরআন',
+        accent: 'forest',
+        episodes: [
+          { id: 'ep-1', title: 'তাকবিরে তাহরিমা থেকে সালাম', durationSec: 720, notes: 'প্রথম পর্ব — ফরজ নামাজের ধাপ।' },
+          { id: 'ep-2', title: 'সিজদার সাত অঙ্গ', durationSec: 540, notes: 'দ্বিতীয় পর্ব — সিজদার বিশুদ্ধতা।' },
+        ],
+      },
+      {
+        id: 'series-seerah',
+        title: 'সীরাতের আলো',
+        description: 'মক্কী ও মাদানী জীবনের গুরুত্বপূর্ণ ঘটনাবলির ধারাবাহিক আলোচনা।',
+        category: 'জীবনী',
+        accent: 'gold',
+        episodes: [{ id: 'ep-1', title: 'ওহির সূচনা', durationSec: 900 }],
+      },
+    ],
+    poems: [
+      {
+        id: 'poem-1',
+        title: 'রহমতের ছায়ায়',
+        poet: 'নূরপথ কবি',
+        body: 'রহমতের ছায়ায় দোয়া করি প্রভুর কাছে,\nযেন প্রতিটি সিজদা কবুল হয় নিষ্ঠার সাথে।',
+        status: 'published',
+        updatedAt: '2026-12-20',
+      },
+    ],
+    pearls: [
+      { id: 'pearl-1', text: 'যে ব্যক্তি আল্লাহকে ভয় করে, আল্লাহ তার জন্য উত্তরণের পথ করে দেন।', source: 'সূরা আত-তালাক ৬৫:২', status: 'published', updatedAt: '2026-12-21' },
+      { id: 'pearl-2', text: 'নিশ্চয়ই কষ্টের সাথে স্বস্তি রয়েছে।', source: 'সূরা আল-ইনশিরাহ ৯৪:৫', status: 'published', updatedAt: '2026-12-22' },
+    ],
+    comments: [
+      { id: 'cmt-1', postId: 'post-niyyah-hadith', postTitle: 'নিয়তের শুদ্ধতা: প্রতিটি আমল কবুলের প্রথম শর্ত', authorName: 'আব্দুল্লাহ', body: 'অনেক সুন্দর ব্যাখ্যা। নিয়ত সংশোধনের তাগিদ পেলাম।', status: 'approved', createdAt: '2026-12-28' },
+      { id: 'cmt-2', postId: 'post-salah-khushu', postTitle: 'নামাজে খুশু ও একাগ্রতা অর্জনের ৭টি বাস্তব উপায়', authorName: 'রুমানা', body: 'আলহামদুলিল্লাহ, উপকারী লেখা।', status: 'pending', createdAt: '2026-12-28' },
+      { id: 'cmt-3', postId: 'post-seerah-mercy', postTitle: 'রাসূলুল্লাহ ﷺ-এর চরিত্রে দয়া, নম্রতা ও ক্ষমাশীলতা', authorName: 'guest_1042', body: 'এই লেখায় একটি তথ্য ভুল মনে হচ্ছে, অনুগ্রহ করে যাচাই করুন।', status: 'flagged', createdAt: '2026-12-29' },
+    ],
+    messages: [
+      { id: 'msg-1', name: 'মাহমুদ হাসান', email: 'mahmud@example.com', subject: 'নামাজের সময়সূচি সংশোধন', body: 'আমাদের এলাকার মাগরিবের সময় ২ মিনিট পরে আসে। সমন্বয়ের অনুরোধ।', status: 'new', createdAt: '2026-12-29' },
+      { id: 'msg-2', name: 'সাদিয়া আফরিন', email: 'sadia@example.com', subject: 'কুরআন তাফসিরের অনুরোধ', body: 'সূরা কাহফের তাফসির যুক্ত করার অনুরোধ রইল।', status: 'read', createdAt: '2026-12-27' },
+    ],
+    cmsSettings: {
+      defaultTimezone: 'Asia/Dhaka',
+      maxUploadSizeMb: 5,
+      defaultImportStatus: 'draft',
+      autosaveSeconds: 20,
+      editorialNote: '',
+    },
     users: [],
     seo: {
       metaTitle: 'নূরপথ (NoorPath) — ইসলামিক শিক্ষা ও দৈনন্দিন ইবাদত সঙ্গী',
@@ -346,6 +536,15 @@ export function loadCmsConfig(): CmsConfig {
           : defaults.layout.footerLinks,
       },
       media: Array.isArray(parsed.media) ? parsed.media : defaults.media,
+      categories: Array.isArray(parsed.categories) ? parsed.categories : defaults.categories,
+      tags: Array.isArray(parsed.tags) ? parsed.tags : defaults.tags,
+      authors: Array.isArray(parsed.authors) ? parsed.authors : defaults.authors,
+      series: Array.isArray(parsed.series) ? parsed.series : defaults.series,
+      poems: Array.isArray(parsed.poems) ? parsed.poems : defaults.poems,
+      pearls: Array.isArray(parsed.pearls) ? parsed.pearls : defaults.pearls,
+      comments: Array.isArray(parsed.comments) ? parsed.comments : defaults.comments,
+      messages: Array.isArray(parsed.messages) ? parsed.messages : defaults.messages,
+      cmsSettings: { ...defaults.cmsSettings, ...(parsed.cmsSettings ?? {}) },
       users: Array.isArray(parsed.users) ? parsed.users : defaults.users,
       seo: { ...defaults.seo, ...(parsed.seo ?? {}) },
       tafsirOverrides: Array.isArray(parsed.tafsirOverrides) ? parsed.tafsirOverrides : [],
@@ -523,6 +722,222 @@ export function deleteCmsPost(id: string) {
   persistAndNotify(`প্রবন্ধ মুছে ফেলা হয়েছে: ${found?.title ?? id}`);
 }
 
+
+export interface CmsBulkPatch {
+  status?: CmsPostStatus;
+  category?: CmsPostCategory;
+  author?: string;
+  deletedAt?: string;
+}
+
+export function bulkUpdateCmsPosts(ids: string[], patch: CmsBulkPatch, addTag?: string) {
+  if (!cmsWriteAllowed() || ids.length === 0) return;
+  const set = new Set(ids);
+  cmsConfig = {
+    ...cmsConfig,
+    posts: cmsConfig.posts.map((p) => {
+      if (!set.has(p.id)) return p;
+      const tags = addTag ? Array.from(new Set([...(p.tags ?? []), addTag])) : p.tags;
+      return { ...p, ...patch, tags, updatedAt: todayISO() };
+    }),
+  };
+  persistAndNotify(`${ids.length}টি প্রবন্ধে বাল্ক আপডেট প্রয়োগ হয়েছে`);
+}
+
+export function permanentlyDeleteCmsPost(id: string) {
+  if (!cmsWriteAllowed()) return;
+  const found = cmsConfig.posts.find((p) => p.id === id);
+  cmsConfig = { ...cmsConfig, posts: cmsConfig.posts.filter((p) => p.id !== id) };
+  persistAndNotify(`স্থায়ীভাবে মুছে ফেলা হয়েছে: ${found?.title ?? id}`);
+}
+
+export function duplicateCmsPost(id: string): CmsPost | null {
+  if (!cmsWriteAllowed()) return null;
+  const source = cmsConfig.posts.find((p) => p.id === id);
+  if (!source) return null;
+  const copy: CmsPost = {
+    ...source,
+    id: `post-${Date.now()}`,
+    slug: `${source.slug}-copy`,
+    title: `${source.title} (কপি)`,
+    status: 'draft',
+    views: 0,
+    updatedAt: todayISO(),
+  };
+  cmsConfig = { ...cmsConfig, posts: [copy, ...cmsConfig.posts] };
+  persistAndNotify(`প্রবন্ধ কপি হয়েছে: ${copy.title}`);
+  return copy;
+}
+
+export function saveCmsCategory(category: CmsCategory) {
+  if (!cmsWriteAllowed()) return;
+  const exists = cmsConfig.categories.some((c) => c.id === category.id);
+  cmsConfig = {
+    ...cmsConfig,
+    categories: exists
+      ? cmsConfig.categories.map((c) => (c.id === category.id ? category : c))
+      : [...cmsConfig.categories, category],
+  };
+  persistAndNotify(`ক্যাটাগরি সংরক্ষিত: ${category.name}`);
+}
+
+export function deleteCmsCategory(id: string) {
+  if (!cmsWriteAllowed()) return;
+  const found = cmsConfig.categories.find((c) => c.id === id);
+  cmsConfig = { ...cmsConfig, categories: cmsConfig.categories.filter((c) => c.id !== id) };
+  persistAndNotify(`ক্যাটাগরি মুছে ফেলা হয়েছে: ${found?.name ?? id}`);
+}
+
+export function addCmsTag(tag: string) {
+  const clean = tag.trim();
+  if (!cmsWriteAllowed() || !clean) return;
+  if (cmsConfig.tags.includes(clean)) return;
+  cmsConfig = { ...cmsConfig, tags: [...cmsConfig.tags, clean] };
+  persistAndNotify(`ট্যাগ যুক্ত: ${clean}`);
+}
+
+export function deleteCmsTag(tag: string) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = {
+    ...cmsConfig,
+    tags: cmsConfig.tags.filter((t) => t !== tag),
+    posts: cmsConfig.posts.map((p) => (p.tags?.includes(tag) ? { ...p, tags: p.tags.filter((t) => t !== tag) } : p)),
+  };
+  persistAndNotify(`ট্যাগ মুছে ফেলা হয়েছে: ${tag}`);
+}
+
+export function saveCmsAuthor(author: CmsAuthor) {
+  if (!cmsWriteAllowed()) return;
+  const exists = cmsConfig.authors.some((a) => a.id === author.id);
+  cmsConfig = {
+    ...cmsConfig,
+    authors: exists
+      ? cmsConfig.authors.map((a) => (a.id === author.id ? author : a))
+      : [...cmsConfig.authors, author],
+  };
+  persistAndNotify(`লেখক সংরক্ষিত: ${author.name}`);
+}
+
+export function deleteCmsAuthor(id: string) {
+  if (!cmsWriteAllowed()) return;
+  const found = cmsConfig.authors.find((a) => a.id === id);
+  cmsConfig = { ...cmsConfig, authors: cmsConfig.authors.filter((a) => a.id !== id) };
+  persistAndNotify(`লেখক মুছে ফেলা হয়েছে: ${found?.name ?? id}`);
+}
+
+export function saveCmsSeries(series: CmsSeries) {
+  if (!cmsWriteAllowed()) return;
+  const exists = cmsConfig.series.some((s) => s.id === series.id);
+  cmsConfig = {
+    ...cmsConfig,
+    series: exists ? cmsConfig.series.map((s) => (s.id === series.id ? series : s)) : [...cmsConfig.series, series],
+  };
+  persistAndNotify(`সিরিজ সংরক্ষিত: ${series.title}`);
+}
+
+export function deleteCmsSeries(id: string) {
+  if (!cmsWriteAllowed()) return;
+  const found = cmsConfig.series.find((s) => s.id === id);
+  cmsConfig = { ...cmsConfig, series: cmsConfig.series.filter((s) => s.id !== id) };
+  persistAndNotify(`সিরিজ মুছে ফেলা হয়েছে: ${found?.title ?? id}`);
+}
+
+export function saveCmsEpisode(seriesId: string, episode: CmsEpisode) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = {
+    ...cmsConfig,
+    series: cmsConfig.series.map((s) => {
+      if (s.id !== seriesId) return s;
+      const exists = s.episodes.some((e) => e.id === episode.id);
+      return {
+        ...s,
+        episodes: exists ? s.episodes.map((e) => (e.id === episode.id ? episode : e)) : [...s.episodes, episode],
+      };
+    }),
+  };
+  persistAndNotify(`অডিও পর্ব সংরক্ষিত: ${episode.title}`);
+}
+
+export function deleteCmsEpisode(seriesId: string, episodeId: string) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = {
+    ...cmsConfig,
+    series: cmsConfig.series.map((s) =>
+      s.id === seriesId ? { ...s, episodes: s.episodes.filter((e) => e.id !== episodeId) } : s
+    ),
+  };
+  persistAndNotify('অডিও পর্ব মুছে ফেলা হয়েছে');
+}
+
+export function saveCmsPoem(poem: CmsPoem) {
+  if (!cmsWriteAllowed()) return;
+  const exists = cmsConfig.poems.some((p) => p.id === poem.id);
+  cmsConfig = {
+    ...cmsConfig,
+    poems: exists ? cmsConfig.poems.map((p) => (p.id === poem.id ? poem : p)) : [poem, ...cmsConfig.poems],
+  };
+  persistAndNotify(`কবিতা সংরক্ষিত: ${poem.title}`);
+}
+
+export function deleteCmsPoem(id: string) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = { ...cmsConfig, poems: cmsConfig.poems.filter((p) => p.id !== id) };
+  persistAndNotify('কবিতা মুছে ফেলা হয়েছে');
+}
+
+export function saveCmsPearl(pearl: CmsPearl) {
+  if (!cmsWriteAllowed()) return;
+  const exists = cmsConfig.pearls.some((p) => p.id === pearl.id);
+  cmsConfig = {
+    ...cmsConfig,
+    pearls: exists ? cmsConfig.pearls.map((p) => (p.id === pearl.id ? pearl : p)) : [pearl, ...cmsConfig.pearls],
+  };
+  persistAndNotify(`মুক্তা সংরক্ষিত: ${pearl.text.slice(0, 24)}…`);
+}
+
+export function deleteCmsPearl(id: string) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = { ...cmsConfig, pearls: cmsConfig.pearls.filter((p) => p.id !== id) };
+  persistAndNotify('মুক্তা মুছে ফেলা হয়েছে');
+}
+
+export function moderateCmsComment(id: string, status: CmsCommentStatus) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = {
+    ...cmsConfig,
+    comments: cmsConfig.comments.map((c) => (c.id === id ? { ...c, status } : c)),
+  };
+  const label = status === 'approved' ? 'অনুমোদিত' : status === 'flagged' ? 'ফ্ল্যাগড' : 'অপেক্ষমাণ';
+  persistAndNotify(`মন্তব্য ${label}: ${id}`);
+}
+
+export function deleteCmsComment(id: string) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = { ...cmsConfig, comments: cmsConfig.comments.filter((c) => c.id !== id) };
+  persistAndNotify('মন্তব্য মুছে ফেলা হয়েছে');
+}
+
+export function setCmsMessageStatus(id: string, status: CmsMessageStatus) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = {
+    ...cmsConfig,
+    messages: cmsConfig.messages.map((m) => (m.id === id ? { ...m, status } : m)),
+  };
+  persistAndNotify(`বার্তার অবস্থা হালনাগাদ: ${id}`);
+}
+
+export function deleteCmsMessage(id: string) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = { ...cmsConfig, messages: cmsConfig.messages.filter((m) => m.id !== id) };
+  persistAndNotify('বার্তা মুছে ফেলা হয়েছে');
+}
+
+export function updateCmsSettings(patch: Partial<CmsSettings>) {
+  if (!cmsWriteAllowed()) return;
+  cmsConfig = { ...cmsConfig, cmsSettings: { ...cmsConfig.cmsSettings, ...patch } };
+  persistAndNotify('CMS সেটিংস হালনাগাদ হয়েছে');
+}
+
 export function updateDailyCards(patch: Partial<CmsConfig['dailyCards']>) {
   if (!cmsWriteAllowed()) return;
   cmsConfig = {
@@ -645,6 +1060,15 @@ export function importCmsJson(raw: string): boolean {
           : defaults.layout.footerLinks,
       },
       media: Array.isArray(parsed.media) ? parsed.media : defaults.media,
+      categories: Array.isArray(parsed.categories) ? parsed.categories : defaults.categories,
+      tags: Array.isArray(parsed.tags) ? parsed.tags : defaults.tags,
+      authors: Array.isArray(parsed.authors) ? parsed.authors : defaults.authors,
+      series: Array.isArray(parsed.series) ? parsed.series : defaults.series,
+      poems: Array.isArray(parsed.poems) ? parsed.poems : defaults.poems,
+      pearls: Array.isArray(parsed.pearls) ? parsed.pearls : defaults.pearls,
+      comments: Array.isArray(parsed.comments) ? parsed.comments : defaults.comments,
+      messages: Array.isArray(parsed.messages) ? parsed.messages : defaults.messages,
+      cmsSettings: { ...defaults.cmsSettings, ...(parsed.cmsSettings ?? {}) },
       users: Array.isArray(parsed.users) ? parsed.users : defaults.users,
       seo: { ...defaults.seo, ...(parsed.seo ?? {}) },
       tafsirOverrides: Array.isArray(parsed.tafsirOverrides) ? parsed.tafsirOverrides : [],
