@@ -1,6 +1,7 @@
 import { icons } from './icons';
 import { showToast } from './toast';
 import { escapeHtml, t } from '../core/i18n';
+import { localizeNumber } from '../core/calculations';
 import { isBookmarked, toggleBookmark } from '../core/store';
 import {
   downloadEpub,
@@ -22,6 +23,7 @@ import {
   stopTts,
   subscribeTts,
   clearSleepTimer,
+  skipTtsChunk,
 } from '../core/tts';
 import type { Language } from '../types';
 
@@ -46,6 +48,8 @@ export interface ReaderConfig {
   prev?: { href: string; labelBn: string; labelEn: string };
   next?: { href: string; labelBn: string; labelEn: string };
   showAudio?: boolean;
+  /** Extra custom controls injected into the sticky reader toolbar. */
+  toolbarExtra?: string;
 }
 
 const SCALE_KEY = 'noorpath_reader_scale_v1';
@@ -130,6 +134,7 @@ export function renderReaderToolbar(lang: Language, config: ReaderConfig): strin
       ${actionBtn('epub', 'EPUB', icons.download)}
       ${actionBtn('offline', offline ? t(lang, 'অফলাইনে আছে', 'Saved offline') : t(lang, 'অফলাইন', 'Save offline'), icons.download)}
       ${actionBtn('focus', t(lang, 'ফোকাস', 'Focus'), icons.eye)}
+      ${config.toolbarExtra ?? ''}
     </div>
   </div>`;
 }
@@ -187,9 +192,18 @@ export function renderAudioPanel(lang: Language, config: ReaderConfig, inline = 
         <p class="text-[11px] text-[var(--np-text-muted)] mt-0.5">${t(lang, 'ব্রাউজার ভয়েসে পাঠ (TTS)', 'Browser text-to-speech')}</p>
       </div>
       <div class="flex items-center justify-center gap-2">
-        <button type="button" data-tts="back" class="h-9 w-9 rounded-full border border-[var(--np-border)] inline-flex items-center justify-center text-[var(--np-text-secondary)]" aria-label="${t(lang, '১০ সেকেন্ড পেছনে', 'Back 10s')}">↺</button>
+        <button type="button" data-tts="back" class="h-9 w-9 rounded-full border border-[var(--np-border)] inline-flex items-center justify-center text-[var(--np-text-secondary)]" aria-label="${t(lang, 'আগের অংশে যান', 'Previous part')}">↺</button>
         <button type="button" data-tts="toggle" class="h-11 w-11 rounded-full bg-[var(--np-primary)] text-[var(--np-primary-text)] inline-flex items-center justify-center" aria-label="${t(lang, 'চালান/থামান', 'Play/Pause')}">${s.speaking && !s.paused ? '❚❚' : '▶'}</button>
-        <button type="button" data-tts="forward" class="h-9 w-9 rounded-full border border-[var(--np-border)] inline-flex items-center justify-center text-[var(--np-text-secondary)]" aria-label="${t(lang, '১০ সেকেন্ড সামনে', 'Forward 10s')}">↻</button>
+        <button type="button" data-tts="forward" class="h-9 w-9 rounded-full border border-[var(--np-border)] inline-flex items-center justify-center text-[var(--np-text-secondary)]" aria-label="${t(lang, 'পরের অংশে যান', 'Next part')}">↻</button>
+      </div>
+      <div class="space-y-1">
+        <div class="h-1.5 rounded-full bg-[var(--np-surface-soft)] overflow-hidden" role="progressbar" aria-label="${t(lang, 'পাঠের অগ্রগতি', 'Reading progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.chunkCount > 0 ? Math.round(((s.chunkIndex + 1) / s.chunkCount) * 100) : 0}">
+          <div data-tts-bar class="h-full bg-[var(--np-primary)] transition-[width] duration-200" style="width:${s.chunkCount > 0 ? Math.round(((s.chunkIndex + 1) / s.chunkCount) * 100) : 0}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-[var(--np-text-muted)]">
+          <span data-tts-progress-label>${s.chunkCount > 0 ? `${t(lang, 'অংশ', 'Part')} ${localizeNumber(s.chunkIndex + 1, lang)} / ${localizeNumber(s.chunkCount, lang)}` : t(lang, 'শোনা শুরু হয়নি', 'Not started')}</span>
+          <span data-tts-percent>${s.chunkCount > 0 ? `${localizeNumber(Math.round(((s.chunkIndex + 1) / s.chunkCount) * 100), lang)}%` : ''}</span>
+        </div>
       </div>
       <div>
         <label class="text-[11px] text-[var(--np-text-muted)] block mb-1">${t(lang, 'গতি', 'Speed')}</label>
@@ -346,6 +360,22 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
   const unsubTts = subscribeTts((s) => {
     const status = el.querySelector('[data-tts-status]');
     if (status) status.textContent = s.speaking ? (s.paused ? 'বিরত' : 'চলছে') : 'বন্ধ';
+    const bar = el.querySelector('[data-tts-bar]') as HTMLElement | null;
+    const pct = s.chunkCount > 0 ? Math.round(((s.chunkIndex + 1) / s.chunkCount) * 100) : 0;
+    if (bar) bar.style.width = `${pct}%`;
+    const progress = el.querySelector('[role="progressbar"][aria-label]') as HTMLElement | null;
+    if (progress && progress.hasAttribute('aria-valuenow')) progress.setAttribute('aria-valuenow', String(pct));
+    const progressLabel = el.querySelector('[data-tts-progress-label]');
+    if (progressLabel) {
+      progressLabel.textContent =
+        s.chunkCount > 0
+          ? `${lang === 'bn' ? 'অংশ' : 'Part'} ${s.chunkIndex + 1} / ${s.chunkCount}`
+          : lang === 'bn'
+            ? 'শোনা শুরু হয়নি'
+            : 'Not started';
+    }
+    const percentEl = el.querySelector('[data-tts-percent]');
+    if (percentEl) percentEl.textContent = s.chunkCount > 0 ? `${pct}%` : '';
     const toggle = el.querySelector('[data-tts="toggle"]');
     if (toggle) toggle.textContent = s.speaking && !s.paused ? '❚❚' : '▶';
     const sleepLeft = el.querySelector('[data-tts-sleep-left]');
@@ -456,8 +486,8 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
     if (!ttsBtn) return;
     const key = ttsBtn.dataset.tts;
     if (key === 'toggle') listen();
-    if (key === 'back') window.speechSynthesis?.pause();
-    if (key === 'forward') window.speechSynthesis?.resume();
+    if (key === 'back') skipTtsChunk(-1);
+    if (key === 'forward') skipTtsChunk(1);
     if (key === 'voice') return;
   };
 

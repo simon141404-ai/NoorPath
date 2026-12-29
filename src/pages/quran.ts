@@ -5,6 +5,16 @@ import { openTafsirModal } from '../components/tafsirModal';
 import { copyToClipboard, showToast } from '../components/toast';
 import { getAudioState, playAyah, RECITERS, setReciter, subscribeAudio, togglePlayPause } from '../core/audioPlayer';
 import { mountReaderChrome, renderAudioPanel, renderReaderToolbar, type ReaderConfig } from '../components/readerChrome';
+import {
+  getChapterTranslation,
+  getTranslationLang,
+  getTranslationOption,
+  isTranslationLoading,
+  loadChapterTranslation,
+  setTranslationLang,
+  subscribeTranslations,
+  TRANSLATION_OPTIONS,
+} from '../core/quranTranslations';
 import { localizeNumber } from '../core/calculations';
 import { navigate } from '../core/router';
 import { escapeHtml, t } from '../core/i18n';
@@ -858,6 +868,34 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
   const startAyah = prefs.lastReadSurah === surah.meta.number ? Math.max(1, prefs.lastReadAyah) : 1;
   const startPercent = surahProgressPercent(surah.meta.number, startAyah);
   const audio = getAudioState();
+  const trLang = getTranslationLang();
+  const trOption = getTranslationOption(trLang);
+  const trMap = trLang === 'bn' || trLang === 'en' ? null : getChapterTranslation(surah.meta.number, trLang);
+  const trLoading = trLang !== 'bn' && trLang !== 'en' && isTranslationLoading(surah.meta.number, trLang);
+
+  const renderAyahTranslation = (a: (typeof surah.ayahs)[number]): string => {
+    if (trLang === 'bn' || trLang === 'en') {
+      const primary = lang === 'en' ? a.translationEn : a.translationBn;
+      const secondary = lang === 'en' ? a.translationBn : a.translationEn;
+      return `
+        ${primary ? `<p class="text-base text-[var(--np-text)] leading-relaxed">${escapeHtml(primary)}</p>` : ''}
+        ${secondary ? `<p class="text-xs text-[var(--np-text-muted)] leading-relaxed">${escapeHtml(secondary)}</p>` : ''}`;
+    }
+    const translated = trMap?.[a.numberInSurah];
+    if (translated) {
+      return `<p dir="${trOption.rtl ? 'rtl' : 'ltr'}" class="text-base text-[var(--np-text)] leading-relaxed ${
+        trOption.rtl ? 'text-right' : ''
+      }">${escapeHtml(translated)}</p>
+        <p class="text-[10px] font-semibold uppercase tracking-wide text-[var(--np-text-muted)]">${escapeHtml(
+          lang === 'bn' ? trOption.labelBn : trOption.labelEn
+        )} · ${escapeHtml(trOption.nativeLabel)}</p>`;
+    }
+    return `<p class="text-xs text-[var(--np-gold)]">${
+      trLoading
+        ? t(lang, `${trOption.labelBn} অনুবাদ লোড হচ্ছে…`, `Loading ${trOption.labelEn} translation…`)
+        : t(lang, `${trOption.labelBn} অনুবাদ এখনো ডাউনলোড হয়নি — ইন্টারনেট সংযোগসহ আবার চেষ্টা করুন।`, `${trOption.labelEn} translation is not available offline yet.`)
+    }</p>`;
+  };
 
   const langChip = (mode: WbwDisplayLang, labelBn: string, labelEn: string) => {
     const active = wbwLang === mode;
@@ -1094,9 +1132,7 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
                     : ''
                 }
                 ${a.transliterationBn ? `<p class="text-sm text-[var(--np-text-muted)] italic">${escapeHtml(a.transliterationBn)}</p>` : ''}
-                ${a.translationBn ? `<p class="text-base text-[var(--np-text)] leading-relaxed">${escapeHtml(a.translationBn)}</p>` : ''}
-                ${a.translationEn && lang === 'en' ? `<p class="text-sm text-[var(--np-text-secondary)] leading-relaxed">${escapeHtml(a.translationEn)}</p>` : ''}
-                ${a.translationEn && lang === 'bn' ? `<p class="text-xs text-[var(--np-text-muted)] leading-relaxed">${escapeHtml(a.translationEn)}</p>` : ''}
+                ${renderAyahTranslation(a)}
 
                 <!-- Inline Personal Note Panel -->
                 ${
@@ -1166,7 +1202,20 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
   const savedAyah = state.prefs.lastReadSurah === safeNum ? Math.max(1, state.prefs.lastReadAyah) : 1;
   recordLastRead(safeNum, savedAyah);
 
+  const translationLang = getTranslationLang();
+  const translationSelect = `
+    <label class="inline-flex items-center gap-1.5 h-9 px-2 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] shrink-0">
+      <span class="text-[11px] font-semibold text-[var(--np-text-muted)]">${t(lang, 'অনুবাদ', 'Translation')}</span>
+      <select data-quran-tr-lang class="h-7 max-w-[130px] bg-transparent text-xs font-semibold text-[var(--np-text)] outline-none" aria-label="${t(lang, 'কুরআন অনুবাদের ভাষা', 'Quran translation language')}">
+        ${TRANSLATION_OPTIONS.map(
+          (opt) =>
+            `<option value="${opt.code}" ${opt.code === translationLang ? 'selected' : ''}>${escapeHtml(lang === 'bn' ? opt.labelBn : opt.labelEn)} — ${escapeHtml(opt.nativeLabel)}</option>`
+        ).join('')}
+      </select>
+    </label>`;
+
   const readerConfig: ReaderConfig = {
+    toolbarExtra: translationSelect,
     offlineKey: `surah-${safeNum}`,
     titleBn: `সূরা ${meta.nameBn}`,
     titleEn: `Surah ${meta.nameEn}`,
@@ -1859,6 +1908,27 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         if (!disposed && currentSurah) rerenderBody();
       });
 
+      const ensureTranslation = async () => {
+        const code = getTranslationLang();
+        if (code === 'bn' || code === 'en') return;
+        if (getChapterTranslation(safeNum, code)) return;
+        await loadChapterTranslation(safeNum, code);
+      };
+
+      const unsubTranslations = subscribeTranslations(() => {
+        if (!disposed && currentSurah) rerenderBody();
+      });
+      void ensureTranslation();
+
+      const onChange = (e: Event) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.matches('[data-quran-tr-lang]')) {
+          setTranslationLang((target as HTMLSelectElement).value);
+          void ensureTranslation();
+          rerenderBody();
+        }
+      };
+
       const onReaderKeyDown = (e: KeyboardEvent) => {
         const target = e.target as HTMLElement | null;
         if (target?.id === 'ayah-jump-input' && e.key === 'Enter') {
@@ -1869,11 +1939,14 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
       el.addEventListener('input', onInput);
       el.addEventListener('click', onClick);
+      el.addEventListener('change', onChange);
       el.addEventListener('keydown', onReaderKeyDown);
       return () => {
         disposed = true;
         cleanupReader();
         unsubAudio();
+        unsubTranslations();
+        el.removeEventListener('change', onChange);
         if (scrollTimer) window.clearTimeout(scrollTimer);
         window.removeEventListener('scroll', onScroll);
         document.removeEventListener('keydown', onKeyDown);

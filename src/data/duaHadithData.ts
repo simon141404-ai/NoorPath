@@ -3,6 +3,7 @@ import { DEEP_DUAS_2 } from './duaDeepData2';
 import { DEEP_DUAS_3 } from './duaDeepData3';
 import { EXTRA_DUA_CATEGORIES, EXTRA_DUAS } from './duaExtraData';
 import type { DuaCategory, DuaItem, HadithCollectionMeta, HadithItem } from '../types';
+import { HISNUL_CATEGORY_SLUG, HISNUL_DUAS } from './hisnulMuslimData';
 
 const CORE_DUA_CATEGORIES: DuaCategory[] = [
   { slug: 'morning', titleBn: 'সকালের দোয়া', titleEn: 'Morning Duas', descriptionBn: 'দিন শুরুর বরকতময় জিকির ও প্রার্থনা।', descriptionEn: 'Remembrance and supplications to begin the morning.' },
@@ -550,7 +551,19 @@ export const HADITH_ITEMS: HadithItem[] = [
   },
 ];
 
-export const DUA_CATEGORIES: DuaCategory[] = [...CORE_DUA_CATEGORIES, ...EXTRA_DUA_CATEGORIES];
+export const DUA_CATEGORIES: DuaCategory[] = [
+  ...CORE_DUA_CATEGORIES,
+  ...EXTRA_DUA_CATEGORIES,
+  {
+    slug: HISNUL_CATEGORY_SLUG,
+    titleBn: 'হিসনুল মুসলিম — দুআর দুর্গ',
+    titleEn: 'Hisnul Muslim — Fortress of the Muslim',
+    descriptionBn:
+      'দৈনন্দিন জীবনের সব অবস্থার জন্য নবী ﷺ-এর শেখানো দুআ — সকাল-সন্ধ্যা, ঘুম, খাবার, সফর, রোগ, ঋণ, বিপদ ও পরিবার। মূল আরবি, বাংলা উচ্চারণ, অর্থ ও হাদিস রেফারেন্সসহ।',
+    descriptionEn:
+      "The Prophet's ﷺ supplications for every situation — morning and evening, sleep, food, travel, illness, debt, hardship and family, with Arabic, transliteration, meaning and source.",
+  },
+];
 
 function dedupeKey(arabic: string): string {
   return arabic
@@ -566,6 +579,7 @@ const CORE_DUA_KEYS = new Set(CORE_DUAS.map((d) => dedupeKey(d.arabic)));
 // Curated bundles come first so their audio/ Quran references win over duplicates.
 const ALL_DUA_CANDIDATES: DuaItem[] = [
   ...CORE_DUAS,
+  ...HISNUL_DUAS,
   ...EXTRA_DUAS.filter((d) => !CORE_DUA_KEYS.has(dedupeKey(d.arabic))),
   ...DEEP_DUAS,
   ...DEEP_DUAS_2,

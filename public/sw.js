@@ -1,9 +1,10 @@
-const CACHE_NAME = 'noorpath-static-v2';
+const CACHE_NAME = 'noorpath-static-v3';
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/offline.html',
   '/manifest.webmanifest',
+  '/hadith-sections.json',
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',

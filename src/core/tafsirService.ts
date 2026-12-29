@@ -1,12 +1,23 @@
 import { getTafsirOverride } from './cmsStore';
 import { sanitizeRichHtml } from './sanitize';
 
+export type TafsirLanguage = 'bn' | 'en' | 'ar' | 'ur' | 'ru' | 'ku';
+
+export const TAFSIR_LANGUAGES: { code: TafsirLanguage; labelBn: string; labelEn: string; nativeLabel: string; dir?: 'rtl' }[] = [
+  { code: 'bn', labelBn: 'বাংলা', labelEn: 'Bengali', nativeLabel: 'বাংলা' },
+  { code: 'en', labelBn: 'ইংরেজি', labelEn: 'English', nativeLabel: 'English' },
+  { code: 'ar', labelBn: 'আরবি', labelEn: 'Arabic', nativeLabel: 'العربية', dir: 'rtl' },
+  { code: 'ur', labelBn: 'উর্দু', labelEn: 'Urdu', nativeLabel: 'اردو', dir: 'rtl' },
+  { code: 'ru', labelBn: 'রুশ', labelEn: 'Russian', nativeLabel: 'Русский' },
+  { code: 'ku', labelBn: 'কুর্দি', labelEn: 'Kurdish', nativeLabel: 'کوردی', dir: 'rtl' },
+];
+
 export interface TafsirSourceMeta {
   id: string;
   nameBn: string;
   nameEn: string;
   authorBn: string;
-  language: 'bn' | 'en';
+  language: TafsirLanguage;
   languageLabelBn: string;
   languageLabelEn: string;
   provider: 'quran_com' | 'jalalayn_cdn';
@@ -67,6 +78,94 @@ export const TAFSIR_SOURCES: TafsirSourceMeta[] = [
     languageLabelBn: 'ইংরেজি সংস্করণ',
     languageLabelEn: 'English Edition',
     provider: 'jalalayn_cdn',
+  },
+  {
+    id: 'fathul-majid',
+    nameBn: 'তাফসির ফাতহুল মাজিদ',
+    nameEn: 'Tafsir Fathul Majid',
+    authorBn: 'শায়খ আব্দুর রহমান ইবনে হাসান আলুশ শায়খ',
+    language: 'bn',
+    languageLabelBn: 'বাংলা',
+    languageLabelEn: 'Bengali',
+    provider: 'quran_com',
+    resourceId: 381,
+  },
+  {
+    id: 'en-ibn-kathir',
+    nameBn: 'তাফসির ইবনে কাসির (সংক্ষিপ্ত, ইংরেজি)',
+    nameEn: 'Ibn Kathir (Abridged)',
+    authorBn: 'হাফেজ ইবনে কাসির (রহ.)',
+    language: 'en',
+    languageLabelBn: 'ইংরেজি',
+    languageLabelEn: 'English',
+    provider: 'quran_com',
+    resourceId: 169,
+  },
+  {
+    id: 'tazkirul-quran',
+    nameBn: 'তাযকিরুল কুরআন (ইংরেজি)',
+    nameEn: 'Tazkirul Quran',
+    authorBn: 'মাওলানা ওয়াহিদুদ্দিন খান',
+    language: 'en',
+    languageLabelBn: 'ইংরেজি',
+    languageLabelEn: 'English',
+    provider: 'quran_com',
+    resourceId: 817,
+  },
+  {
+    id: 'ar-muyassar',
+    nameBn: 'তাফসির মুয়াসসার',
+    nameEn: 'Tafsir Muyassar',
+    authorBn: 'মুয়াসসার — আরবি মূল',
+    language: 'ar',
+    languageLabelBn: 'আরবি',
+    languageLabelEn: 'Arabic',
+    provider: 'quran_com',
+    resourceId: 16,
+  },
+  {
+    id: 'ar-ibn-kathir',
+    nameBn: 'তাফসির ইবনে কাসির (আরবি)',
+    nameEn: 'Tafsir Ibn Kathir (Arabic)',
+    authorBn: 'হাফেজ ইবনে কাসির (রহ.)',
+    language: 'ar',
+    languageLabelBn: 'আরবি',
+    languageLabelEn: 'Arabic',
+    provider: 'quran_com',
+    resourceId: 14,
+  },
+  {
+    id: 'ur-bayan-ul-quran',
+    nameBn: 'বয়ানুল কুরআন (উর্দু)',
+    nameEn: 'Bayan ul Quran',
+    authorBn: 'মাওলানা আশরাফ আলী থানভী (রহ.)',
+    language: 'ur',
+    languageLabelBn: 'উর্দু',
+    languageLabelEn: 'Urdu',
+    provider: 'quran_com',
+    resourceId: 159,
+  },
+  {
+    id: 'ru-saddi',
+    nameBn: 'তাফসির আস-সাদি (রুশ)',
+    nameEn: "Al-Sa'di Tafsir (Russian)",
+    authorBn: 'শায়খ আব্দুর রহমান আস-সাদি (রহ.)',
+    language: 'ru',
+    languageLabelBn: 'রুশ',
+    languageLabelEn: 'Russian',
+    provider: 'quran_com',
+    resourceId: 170,
+  },
+  {
+    id: 'ku-rebar',
+    nameBn: 'রেবার কুর্দি তাফসির',
+    nameEn: 'Rebar Kurdish Tafsir',
+    authorBn: 'রেবার পাবলিকেশন',
+    language: 'ku',
+    languageLabelBn: 'কুর্দি',
+    languageLabelEn: 'Kurdish',
+    provider: 'quran_com',
+    resourceId: 804,
   },
 ];
 
@@ -176,6 +275,36 @@ function writeToCache(key: string, entry: TafsirLoadResult) {
   }
 }
 
+async function fetchTafsirHtml(meta: TafsirSourceMeta, surahNumber: number, ayahNumber: number): Promise<string> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 11000);
+  try {
+    if (meta.provider === 'quran_com' && meta.resourceId) {
+      const res = await fetch(
+        `https://api.quran.com/api/v4/tafsirs/${meta.resourceId}/by_ayah/${surahNumber}:${ayahNumber}`,
+        { signal: controller.signal }
+      );
+      if (!res.ok) return '';
+      const data = (await res.json()) as { tafsir?: { text?: string } };
+      return data.tafsir?.text?.trim() ?? '';
+    }
+    if (meta.provider === 'jalalayn_cdn') {
+      const res = await fetch(
+        `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/en-al-jalalayn/${surahNumber}/${ayahNumber}.json`,
+        { signal: controller.signal }
+      );
+      if (!res.ok) return '';
+      const data = (await res.json()) as { text?: string };
+      return data.text ? normalizePlainTextToHtml(data.text) : '';
+    }
+    return '';
+  } catch {
+    return '';
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function loadTafsir(
   surahNumber: number,
   ayahNumber: number,
@@ -210,52 +339,34 @@ export async function loadTafsir(
     };
   }
 
-  // 3. Live API fetch with timeout
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 11000);
-  try {
-    let rawHtml = '';
-    if (meta.provider === 'quran_com' && meta.resourceId) {
-      const res = await fetch(
-        `https://api.quran.com/api/v4/tafsirs/${meta.resourceId}/by_ayah/${surahNumber}:${ayahNumber}`,
-        { signal: controller.signal }
-      );
-      if (res.ok) {
-        const data = (await res.json()) as { tafsir?: { text?: string } };
-        rawHtml = data.tafsir?.text?.trim() ?? '';
-      }
-    } else if (meta.provider === 'jalalayn_cdn') {
-      const res = await fetch(
-        `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/en-al-jalalayn/${surahNumber}/${ayahNumber}.json`,
-        { signal: controller.signal }
-      );
-      if (res.ok) {
-        const data = (await res.json()) as { text?: string };
-        rawHtml = data.text ? normalizePlainTextToHtml(data.text) : '';
-      }
-    }
+  // 3. Live API fetch with timeout, falling back across sources in the same language
+  const fallbackChain: TafsirSourceMeta[] = [meta];
+  TAFSIR_SOURCES.filter((src) => src.id !== meta.id && src.language === meta.language).forEach((src) => fallbackChain.push(src));
+  TAFSIR_SOURCES.filter((src) => src.language === 'bn' && !fallbackChain.some((f) => f.id === src.id)).forEach((src) => fallbackChain.push(src));
+  TAFSIR_SOURCES.filter((src) => src.language === 'en' && !fallbackChain.some((f) => f.id === src.id)).forEach((src) => fallbackChain.push(src));
 
-    if (rawHtml) {
-      const sanitized = sanitizeRichHtml(rawHtml);
-      if (stripTags(sanitized).length > 0) {
-        const entry: TafsirLoadResult = {
-          tafsirId: meta.id,
-          surahNumber,
-          ayahNumber,
-          html: sanitized,
-          plainText: stripTags(sanitized),
-          source: 'live_api',
-          sourceNoteBn: `${meta.nameBn} (${meta.authorBn}) · ${meta.languageLabelBn}`,
-          sourceNoteEn: `${meta.nameEn} · ${meta.languageLabelEn}`,
-        };
-        writeToCache(key, entry);
-        return entry;
-      }
-    }
-  } catch {
-    // Fall through to bundled Bengali fallback
-  } finally {
-    window.clearTimeout(timer);
+  for (const candidate of fallbackChain) {
+    const html = await fetchTafsirHtml(candidate, surahNumber, ayahNumber);
+    if (!html) continue;
+    const sanitized = sanitizeRichHtml(html);
+    if (stripTags(sanitized).length === 0) continue;
+    const switched = candidate.id !== meta.id;
+    const entry: TafsirLoadResult = {
+      tafsirId: candidate.id,
+      surahNumber,
+      ayahNumber,
+      html: sanitized,
+      plainText: stripTags(sanitized),
+      source: 'live_api',
+      sourceNoteBn: switched
+        ? `${candidate.nameBn} (${candidate.authorBn}) · ${candidate.languageLabelBn} — ${meta.nameBn}-এ এই আয়াতের টেক্সট পাওয়া যায়নি, তাই স্বয়ংক্রিয়ভাবে দেখানো হচ্ছে`
+        : `${candidate.nameBn} (${candidate.authorBn}) · ${candidate.languageLabelBn}`,
+      sourceNoteEn: switched
+        ? `${candidate.nameEn} · ${candidate.languageLabelEn} — no text in ${meta.nameEn} for this ayah, showing this edition instead`
+        : `${candidate.nameEn} · ${candidate.languageLabelEn}`,
+    };
+    writeToCache(cacheKey(surahNumber, ayahNumber, candidate.id), entry);
+    return entry;
   }
 
   // 4. Clean Bengali fallback when offline or verse commentary is unavailable

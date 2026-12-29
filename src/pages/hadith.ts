@@ -3,6 +3,8 @@ import { escapeHtml, t } from '../core/i18n';
 import { getState, isBookmarked, recordVisit, toggleBookmark } from '../core/store';
 import { DAILY_SUNNAHS, HADITH_META_EXT, HADITH_TOPICS } from '../data/duaExtendedData';
 import { HADITH_COLLECTIONS, HADITH_ITEMS } from '../data/duaHadithData';
+import { FULL_COLLECTIONS } from '../core/hadithApi';
+import { renderFullHadithBrowser } from './hadithFull';
 import type { Language } from '../types';
 
 let hadithQuery = '';
@@ -11,12 +13,17 @@ let hadithTab: 'hadith' | 'sunnah' = 'hadith';
 
 export function renderHadithPage(collectionSlug: string | undefined, lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   const activeCol = collectionSlug ? HADITH_COLLECTIONS.find((c) => c.slug === collectionSlug) : undefined;
-  if (activeCol) {
-    recordVisit(`/hadith/${activeCol.slug}`, activeCol.titleBn, activeCol.titleEn);
+  const fullCol = collectionSlug ? FULL_COLLECTIONS.find((c) => c.slug === collectionSlug) : undefined;
+  const colTitleBn = activeCol?.titleBn ?? fullCol?.titleBn ?? '';
+  const colTitleEn = activeCol?.titleEn ?? fullCol?.titleEn ?? '';
+  const colDescBn = activeCol?.descriptionBn ?? fullCol?.descriptionBn ?? '';
+  const colDescEn = activeCol?.descriptionEn ?? fullCol?.descriptionEn ?? '';
+  if (collectionSlug) {
+    recordVisit(`/hadith/${collectionSlug}`, colTitleBn, colTitleEn);
   }
 
   const list = HADITH_ITEMS.filter((h) => {
-    if (activeCol && h.collection !== activeCol.slug) return false;
+    if (collectionSlug && h.collection !== collectionSlug) return false;
     const ext = HADITH_META_EXT[h.id];
     if (hadithTopic !== 'all' && ext?.topic !== hadithTopic) return false;
     if (!hadithQuery.trim()) return true;
@@ -35,11 +42,11 @@ export function renderHadithPage(collectionSlug: string | undefined, lang: Langu
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          ${activeCol ? `<a href="/hadith" class="inline-flex items-center gap-1 text-sm text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] mb-3">${icons.chevronLeft} ${t(lang, 'সব হাদিস গ্রন্থ', 'All collections')}</a>` : ''}
+          ${collectionSlug ? `<a href="/hadith" class="inline-flex items-center gap-1 text-sm text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] mb-3">${icons.chevronLeft} ${t(lang, 'সব হাদিস গ্রন্থ', 'All collections')}</a>` : ''}
           <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'যাচাইকৃত সূত্র, ব্যাখ্যা ও দৈনন্দিন সুন্নাহ', 'Verified Sources, Explanations & Daily Sunnahs')}</p>
-          <h1 class="text-3xl font-bold mt-1">${activeCol ? (lang === 'bn' ? activeCol.titleBn : activeCol.titleEn) : t(lang, 'হাদিস শিক্ষা ও সুন্নাহ', 'Hadith Library & Sunnah')}</h1>
+          <h1 class="text-3xl font-bold mt-1">${collectionSlug ? (lang === 'bn' ? colTitleBn : colTitleEn) : t(lang, 'হাদিস শিক্ষা ও সুন্নাহ', 'Hadith Library & Sunnah')}</h1>
           <p class="text-sm text-[var(--np-text-secondary)] mt-2 max-w-2xl">
-            ${activeCol ? (lang === 'bn' ? activeCol.descriptionBn : activeCol.descriptionEn) : t(lang, 'বিষয়ভিত্তিক নির্বাচিত হাদিস, সহজ বাংলা ব্যাখ্যা, গ্রন্থ ও সূত্র এবং দৈনন্দিন জীবনের প্রসিদ্ধ সুন্নাহসমূহ।', 'Topic-filtered authentic Hadith with concise Bengali explanations, source references, and everyday Prophetic Sunnahs.')}
+            ${collectionSlug ? (lang === 'bn' ? colDescBn : colDescEn) : t(lang, 'বিষয়ভিত্তিক নির্বাচিত হাদিস, সহজ বাংলা ব্যাখ্যা, গ্রন্থ ও সূত্র এবং দৈনন্দিন জীবনের প্রসিদ্ধ সুন্নাহসমূহ।', 'Topic-filtered authentic Hadith with concise Bengali explanations, source references, and everyday Prophetic Sunnahs.')}
           </p>
         </div>
         <div class="inline-flex p-1 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] self-start shrink-0">
@@ -66,17 +73,32 @@ export function renderHadithPage(collectionSlug: string | undefined, lang: Langu
             </section>`
           : `
             ${
-              !activeCol
-                ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    ${HADITH_COLLECTIONS.map(
+              !collectionSlug
+                ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${FULL_COLLECTIONS.map(
                       (c) => `
                       <a href="/hadith/${c.slug}" class="np-surface rounded-xl p-5 hover:border-[var(--np-primary)] transition-colors block">
-                        <h2 class="text-lg font-bold">${lang === 'bn' ? c.titleBn : c.titleEn}</h2>
-                        <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${lang === 'bn' ? c.compilerBn : c.compilerEn}</p>
+                        <div class="flex items-start justify-between gap-2">
+                          <h2 class="text-lg font-bold">${lang === 'bn' ? c.titleBn : c.titleEn}</h2>
+                          ${HADITH_COLLECTIONS.some((h) => h.slug === c.slug) ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--np-primary-soft)] text-[var(--np-primary)] shrink-0">${t(lang, 'নির্বাচিত+পূর্ণ', 'Curated+Full')}</span>` : ''}
+                        </div>
+                        <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${lang === 'bn' ? c.authorBn : c.authorEn}</p>
                         <p class="text-sm text-[var(--np-text-secondary)] mt-3">${lang === 'bn' ? c.descriptionBn : c.descriptionEn}</p>
+                        <p class="mt-3 text-[11px] text-[var(--np-text-muted)]">${t(lang, `${c.languages.length}টি ভাষায়`, `In ${c.languages.length} languages`)}</p>
                       </a>
                     `
                     ).join('')}
+                  </div>`
+                : ''
+            }
+
+            ${fullCol ? renderFullHadithBrowser(fullCol.slug, lang).html : ''}
+
+            ${
+              fullCol
+                ? `<div class="pt-2">
+                    <h2 class="text-lg font-bold">${t(lang, 'নির্বাচিত হাদিস ও সহজ ব্যাখ্যা', 'Curated narrations with explanations')}</h2>
+                    <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(lang, 'বিষয়ভিত্তিক বাছাই করা হাদিস, বাংলা ব্যাখ্যা ও মান উল্লেখসহ।', 'Topic-filtered selections with Bengali explanations and gradings.')}</p>
                   </div>`
                 : ''
             }
@@ -147,6 +169,8 @@ export function renderHadithPage(collectionSlug: string | undefined, lang: Langu
   return {
     html,
     mount(el: HTMLElement) {
+      const fullPage = fullCol ? renderFullHadithBrowser(fullCol.slug, getState().prefs.language) : null;
+      const cleanupFull = fullPage ? fullPage.mount(el) : undefined;
       const rerender = (focusSearch = false) => {
         const next = renderHadithPage(collectionSlug, getState().prefs.language);
         el.innerHTML = next.html;
@@ -200,6 +224,7 @@ export function renderHadithPage(collectionSlug: string | undefined, lang: Langu
       return () => {
         inp?.removeEventListener('input', onInput);
         el.removeEventListener('click', onClick);
+        cleanupFull?.();
       };
     },
   };

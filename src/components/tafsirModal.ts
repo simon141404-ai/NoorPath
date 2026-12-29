@@ -1,13 +1,14 @@
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
 import { getState, isBookmarked, toggleBookmark } from '../core/store';
-import { loadTafsir, TAFSIR_SOURCES, type TafsirLoadResult } from '../core/tafsirService';
+import { loadTafsir, TAFSIR_LANGUAGES, TAFSIR_SOURCES, type TafsirLanguage, type TafsirLoadResult } from '../core/tafsirService';
 import type { AyahItem, BundledSurah } from '../types';
 import { icons } from './icons';
 import { copyToClipboard } from './toast';
 
 const MODAL_ID = 'np-tafsir-drawer';
 let activeTafsirId = TAFSIR_SOURCES[0].id;
+let activeTafsirLang: TafsirLanguage = TAFSIR_SOURCES[0].language;
 let drawerFontSize = 16;
 let currentEscHandler: ((e: KeyboardEvent) => void) | null = null;
 
@@ -52,24 +53,48 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
 
   const lang = getState().prefs.language;
 
+  const sourcesForLang = (code: TafsirLanguage) => TAFSIR_SOURCES.filter((src) => src.language === code);
+
+  const renderSourceOptions = (): string =>
+    sourcesForLang(activeTafsirLang)
+      .map((src) => `<option value="${src.id}" ${src.id === activeTafsirId ? 'selected' : ''}>${escapeHtml(lang === 'bn' ? src.nameBn : src.nameEn)} (${escapeHtml(lang === 'bn' ? src.languageLabelBn : src.languageLabelEn)})</option>`)
+      .join('');
+
+  const renderTabs = (): string =>
+    sourcesForLang(activeTafsirLang)
+      .map(
+        (src) => `<button
+            type="button"
+            role="tab"
+            aria-selected="${src.id === activeTafsirId ? 'true' : 'false'}"
+            data-tafsir-tab="${src.id}"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
+              src.id === activeTafsirId
+                ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border-[var(--np-primary)]'
+                : 'bg-[var(--np-surface)] text-[var(--np-text-secondary)] border-[var(--np-border)] hover:border-[var(--np-primary)]'
+            }"
+          >${escapeHtml(lang === 'bn' ? src.nameBn : src.nameEn)}</button>`
+      )
+      .join('');
+
   const getAyah = (num: number): AyahItem | undefined =>
     surah.ayahs.find((a) => a.numberInSurah === num);
 
   const wrapper = document.createElement('div');
   wrapper.id = MODAL_ID;
-  wrapper.className = 'fixed inset-0 z-[80] flex justify-end bg-black/55 backdrop-blur-[2px]';
+  wrapper.className = 'fixed inset-0 z-[80] flex items-center justify-center sm:p-6 bg-black/55 backdrop-blur-[2px]';
   wrapper.setAttribute('role', 'dialog');
   wrapper.setAttribute('aria-modal', 'true');
   wrapper.setAttribute('aria-labelledby', 'np-tafsir-title');
 
   wrapper.innerHTML = `
-    <div data-tafsir-backdrop class="flex-1 hidden sm:block"></div>
-    <div class="w-full sm:max-w-2xl h-full bg-[var(--np-surface)] border-l border-[var(--np-border)] shadow-2xl flex flex-col">
+    <div data-tafsir-backdrop class="absolute inset-0"></div>
+    <div class="relative w-full sm:max-w-3xl h-full sm:h-auto sm:max-h-[88vh] bg-[var(--np-surface)] sm:border border-[var(--np-border)] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
       <!-- Drawer Header -->
       <div class="px-5 py-4 border-b border-[var(--np-border)] flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <p class="text-[11px] font-semibold text-[var(--np-gold)]">
-            ${t(lang, 'তাফসির পাঠক (একাধিক তাফসির)', 'Multi-Tafsir Reader')}
+            ${t(lang, 'তাফসির পাঠক (একাধিক ভাষা ও তাফসির)', 'Multi-Tafsir & Multi-Language Reader')}
           </p>
           <h2 id="np-tafsir-title" class="text-base sm:text-lg font-bold text-[var(--np-text)] truncate">
             ${lang === 'bn' ? `সূরা ${surah.meta.nameBn}` : `Surah ${surah.meta.nameEn}`} ·
@@ -87,30 +112,32 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
 
       <!-- Tafsir Switcher Dropdown + Tabs -->
       <div class="px-5 py-3 border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/50 space-y-2.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="${t(lang, 'তাফসিরের ভাষা', 'Tafsir language')}">
+          <span class="text-xs font-semibold text-[var(--np-text-secondary)] mr-0.5">${t(lang, 'ভাষা:', 'Language:')}</span>
+          ${TAFSIR_LANGUAGES.map((l) => {
+            const active = l.code === activeTafsirLang;
+            return `<button
+              type="button"
+              data-tafsir-lang="${l.code}"
+              aria-pressed="${active ? 'true' : 'false'}"
+              class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                active
+                  ? 'bg-[var(--np-gold)] text-white border-[var(--np-gold)]'
+                  : 'bg-[var(--np-surface)] text-[var(--np-text-secondary)] border-[var(--np-border)] hover:border-[var(--np-gold)]'
+              }"
+            >${escapeHtml(lang === 'bn' ? l.labelBn : l.labelEn)} <span class="opacity-70">${escapeHtml(l.nativeLabel)}</span></button>`;
+          }).join('')}
+        </div>
         <div class="flex items-center gap-2">
           <label for="tafsir-source-select" class="text-xs font-semibold text-[var(--np-text-secondary)] whitespace-nowrap">
             ${t(lang, 'তাফসির নির্বাচন:', 'Tafsir:')}
           </label>
           <select id="tafsir-source-select" class="flex-1 h-9 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border-strong)] text-xs sm:text-sm font-medium text-[var(--np-text)]">
-            ${TAFSIR_SOURCES.map(
-              (src) => `<option value="${src.id}" ${src.id === activeTafsirId ? 'selected' : ''}>${escapeHtml(src.nameBn)} (${escapeHtml(src.languageLabelBn)})</option>`
-            ).join('')}
+            ${renderSourceOptions()}
           </select>
         </div>
-        <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Tafsir editions">
-          ${TAFSIR_SOURCES.map(
-            (src) => `<button
-              type="button"
-              role="tab"
-              aria-selected="${src.id === activeTafsirId ? 'true' : 'false'}"
-              data-tafsir-tab="${src.id}"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
-                src.id === activeTafsirId
-                  ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border-[var(--np-primary)]'
-                  : 'bg-[var(--np-surface)] text-[var(--np-text-secondary)] border-[var(--np-border)] hover:border-[var(--np-primary)]'
-              }"
-            >${escapeHtml(src.nameBn)}</button>`
-          ).join('')}
+        <div id="tafsir-tabs" class="flex flex-wrap gap-1.5" role="tablist" aria-label="Tafsir editions">
+          ${renderTabs()}
         </div>
       </div>
 
@@ -230,6 +257,10 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
           ? 'text-xs font-medium text-[var(--np-gold)]'
           : 'text-xs font-medium text-[var(--np-text-muted)]';
 
+    const activeLangMeta = TAFSIR_LANGUAGES.find((l) => l.code === activeTafsirLang);
+    bodyEl.dir = activeLangMeta?.dir === 'rtl' ? 'rtl' : 'ltr';
+    if (bodyEl.dir === 'rtl') bodyEl.classList.add('text-right', 'np-rtl-script');
+    else bodyEl.classList.remove('text-right', 'np-rtl-script');
     bodyEl.innerHTML = res.html;
     // Polish typography of sanitized HTML tags cleanly
     bodyEl.querySelectorAll('h2, h3, h4').forEach((h) => {
@@ -289,6 +320,31 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
 
     if (target.closest('[data-tafsir-close]') || target.hasAttribute('data-tafsir-backdrop')) {
       closeTafsirModal();
+      return;
+    }
+
+    const langBtn = target.closest('[data-tafsir-lang]') as HTMLElement | null;
+    if (langBtn?.dataset.tafsirLang) {
+      const code = langBtn.dataset.tafsirLang as TafsirLanguage;
+      if (code !== activeTafsirLang) {
+        activeTafsirLang = code;
+        const firstOfLang = TAFSIR_SOURCES.find((src) => src.language === code);
+        if (firstOfLang) activeTafsirId = firstOfLang.id;
+        wrapper.querySelectorAll('[data-tafsir-lang]').forEach((chip) => {
+          const elChip = chip as HTMLElement;
+          const isActive = elChip.dataset.tafsirLang === code;
+          elChip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+          elChip.className = `px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+            isActive
+              ? 'bg-[var(--np-gold)] text-white border-[var(--np-gold)]'
+              : 'bg-[var(--np-surface)] text-[var(--np-text-secondary)] border-[var(--np-border)] hover:border-[var(--np-gold)]'
+          }`;
+        });
+        selectEl.innerHTML = renderSourceOptions();
+        const tabsEl = wrapper.querySelector('#tafsir-tabs');
+        if (tabsEl) tabsEl.innerHTML = renderTabs();
+        fetchAndShow();
+      }
       return;
     }
 

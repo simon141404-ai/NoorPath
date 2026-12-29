@@ -1,5 +1,5 @@
 import { BANGLADESH_CITIES, BRAND } from '../constants';
-import { getActiveReciter, getAudioState, nextAyah, prevAyah, setRepeatTimes, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
+import { getActiveReciter, getAudioState, nextAyah, prevAyah, seekAudioRatio, setRepeatTimes, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
 import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } from '../core/calculations';
 import { getAuthState } from '../core/auth';
 import { getCmsConfig } from '../core/cmsStore';
@@ -408,6 +408,13 @@ export function renderFooter(_lang: Language): string {
   `;
 }
 
+function formatClock(totalSeconds: number): string {
+  const safe = Number.isFinite(totalSeconds) && totalSeconds > 0 ? Math.floor(totalSeconds) : 0;
+  const m = Math.floor(safe / 60);
+  const sec = safe % 60;
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+
 export function renderAudioDock(lang: Language): string {
   const audio = getAudioState();
   if (!audio.surahNumber) return '';
@@ -426,23 +433,41 @@ export function renderAudioDock(lang: Language): string {
       )
     : `${lang === 'bn' ? reciter.nameBn : reciter.nameEn} · ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(audio.ayahNumber, lang)} / ${localizeNumber(audio.totalAyahs, lang)}`;
   return `
-    <div id="np-audio-dock" class="fixed bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(600px,94vw)] np-surface rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg border border-[var(--np-primary)]/25">
-      <a href="/quran/${audio.surahNumber}" class="min-w-0 group">
-        <div class="text-sm font-semibold truncate text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">${displayTitle}</div>
-        <div class="text-xs truncate ${audio.error ? 'text-[var(--np-gold)]' : 'text-[var(--np-text-muted)]'}">
-          ${errorText}
+    <div id="np-audio-dock" class="fixed bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(640px,94vw)] np-surface rounded-xl px-4 py-2.5 shadow-lg border border-[var(--np-primary)]/25">
+      <div class="flex items-center justify-between gap-3">
+        <a href="/quran/${audio.surahNumber}" class="min-w-0 group">
+          <div class="text-sm font-semibold truncate text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">${displayTitle}</div>
+          <div class="text-xs truncate ${audio.error ? 'text-[var(--np-gold)]' : 'text-[var(--np-text-muted)]'}">
+            ${errorText}
+          </div>
+        </a>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" data-audio="prev" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পূর্ববর্তী আয়াত', 'Previous ayah')}">${icons.chevronLeft}</button>
+          <button type="button" data-audio="toggle" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg np-btn-primary" aria-label="${audio.playing ? t(lang, 'বিরতি', 'Pause') : t(lang, 'চালান', 'Play')}">${audio.playing ? icons.pause : icons.play}</button>
+          <button type="button" data-audio="next" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরবর্তী আয়াত', 'Next ayah')}">${icons.chevronRight}</button>
+          <button type="button" data-audio="repeat" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg ${audio.repeat ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]'}" aria-label="${t(lang, 'পুনরাবৃত্তি', 'Repeat ayah')}">${icons.repeat}</button>
+          <label class="sr-only" for="np-audio-repeat-times">${t(lang, 'আয়াত কতবার পুনরাবৃত্তি', 'Repeat ayah times')}</label>
+          <select id="np-audio-repeat-times" data-audio-repeat-times class="h-8 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] text-[11px] font-semibold px-1 text-[var(--np-text-secondary)]" aria-label="${t(lang, 'পুনরাবৃত্তি সংখ্যা', 'Repeat count')}">
+            ${[0, 2, 3, 5, 10].map((n) => `<option value="${n}" ${audio.repeatTimes === n ? 'selected' : ''}>${n === 0 ? t(lang, '১×', '1×') : `×${localizeNumber(n, lang)}`}</option>`).join('')}
+          </select>
+          <button type="button" data-audio="stop" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close player')}">${icons.close}</button>
         </div>
-      </a>
-      <div class="flex items-center gap-1 shrink-0">
-        <button type="button" data-audio="prev" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পূর্ববর্তী আয়াত', 'Previous ayah')}">${icons.chevronLeft}</button>
-        <button type="button" data-audio="toggle" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg np-btn-primary" aria-label="${audio.playing ? t(lang, 'বিরতি', 'Pause') : t(lang, 'চালান', 'Play')}">${audio.playing ? icons.pause : icons.play}</button>
-        <button type="button" data-audio="next" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরবর্তী আয়াত', 'Next ayah')}">${icons.chevronRight}</button>
-        <button type="button" data-audio="repeat" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg ${audio.repeat ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]'}" aria-label="${t(lang, 'পুনরাবৃত্তি', 'Repeat ayah')}">${icons.repeat}</button>
-        <label class="sr-only" for="np-audio-repeat-times">${t(lang, 'আয়াত কতবার পুনরাবৃত্তি', 'Repeat ayah times')}</label>
-        <select id="np-audio-repeat-times" data-audio-repeat-times class="h-8 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] text-[11px] font-semibold px-1 text-[var(--np-text-secondary)]" aria-label="${t(lang, 'পুনরাবৃত্তি সংখ্যা', 'Repeat count')}">
-          ${[0, 2, 3, 5, 10].map((n) => `<option value="${n}" ${audio.repeatTimes === n ? 'selected' : ''}>${n === 0 ? t(lang, '১×', '1×') : `×${localizeNumber(n, lang)}`}</option>`).join('')}
-        </select>
-        <button type="button" data-audio="stop" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close player')}">${icons.close}</button>
+      </div>
+      <div class="mt-2 flex items-center gap-2.5">
+        <span data-audio-elapsed class="text-[10px] tabular-nums text-[var(--np-text-muted)] w-9 text-right shrink-0">${formatClock(audio.currentTime)}</span>
+        <label class="sr-only" for="np-audio-seek">${t(lang, 'তেলাওয়াতের অগ্রগতি', 'Recitation progress')}</label>
+        <input
+          id="np-audio-seek"
+          data-audio-seek
+          type="range"
+          min="0"
+          max="1000"
+          value="${audio.duration > 0 ? Math.round((audio.currentTime / audio.duration) * 1000) : 0}"
+          step="1"
+          class="np-audio-seek flex-1"
+          aria-valuetext="${formatClock(audio.currentTime)} / ${formatClock(audio.duration)}"
+        />
+        <span data-audio-duration class="text-[10px] tabular-nums text-[var(--np-text-muted)] w-9 shrink-0">${formatClock(audio.duration)}</span>
       </div>
     </div>
   `;
@@ -549,6 +574,12 @@ export function bindShellActions(root: HTMLElement) {
       if (cmd === 'repeat') toggleRepeat();
       if (cmd === 'stop') stopAudio();
     }
+  });
+
+  root.addEventListener('input', (e) => {
+    const seek = (e.target as HTMLElement | null)?.closest('[data-audio-seek]') as HTMLInputElement | null;
+    if (!seek) return;
+    seekAudioRatio(Number(seek.value) / 1000);
   });
 
   root.addEventListener('change', (e) => {

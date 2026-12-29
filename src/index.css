@@ -398,3 +398,63 @@ body.np-focus-mode [data-rdr-body] h3 {
 .np-ayah-revealed .np-memorize-hidden {
   filter: none;
 }
+
+/* Audio recitation progress line (seek) */
+.np-audio-seek {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 14px;
+  background: transparent;
+  cursor: pointer;
+}
+.np-audio-seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--np-primary) var(--np-seek-pct, 0%),
+    var(--np-surface-soft) var(--np-seek-pct, 0%)
+  );
+}
+.np-audio-seek::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--np-primary) var(--np-seek-pct, 0%),
+    var(--np-surface-soft) var(--np-seek-pct, 0%)
+  );
+}
+.np-audio-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -4px;
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: var(--np-primary);
+  border: 2px solid var(--np-surface);
+  box-shadow: 0 0 0 1px var(--np-primary);
+}
+.np-audio-seek::-moz-range-thumb {
+  height: 12px;
+  width: 12px;
+  border: 2px solid var(--np-surface);
+  border-radius: 9999px;
+  background: var(--np-primary);
+}
+.np-audio-seek:focus-visible {
+  outline: 2px solid var(--np-primary);
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
+
+/* Arabic-script tafsir editions (Urdu, Arabic, Kurdish) need an Arabic-capable font stack */
+.np-rtl-script {
+  font-family: 'Noto Naskh Arabic', 'Amiri', 'Traditional Arabic', 'Noto Sans Arabic', serif;
+  line-height: 2.05;
+}
+
+/* Hadith body text: keep the UI font but fall back to Arabic glyphs for ﷺ and Quranic quotes */
+.np-hadith-text {
+  font-family: 'Plus Jakarta Sans', 'Hind Siliguri', 'Noto Sans Bengali', 'Noto Naskh Arabic', 'Amiri', serif;
+}

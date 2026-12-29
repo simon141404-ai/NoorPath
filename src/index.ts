@@ -227,6 +227,25 @@ function renderApp() {
   }
 }
 
+function paintDockProgress(dock: HTMLElement, currentTime: number, duration: number) {
+  const pct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const seek = dock.querySelector('[data-audio-seek]') as HTMLInputElement | null;
+  if (seek && document.activeElement !== seek) {
+    seek.value = String(Math.round(pct * 10));
+    seek.style.setProperty('--np-seek-pct', `${pct}%`);
+    seek.setAttribute('aria-valuetext', `${formatClock(currentTime)} / ${formatClock(duration)}`);
+  }
+  const elapsed = dock.querySelector('[data-audio-elapsed]');
+  if (elapsed) elapsed.textContent = formatClock(currentTime);
+  const total = dock.querySelector('[data-audio-duration]');
+  if (total) total.textContent = formatClock(duration);
+}
+
+function formatClock(totalSeconds: number): string {
+  const safe = Number.isFinite(totalSeconds) && totalSeconds > 0 ? Math.floor(totalSeconds) : 0;
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const isProd = Boolean((import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD);
@@ -280,14 +299,24 @@ document.addEventListener('DOMContentLoaded', () => {
   subscribeAdminAuth(() => renderApp());
   subscribeAuth(() => renderApp());
   initAuth();
-  subscribeAudio(() => {
+  subscribeAudio((audio) => {
     const root = document.getElementById('app');
     if (!root) return;
     const oldDock = root.querySelector('#np-audio-dock');
+    const dockKey = `${audio.surahNumber}:${audio.ayahNumber}:${audio.playing}:${audio.repeat}:${audio.repeatTimes}:${Boolean(audio.error)}`;
+    if (oldDock && oldDock.getAttribute('data-dock-key') === dockKey) {
+      paintDockProgress(oldDock as HTMLElement, audio.currentTime, audio.duration);
+      return;
+    }
     const html = renderAudioDock(getState().prefs.language);
     if (oldDock) oldDock.remove();
     if (html) {
       root.firstElementChild?.insertAdjacentHTML('beforeend', html);
+      const fresh = root.querySelector('#np-audio-dock') as HTMLElement | null;
+      if (fresh) {
+        fresh.setAttribute('data-dock-key', dockKey);
+        paintDockProgress(fresh, audio.currentTime, audio.duration);
+      }
     }
   });
 

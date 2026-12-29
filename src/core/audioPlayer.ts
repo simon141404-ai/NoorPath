@@ -27,6 +27,8 @@ export interface AudioState {
   totalAyahs: number;
   title: string;
   error: string | null;
+  currentTime: number;
+  duration: number;
 }
 
 type AudioListener = (state: AudioState) => void;
@@ -45,9 +47,19 @@ let current: AudioState = {
   totalAyahs: 0,
   title: '',
   error: null,
+  currentTime: 0,
+  duration: 0,
 };
 
 function notify() {
+  listeners.forEach((fn) => fn({ ...current }));
+}
+
+let lastProgressNotify = 0;
+function notifyProgress() {
+  const now = Date.now();
+  if (now - lastProgressNotify < 250) return;
+  lastProgressNotify = now;
   listeners.forEach((fn) => fn({ ...current }));
 }
 
@@ -112,6 +124,22 @@ function ensureEl(): HTMLAudioElement {
         notify();
       }
     });
+    audioEl.addEventListener('timeupdate', () => {
+      const el = audioEl;
+      if (!el) return;
+      current = {
+        ...current,
+        currentTime: el.currentTime || 0,
+        duration: Number.isFinite(el.duration) ? el.duration : current.duration,
+      };
+      notifyProgress();
+    });
+    audioEl.addEventListener('loadedmetadata', () => {
+      const el = audioEl;
+      if (!el) return;
+      current = { ...current, duration: Number.isFinite(el.duration) ? el.duration : 0 };
+      notifyProgress();
+    });
     audioEl.addEventListener('error', () => {
       current = {
         ...current,
@@ -137,6 +165,8 @@ export function playAyah(surahNumber: number, ayahNumber: number, totalAyahs: nu
     error: null,
     playing: true,
     repeatsLeft: movedToNewAyah ? 0 : current.repeatsLeft,
+    currentTime: 0,
+    duration: movedToNewAyah ? 0 : current.duration,
   };
   el.src = url;
   el.play().catch(() => {
@@ -198,6 +228,24 @@ export function stopAudio() {
     ayahNumber: 0,
     title: '',
     error: null,
+    currentTime: 0,
+    duration: 0,
   };
   notify();
+}
+
+/** Seeks the current recitation to an absolute position in seconds. */
+export function seekAudio(seconds: number) {
+  if (!audioEl || !current.surahNumber) return;
+  const max = Number.isFinite(audioEl.duration) ? audioEl.duration : 0;
+  const next = Math.max(0, max > 0 ? Math.min(seconds, max) : seconds);
+  audioEl.currentTime = next;
+  current = { ...current, currentTime: next };
+  notify();
+}
+
+/** Seeks by a 0..1 ratio of the track (used by the progress slider). */
+export function seekAudioRatio(ratio: number) {
+  if (!audioEl || !Number.isFinite(audioEl.duration)) return;
+  seekAudio(audioEl.duration * Math.max(0, Math.min(1, ratio)));
 }

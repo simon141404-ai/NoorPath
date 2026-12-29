@@ -27,7 +27,7 @@ import {
   toggleIslamicReminder,
   updatePrefs,
 } from '../core/store';
-import { getBanglaDate, ISLAMIC_MILESTONES, ISLAMIC_MONTHS } from '../data/islamicCalendarData';
+import { getBanglaDate, ISLAMIC_MILESTONES, ISLAMIC_MONTHS, WEEKDAYS } from '../data/islamicCalendarData';
 import { ISLAMIC_EVENTS } from '../data/pilgrimageCalendarData';
 import { RAMADAN_RULES_GUIDE, ZAKAT_EDUCATION } from '../data/qurbaniData';
 import { mountQibla3D, type Qibla3DHandle } from '../components/qibla3d';
@@ -816,19 +816,58 @@ export function renderCalendarPage(lang: Language, isRamadanFocus = false): { ht
       </section>
 
       <section class="np-surface rounded-2xl p-6 space-y-4">
-        <h2 class="text-lg font-bold">${t(lang, '১২টি হিজরি মাসের পরিচিতি', 'The 12 Islamic Months')}</h2>
+        <div>
+          <h2 class="text-lg font-bold">${t(lang, '১২টি হিজরি মাসের নাম — আরবি · বাংলা · ইংরেজি', 'The 12 Islamic Months — Arabic · Bengali · English')}</h2>
+          <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(lang, 'প্রতিটি মাসের আরবি নাম, বাংলা ও ইংরেজি উচ্চারণ এবং নামের অর্থসহ।', 'Each month with its Arabic name, Bengali and English transliteration, and literal meaning.')}</p>
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           ${ISLAMIC_MONTHS.map(
-            (mo) => `<article class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-4 space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(mo.number, lang)}. ${escapeHtml(lang === 'bn' ? mo.bn : mo.en)}</span>
-                <span class="font-arabic text-base text-[var(--np-gold)]" dir="rtl" lang="ar">${escapeHtml(mo.arabic)}</span>
+            (mo) => `<article class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-4 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="text-xs font-bold text-[var(--np-primary)] tabular-nums block">${localizeNumber(mo.number, lang)}. ${escapeHtml(mo.bn)}</span>
+                  <span class="text-[11px] text-[var(--np-text-muted)]">${escapeHtml(mo.en)}${mo.transliteration ? ` · ${escapeHtml(mo.transliteration)}` : ''}</span>
+                </div>
+                <span class="font-arabic text-xl text-[var(--np-gold)] shrink-0" dir="rtl" lang="ar">${escapeHtml(mo.arabic)}</span>
               </div>
+              ${mo.meaningBn ? `<p class="text-[11px] text-[var(--np-text-secondary)]"><strong>${t(lang, 'নামের অর্থ', 'Meaning of the name')}:</strong> ${escapeHtml(lang === 'bn' ? mo.meaningBn : (mo.meaningEn ?? ''))}</p>` : ''}
               ${mo.isSacred ? `<span class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--np-gold-soft)] text-[var(--np-gold)]">${t(lang, 'সম্মানিত মাস (আশহুরে হুরুম)', 'Sacred Month')}</span>` : ''}
               <p class="text-xs text-[var(--np-text)] leading-relaxed">${escapeHtml(lang === 'bn' ? mo.summaryBn : mo.summaryEn)}</p>
               <p class="text-[11px] text-[var(--np-text-muted)] leading-snug">${escapeHtml(mo.significanceBn)}</p>
             </article>`
           ).join('')}
+        </div>
+      </section>
+
+      <section class="np-surface rounded-2xl p-6 space-y-4">
+        <div>
+          <h2 class="text-lg font-bold">${t(lang, 'সপ্তাহের ৭ দিনের নাম — আরবি · বাংলা · ইংরেজি', 'The Seven Days — Arabic · Bengali · English')}</h2>
+          <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(lang, 'ইসলামি সপ্তাহ শুরু হয় রবিবার থেকে; শুক্রবার সপ্তাহের সর্বোত্তম দিন।', 'The Islamic week begins on Sunday; Friday is the best day of the week.')}</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead>
+              <tr class="text-[11px] uppercase tracking-wide text-[var(--np-text-muted)] border-b border-[var(--np-border)]">
+                <th class="py-2 pr-3 font-semibold">${t(lang, 'বার', 'Day')}</th>
+                <th class="py-2 pr-3 font-semibold">${t(lang, 'আরবি', 'Arabic')}</th>
+                <th class="py-2 pr-3 font-semibold">${t(lang, 'ইংরেজি', 'English')}</th>
+                <th class="py-2 font-semibold">${t(lang, 'নামের অর্থ ও আমল', 'Meaning & practice')}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--np-border)]">
+              ${WEEKDAYS.map(
+                (d) => `<tr class="${d.index === 5 ? 'bg-[var(--np-gold-soft)]/40' : ''}">
+                  <td class="py-2.5 pr-3 font-semibold text-[var(--np-text)] whitespace-nowrap">${escapeHtml(d.bn)}${d.index === 5 ? ` <span class="text-[10px] font-bold text-[var(--np-gold)]">${t(lang, 'জুমা', 'Jumu‘ah')}</span>` : ''}</td>
+                  <td class="py-2.5 pr-3 whitespace-nowrap"><span class="font-arabic text-base text-[var(--np-primary)]" dir="rtl" lang="ar">${escapeHtml(d.arabic)}</span> <span class="text-[10px] text-[var(--np-text-muted)]">${escapeHtml(d.transliteration)}</span></td>
+                  <td class="py-2.5 pr-3 text-[var(--np-text-secondary)] whitespace-nowrap">${escapeHtml(d.en)}</td>
+                  <td class="py-2.5 text-[11px] text-[var(--np-text-secondary)] leading-relaxed">
+                    <span class="block">${escapeHtml(lang === 'bn' ? d.meaningBn : d.meaningEn)}</span>
+                    ${d.practiceBn ? `<span class="block text-[var(--np-text-muted)] mt-0.5">${escapeHtml(lang === 'bn' ? d.practiceBn : (d.practiceEn ?? ''))}</span>` : ''}
+                  </td>
+                </tr>`
+              ).join('')}
+            </tbody>
+          </table>
         </div>
       </section>
 

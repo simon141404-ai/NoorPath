@@ -10,11 +10,106 @@ export interface BanglaDateInfo {
   formattedEn: string;
 }
 
+export interface IslamicWeekday {
+  /** 0 = Sunday, matching Date.getDay() */
+  index: number;
+  bn: string;
+  en: string;
+  arabic: string;
+  transliteration: string;
+  /** Literal Arabic meaning of the day name. */
+  meaningBn: string;
+  meaningEn: string;
+  /** Recommended practice associated with the day, when there is one. */
+  practiceBn?: string;
+  practiceEn?: string;
+}
+
+/** Arabic, Bengali and English day names with the practice tied to each day. */
+export const WEEKDAYS: IslamicWeekday[] = [
+  {
+    index: 0,
+    bn: 'রবিবার',
+    en: 'Sunday',
+    arabic: 'الأَحَد',
+    transliteration: 'al-Ahad',
+    meaningBn: 'প্রথম / এক',
+    meaningEn: 'The first / one',
+    practiceBn: 'সপ্তাহের প্রথম দিন — নতুন সপ্তাহের নিয়ত ও পরিকল্পনা নবায়ন করুন।',
+    practiceEn: 'First day of the week — renew your intention and plan for the week.',
+  },
+  {
+    index: 1,
+    bn: 'সোমবার',
+    en: 'Monday',
+    arabic: 'الاِثْنَيْن',
+    transliteration: 'al-Ithnayn',
+    meaningBn: 'দ্বিতীয়',
+    meaningEn: 'The second',
+    practiceBn: 'রাসূলুল্লাহ ﷺ সোমবার নফল রোজা রাখতেন (সহিহ মুসলিম ১১৬২)।',
+    practiceEn: 'The Prophet ﷺ used to fast on Mondays (Sahih Muslim 1162).',
+  },
+  {
+    index: 2,
+    bn: 'মঙ্গলবার',
+    en: 'Tuesday',
+    arabic: 'الثُّلَاثَاء',
+    transliteration: 'ath-Thulatha',
+    meaningBn: 'তৃতীয়',
+    meaningEn: 'The third',
+  },
+  {
+    index: 3,
+    bn: 'বুধবার',
+    en: 'Wednesday',
+    arabic: 'الأَرْبِعَاء',
+    transliteration: 'al-Arbi‘a',
+    meaningBn: 'চতুর্থ',
+    meaningEn: 'The fourth',
+  },
+  {
+    index: 4,
+    bn: 'বৃহস্পতিবার',
+    en: 'Thursday',
+    arabic: 'الخَمِيس',
+    transliteration: 'al-Khamis',
+    meaningBn: 'পঞ্চম',
+    meaningEn: 'The fifth',
+    practiceBn: 'সোমবার ও বৃহস্পতিবার নফল রোজা রাখা সুন্নাহ (সহিহ মুসলিম ১১৬২)।',
+    practiceEn: 'Voluntary fasting on Mondays and Thursdays is Sunnah (Sahih Muslim 1162).',
+  },
+  {
+    index: 5,
+    bn: 'শুক্রবার',
+    en: 'Friday',
+    arabic: 'الجُمُعَة',
+    transliteration: "al-Jumu'ah",
+    meaningBn: 'সমাবেশ / একত্র হওয়ার দিন',
+    meaningEn: 'The day of gathering',
+    practiceBn: 'সপ্তাহের সেরা দিন — গোসল, উত্তম পোশাক, দ্রুত মসজিদে গমন, খুতবা মনোযোগে শোনা এবং সূরা কাহফ তিলাওয়াত (সহিহ বুখারি ৮৮৩, সহিহ মুসলিম ৮৫৭)।',
+    practiceEn: 'The best day of the week — bathe, wear your best clothes, go early, listen to the khutbah attentively, and recite Surah al-Kahf (Bukhari 883, Muslim 857).',
+  },
+  {
+    index: 6,
+    bn: 'শনিবার',
+    en: 'Saturday',
+    arabic: 'السَّبْت',
+    transliteration: 'as-Sabt',
+    meaningBn: 'বিশ্রাম',
+    meaningEn: 'Rest',
+    practiceBn: 'পূর্ববর্তী সপ্তাহের ইবাদত-জীবনের হিসাব নিয়ে পরবর্তী সপ্তাহের লক্ষ্য ঠিক করুন।',
+    practiceEn: 'Review the previous week’s worship and set goals for the next.',
+  },
+];
+
 export interface IslamicMonthInfo {
   number: number;
   arabic: string;
   bn: string;
   en: string;
+  transliteration?: string;
+  meaningBn?: string;
+  meaningEn?: string;
   summaryBn: string;
   summaryEn: string;
   significanceBn: string;
@@ -126,6 +221,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'مُحَرَّم',
     bn: 'মুহাররম',
     en: 'Muharram',
+    transliteration: 'মুহাররম',
+    meaningBn: 'নিষিদ্ধ / সম্মানিত',
+    meaningEn: 'Forbidden / sacred',
     isSacred: true,
     summaryBn: 'হিজরি বছরের প্রথম ও চারটি সম্মানিত মাসের একটি।',
     summaryEn: 'The first month of the Hijri year and one of the four sacred months.',
@@ -136,6 +234,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'صَفَر',
     bn: 'সফর',
     en: 'Safar',
+    transliteration: 'সফর',
+    meaningBn: 'শূন্য / ফাঁকা',
+    meaningEn: 'Empty',
     summaryBn: 'হিজরি বছরের দ্বিতীয় মাস। এ মাসে কোনো কুলক্ষণ বা অশুভ বিশ্বাস নেই।',
     summaryEn: 'The second Islamic month. There is no bad omen associated with Safar in Islam.',
     significanceBn: 'রাসূলুল্লাহ (সা.) স্পষ্ট করেছেন যে, ইসলামে সফর মাসে কোনো অশুভতা নেই (সহিহ বুখারি ৫৭০৭)।',
@@ -145,6 +246,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'رَبِيع الأَوَّل',
     bn: 'রবিউল আউয়াল',
     en: 'Rabi al-Awwal',
+    transliteration: 'রবিউল আউয়াল',
+    meaningBn: 'প্রথম বসন্ত',
+    meaningEn: 'The first spring',
     summaryBn: 'এ মাসে মহানবী হযরত মুহাম্মদ (সা.) জন্মগ্রহণ করেন, মদিনায় হিজরত করেন এবং ইন্তেকাল করেন।',
     summaryEn: 'The month of the birth, migration (Hijrah), and passing of Prophet Muhammad (peace be upon him).',
     significanceBn: 'নবীজির (সা.) সিরাত অধ্যয়ন, দরুদ পাঠ ও সুন্নাহ অনুসরণের মাধ্যমে তাঁর প্রতি ভালোবাসা প্রকাশ করা উত্তম।',
@@ -154,6 +258,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'رَبِيع الثَّانِي',
     bn: 'রবিউস সানি',
     en: 'Rabi al-Thani',
+    transliteration: 'রবিউস সানি',
+    meaningBn: 'দ্বিতীয় বসন্ত',
+    meaningEn: 'The second spring',
     summaryBn: 'হিজরি বছরের চতুর্থ মাস, বসন্তকালীন মাসগুলোর দ্বিতীয় অংশ।',
     summaryEn: 'The fourth month of the Islamic calendar.',
     significanceBn: 'সারা বছরের মতো এ মাসেও নিয়মিত ফরজ ইবাদত, আইয়ামে বিজের রোজা (১৩, ১৪, ১৫) ও সদকা অব্যাহত রাখা যায়।',
@@ -163,6 +270,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'جُمَادَى الأُولَى',
     bn: 'জুমাদাল উলা',
     en: 'Jumada al-Ula',
+    transliteration: 'জুমাদাল উলা',
+    meaningBn: 'প্রথম শুষ্কতা / জমাট',
+    meaningEn: 'The first freeze / dry season',
     summaryBn: 'হিজরি বছরের পঞ্চম মাস।',
     summaryEn: 'The fifth month of the Islamic calendar.',
     significanceBn: 'দৈনন্দিন নামাজ, কুরআন তিলাওয়াত ও দান-সদকার মাধ্যমে আত্মশুদ্ধির ধারাবাহিকতা বজায় রাখা।',
@@ -172,6 +282,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'جُمَادَى الآخِرَة',
     bn: 'জুমাদাল উখরা',
     en: 'Jumada al-Thani',
+    transliteration: 'জুমাদাল উখরা',
+    meaningBn: 'শেষ শুষ্কতা / জমাট',
+    meaningEn: 'The last freeze / dry season',
     summaryBn: 'হিজরি বছরের ষষ্ঠ মাস।',
     summaryEn: 'The sixth month of the Islamic calendar.',
     significanceBn: 'রজব ও রমজানের প্রস্তুতির আগে আত্মপর্যালোচনা ও কাজা রোজা থাকলে আদায়ের উপযুক্ত সময়।',
@@ -181,6 +294,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'رَجَب',
     bn: 'রজব',
     en: 'Rajab',
+    transliteration: 'রজব',
+    meaningBn: 'সম্মান ও শ্রদ্ধা',
+    meaningEn: 'Honour and reverence',
     isSacred: true,
     summaryBn: 'চারটি সম্মানিত (আশহুরে হুরুম) মাসের একটি; ঐতিহাসিকভাবে ইসরা ও মিরাজ এ মাসের সাথে সম্পৃক্ত বলে প্রসিদ্ধ।',
     summaryEn: 'One of the four sacred months; traditionally associated with the Night Journey (Isra and Miraj).',
@@ -191,6 +307,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'شَعْبَان',
     bn: 'শাবান',
     en: 'Sha’ban',
+    transliteration: 'শাবান',
+    meaningBn: 'শাখা-প্রশাখায় ছড়িয়ে পড়া',
+    meaningEn: 'Branching out / scattering',
     summaryBn: 'রমজানের পূর্ববর্তী প্রস্তুতির মাস। নবীজি (সা.) রমজানের বাইরে এ মাসে সবচেয়ে বেশি নফল রোজা রাখতেন।',
     summaryEn: 'The month preceding Ramadan. The Prophet (peace be upon him) fasted most in this month outside Ramadan.',
     significanceBn: 'সহিহ বুখারি (১৯৭০) অনুযায়ী রাসূলুল্লাহ (সা.) শাবানে অধিক রোজা রাখতেন যাতে রমজানের প্রস্তুতি হয়।',
@@ -200,6 +319,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'رَمَضَان',
     bn: 'রমজান',
     en: 'Ramadan',
+    transliteration: 'রমজান',
+    meaningBn: 'দগ্ধকারী তীব্র গরম',
+    meaningEn: 'Scorching heat',
     summaryBn: 'আল-কুরআন নাযিলের মাস, ফরজ সিয়াম, তারাবিহ, এতেকাফ ও লাইলাতুল কদরের মহিমান্বিত মাস।',
     summaryEn: 'The blessed month of obligatory fasting, revelation of the Quran, Tarawih, and Laylatul Qadr.',
     significanceBn: 'এ মাসের শেষ দশকের বিজোড় রাতগুলোতে লাইলাতুল কদর অনুসন্ধান করা হয়, যা হাজার মাসের চেয়েও উত্তম (সূরা কদর)।',
@@ -209,6 +331,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'شَوَّال',
     bn: 'শাওয়াল',
     en: 'Shawwal',
+    transliteration: 'শাওয়াল',
+    meaningBn: 'উঁচু হওয়া / ওজন হ্রাস',
+    meaningEn: 'To rise / lose weight',
     summaryBn: '১ শাওয়াল পবিত্র ঈদুল ফিতরের দিন। এ মাসে ৬টি নফল রোজা রাখার বিশেষ ফজিলত রয়েছে।',
     summaryEn: 'Begins with Eid al-Fitr on 1 Shawwal; fasting six voluntary days in Shawwal carries great reward.',
     significanceBn: 'রমজানের রোজার পর শাওয়ালের ৬টি রোজা রাখলে সারা বছর রোজা রাখার সওয়াব পাওয়া যায় (সহিহ মুসলিম ১১৬৪)।',
@@ -218,6 +343,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'ذُو القَعْدَة',
     bn: 'জিলকদ',
     en: 'Dhu al-Qi’dah',
+    transliteration: 'জিলকদ',
+    meaningBn: 'বসে থাকার মাস (যুদ্ধবিরতি)',
+    meaningEn: 'The month of sitting (truce)',
     isSacred: true,
     summaryBn: 'সম্মানিত চার মাসের একটি এবং হজের তিন মাসের প্রথম মাস।',
     summaryEn: 'One of the four sacred months and the first month of the Hajj season.',
@@ -228,6 +356,9 @@ export const ISLAMIC_MONTHS: IslamicMonthInfo[] = [
     arabic: 'ذُو الحِجَّة',
     bn: 'জিলহজ',
     en: 'Dhu al-Hijjah',
+    transliteration: 'জিলহজ',
+    meaningBn: 'হজের মাস',
+    meaningEn: 'The month of pilgrimage',
     isSacred: true,
     summaryBn: 'হজ, আরাফার দিন, ঈদুল আজহা ও কুরবানির মাস; এর প্রথম ১০ দিন বছরের সর্বশ্রেষ্ঠ দিনসমূহ।',
     summaryEn: 'The month of Hajj, the Day of Arafah, Eid al-Adha, and Qurbani; its first ten days are the best days of the year.',
