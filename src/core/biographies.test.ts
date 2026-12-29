@@ -57,7 +57,7 @@ test('biography search filters accurately by Bengali/English name and role', () 
 });
 
 test('Seerah covers 6 chapters with verified citations and Productive Life has 30 daily prompts', () => {
-  assert.equal(SEERAH_CHAPTERS.length, 6);
+  assert.equal(SEERAH_CHAPTERS.length, 28);
   const totalEvents = SEERAH_CHAPTERS.reduce((sum, ch) => sum + ch.events.length, 0);
   assert.ok(totalEvents >= 10);
 

@@ -100,6 +100,11 @@ export function createDefaultPrefs(): AppPreferences {
     tasbihPresetId: 'subhanallah',
     lastReadSurah: 1,
     lastReadAyah: 1,
+    surahProgress: {},
+    readingSeconds: 0,
+    lastTafsirId: 'abu-bakr-zakaria',
+    lastTafsirSurah: 1,
+    lastTafsirAyah: 1,
     memorizeMode: false,
     printWithWbw: false,
     khatmStartISO: null,
@@ -453,11 +458,64 @@ export function recordVisit(route: string, titleBn: string, titleEn: string) {
   }
 }
 
-export function recordLastRead(surah: number, ayah = 1) {
-  if (state.prefs.lastReadSurah === surah && state.prefs.lastReadAyah === ayah) return;
+/**
+ * Saves the reader's exact position. `totalAyahs` lets us store a per-surah percentage so the
+ * surah index can show "৫১% পঠিত" badges without re-reading every surah.
+ */
+export function recordLastRead(surah: number, ayah = 1, totalAyahs = 0) {
+  const rawPct = totalAyahs > 0 ? Math.round((ayah / totalAyahs) * 100) : null;
+  const pct = rawPct === null ? null : rawPct >= 98 ? 100 : Math.max(1, Math.min(99, rawPct));
+  const key = String(surah);
+  const prevPct = state.prefs.surahProgress?.[key] ?? 0;
+  const sameAyah = state.prefs.lastReadSurah === surah && state.prefs.lastReadAyah === ayah;
+  if (sameAyah && (pct === null || prevPct === pct)) return;
+  const nextProgress = pct === null ? state.prefs.surahProgress ?? {} : { ...(state.prefs.surahProgress ?? {}), [key]: pct };
   state = {
     ...state,
-    prefs: { ...state.prefs, lastReadSurah: surah, lastReadAyah: ayah },
+    prefs: { ...state.prefs, lastReadSurah: surah, lastReadAyah: ayah, surahProgress: nextProgress },
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/** Reading percentage (1–100) recorded for a surah, or 0 when never opened. */
+export function getSurahProgress(surah: number): number {
+  return state.prefs.surahProgress?.[String(surah)] ?? 0;
+}
+
+/** Adds elapsed reading time to the running total shown in progress cards. */
+export function addReadingSeconds(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return;
+  state = {
+    ...state,
+    prefs: { ...state.prefs, readingSeconds: (state.prefs.readingSeconds ?? 0) + Math.round(seconds) },
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/** Remembers which tafsir edition/verse the reader last opened. */
+export function recordTafsirPosition(tafsirId: string, surah: number, ayah: number) {
+  if (
+    state.prefs.lastTafsirId === tafsirId &&
+    state.prefs.lastTafsirSurah === surah &&
+    state.prefs.lastTafsirAyah === ayah
+  ) {
+    return;
+  }
+  state = {
+    ...state,
+    prefs: { ...state.prefs, lastTafsirId: tafsirId, lastTafsirSurah: surah, lastTafsirAyah: ayah },
   };
   if (typeof localStorage !== 'undefined') {
     try {

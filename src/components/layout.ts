@@ -235,18 +235,28 @@ export function renderSidebar(currentPath: string, lang: Language): string {
   const now = new Date();
   const savedCount = state.bookmarks.length;
 
+  type ToolItem = { href: string; icon: string; label: string; subtitle?: string };
+  // The eight core learning modules, always first and always labelled with what they teach.
+  const coreTools: ToolItem[] = [
+    { href: '/seerah', icon: icons.star, label: t(lang, 'সীরাতুন নবী (সা.)', 'Seerah of the Prophet'), subtitle: t(lang, '২৮ বিষয়ের জীবনচরিত', '28 chapters of his life') },
+    { href: '/quran', icon: icons.book, label: t(lang, 'আল-কুরআন', 'The Quran'), subtitle: t(lang, '১১৪ সূরা, ৩০ পারা ও অডিও', '114 surahs, 30 juz & audio') },
+    { href: '/namaz', icon: icons.pray, label: t(lang, 'নামাজ শিক্ষা', 'Salah Guide'), subtitle: t(lang, 'চিত্রসহ ধাপে ধাপে সালাত', 'Step-by-step illustrated salah') },
+    { href: '/wudu', icon: icons.droplet, label: t(lang, 'ওযু ও পবিত্রতা', 'Wudu & Purity'), subtitle: t(lang, 'ওযু, গোসল ও তায়াম্মুম', 'Wudu, ghusl & tayammum') },
+    { href: '/qurbani', icon: icons.hands, label: t(lang, 'কুরবানি ও আকিকা', 'Qurbani & Aqiqah'), subtitle: t(lang, 'পশু, অংশ ও দোয়া', 'Animals, shares & duas') },
+    { href: '/janazah', icon: icons.book, label: t(lang, 'জানাজা ও দাফন', 'Janazah & Burial'), subtitle: t(lang, 'গোসল, কাফন ও কবর দোয়া', 'Ghusl, kafan & burial dua') },
+    { href: '/zakat', icon: icons.calculator, label: t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator'), subtitle: t(lang, 'নিসাব, ৮ খাত ও ফিতরা', 'Nisab, 8 categories & fitrah') },
+    { href: '/tasbih', icon: icons.beads, label: t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih'), subtitle: t(lang, 'জিকির গণনা ও লক্ষ্য', 'Dhikr counter & goals') },
+  ];
+
   const toolItems = [
     vis.prayerTimes && { href: '/prayer-times', icon: icons.clock, label: t(lang, 'নামাজের সময়সূচি', 'Prayer Times') },
-    vis.tasbih && { href: '/tasbih', icon: icons.beads, label: t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih') },
-    vis.zakat && { href: '/zakat', icon: icons.calculator, label: t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator') },
     vis.calendar && { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
     vis.qibla !== false && { href: '/qibla', icon: icons.compass, label: t(lang, 'কিবলা কম্পাস', 'Qibla Compass') },
     vis.dua && { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
     vis.ramadan && { href: '/dua/ramadan', icon: icons.moon, label: t(lang, 'রমজান ও ইফতারের দোয়া', 'Ramadan & Iftar Duas') },
-    vis.qurbani && { href: '/qurbani', icon: icons.calendar, label: t(lang, 'কুরবানি ও আকিকা', 'Qurbani & Aqiqah') },
     vis.names && { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
     vis.plan30 && { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
-  ].filter(Boolean) as Array<{ href: string; icon: string; label: string }>;
+  ].filter(Boolean) as ToolItem[];
 
   const mobileReadingLinks = [
     { href: '/', label: t(lang, 'হোম', 'Home') },
@@ -319,22 +329,46 @@ export function renderSidebar(currentPath: string, lang: Language): string {
           <p class="px-2.5 mb-1.5 text-[11px] font-semibold text-[var(--np-text-muted)] tracking-wide">
             ${t(lang, 'ইবাদত টুলস', 'Worship Tools')}
           </p>
-          <nav class="space-y-0.5" aria-label="${t(lang, 'টুলস তালিকা', 'Tools menu')}">
-            ${toolItems
+          <nav class="space-y-0.5" aria-label="${t(lang, 'মূল পাঠ মডিউল', 'Core learning modules')}">
+            ${coreTools
               .map((item) => {
                 const active = isActive(currentPath, item.href);
                 return `<a
                   href="${item.href}"
                   data-sidebar-nav
                   ${active ? 'aria-current="page"' : ''}
-                  class="flex items-center gap-3 px-2.5 py-2 lg:py-2.5 rounded-lg text-sm font-medium transition-colors ${active ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)] font-semibold' : 'text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]'}"
+                  class="flex items-start gap-2.5 px-2.5 py-2 rounded-lg transition-colors ${active ? 'bg-[var(--np-primary-soft)]' : 'hover:bg-[var(--np-surface-soft)]'}"
                 >
-                  <span class="shrink-0 ${active ? 'text-[var(--np-primary)]' : 'text-[var(--np-text-muted)]'}">${item.icon}</span>
-                  <span class="truncate whitespace-nowrap">${item.label}</span>
+                  <span class="shrink-0 mt-0.5 ${active ? 'text-[var(--np-primary)]' : 'text-[var(--np-text-muted)]'}">${item.icon}</span>
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-semibold ${active ? 'text-[var(--np-primary)]' : 'text-[var(--np-text)]'}">${item.label}</span>
+                    <span class="block truncate text-[10.5px] text-[var(--np-text-muted)]">${item.subtitle}</span>
+                  </span>
                 </a>`;
               })
               .join('')}
           </nav>
+          ${
+            toolItems.length > 0
+              ? `<p class="px-2.5 mt-3 mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--np-text-muted)]">${t(lang, 'আরও টুলস', 'More tools')}</p>
+                 <nav class="space-y-0.5" aria-label="${t(lang, 'টুলস তালিকা', 'Tools menu')}">
+                  ${toolItems
+                    .map((item) => {
+                      const active = isActive(currentPath, item.href);
+                      return `<a
+                        href="${item.href}"
+                        data-sidebar-nav
+                        ${active ? 'aria-current="page"' : ''}
+                        class="flex items-center gap-3 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${active ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)] font-semibold' : 'text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]'}"
+                      >
+                        <span class="shrink-0 ${active ? 'text-[var(--np-primary)]' : 'text-[var(--np-text-muted)]'}">${item.icon}</span>
+                        <span class="truncate whitespace-nowrap">${item.label}</span>
+                      </a>`;
+                    })
+                    .join('')}
+                 </nav>`
+              : ''
+          }
         </div>
 
         <!-- Mobile-only Reading Navigation Links -->

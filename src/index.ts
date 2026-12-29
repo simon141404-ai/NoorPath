@@ -16,6 +16,7 @@ import { openAdminLoginModal } from './components/adminLoginModal';
 import { initRouter, onRouteChange, parseRoute, type RouteMatch } from './core/router';
 import { applyRouteMeta } from './core/pageMeta';
 import { applyThemeAndLang, getState, loadState, subscribe } from './core/store';
+import { dismissSplash, mountSplash, pulseFavicon } from './core/bootExperience';
 import { renderAdminPage } from './pages/admin';
 import { renderBasicsPage } from './pages/basics';
 import { renderBiographiesHubPage, renderBiographyProfilePage } from './pages/biographies';
@@ -278,6 +279,7 @@ function handleAdminHash() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  mountSplash();
   loadState();
   loadCmsConfig();
   applyThemeAndLang();
@@ -291,6 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
   onRouteChange((match) => {
     closeSidebarIfOpen();
     currentRoute = match;
+    pulseFavicon(700);
     renderApp();
   });
 
@@ -335,4 +338,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   registerServiceWorker();
   renderApp();
+  dismissSplash();
 });

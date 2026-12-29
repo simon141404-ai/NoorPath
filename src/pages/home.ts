@@ -157,10 +157,12 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           <div class="absolute inset-0 bg-gradient-to-t from-[#081C14]/95 via-[#081C14]/74 to-[#081C14]/56"></div>`;
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 md:pt-6 space-y-8 np-page-enter">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 md:pt-6 space-y-6 sm:space-y-7 np-page-enter">
       <!-- 1. Hero Courtyard Banner + Next Prayer Countdown (Admin Editable) -->
-      <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[260px] md:min-h-[296px] flex items-center bg-[#0E2E21] scroll-mt-20">
+      <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[260px] md:min-h-[300px] flex items-center bg-gradient-to-br from-[#0C4A3A] via-[#0A3A2D] to-[#072A21] scroll-mt-20">
         ${heroBgMarkup}
+        <div class="np-hero-pattern absolute inset-0" aria-hidden="true"></div>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#04140F]/80 via-transparent to-[#04140F]/25" aria-hidden="true"></div>
 
         <div class="relative z-10 w-full p-5 sm:p-7 grid grid-cols-1 xl:grid-cols-12 gap-5 lg:gap-6 items-center">
           <div class="xl:col-span-7 text-[#F7F6F0]">
@@ -190,7 +192,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           </div>
 
           <!-- Next Prayer Countdown Panel -->
-          <div class="xl:col-span-5 bg-[#0C261B]/90 border border-[#D4AF37]/35 rounded-xl p-5 text-[#F7F6F0]">
+          <div class="xl:col-span-5 rounded-2xl p-5 text-[#F7F6F0] bg-white/[0.07] backdrop-blur-md border border-[#D4AF37]/45 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/10">
             <div class="flex items-center justify-between gap-2 text-xs text-[#EED9A4]">
               <span>${t(lang, 'পরবর্তী নামাজ', 'Next Prayer')}</span>
               <span class="truncate">${lang === 'bn' ? city.nameBn : city.nameEn} · ${state.prefs.asrMethod === 'hanafi' ? t(lang, 'হানাফি আসর', 'Hanafi Asr') : t(lang, 'স্ট্যান্ডার্ড আসর', 'Standard Asr')}</span>
@@ -244,9 +246,14 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           ${prayerRows
             .map(
               (row) => `
-              <div class="rounded-xl p-4 transition-colors ${row.isNext ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border border-[var(--np-primary)] shadow-sm' : 'np-surface text-[var(--np-text)]'}">
-                <div class="text-xs ${row.isNext ? 'opacity-90 font-medium' : 'text-[var(--np-text-muted)]'}">
-                  ${lang === 'bn' ? PRAYER_LABELS[row.id].bn : PRAYER_LABELS[row.id].en}${row.isNext ? ` · ${t(lang, 'পরবর্তী', 'Next')}` : ''}
+              <div class="np-card-lift rounded-xl p-4 transition-all ${row.isNext ? 'np-prayer-next bg-[var(--np-primary)] text-[var(--np-primary-text)] border border-[var(--np-primary)]' : 'np-surface text-[var(--np-text)] hover:border-[var(--np-primary)]/60'}">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs ${row.isNext ? 'opacity-90 font-medium' : 'text-[var(--np-text-muted)]'}">
+                    ${lang === 'bn' ? PRAYER_LABELS[row.id].bn : PRAYER_LABELS[row.id].en}${row.isNext ? ` · ${t(lang, 'পরবর্তী', 'Next')}` : ''}
+                  </span>
+                  <span class="${row.isNext ? 'opacity-85' : row.id === 'fajr' || row.id === 'sunrise' ? 'text-[var(--np-gold)]' : row.id === 'maghrib' || row.id === 'isha' ? 'text-[var(--np-primary)]' : 'text-[var(--np-gold)]'}">
+                    ${row.id === 'maghrib' || row.id === 'isha' ? icons.moon : icons.sun}
+                  </span>
                 </div>
                 <div class="mt-1.5 text-lg font-bold tabular-nums">${row.time}</div>
               </div>
@@ -274,9 +281,9 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
       }
 
       <!-- 3. Daily Verse, Hadith & Dua Cards (RTL Arabic + Transliteration + Translation + Bookmark + Copy Toast) -->
-      <section aria-label="${t(lang, 'আজকের আয়াত, হাদিস ও দোয়া', 'Daily Verse, Hadith & Dua')}" class="space-y-6">
+      <section aria-label="${t(lang, 'আজকের আয়াত, হাদিস ও দোয়া', 'Daily Verse, Hadith & Dua')}" class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         <!-- Daily Quran Verse Highlight -->
-        <article class="np-surface np-subtle-lattice rounded-2xl p-6 sm:p-8">
+        <article class="np-surface np-subtle-lattice np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="text-xs text-[var(--np-text-muted)]">
               <span class="font-semibold text-[var(--np-gold)]">${t(lang, 'আজকের কুরআনের আয়াত', 'Daily Quran Verse')}</span>
@@ -304,7 +311,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
               </button>
             </div>
           </div>
-          <p class="font-arabic np-arabic-gold text-3xl sm:text-4xl text-[var(--np-text)] text-center my-6" dir="rtl" lang="ar">
+          <p class="font-arabic np-arabic-gold text-2xl sm:text-[30px] text-[var(--np-text)] text-center my-5 leading-[2]" dir="rtl" lang="ar">
             ${escapeHtml(verseCard.arabic)}
           </p>
           <div class="max-w-2xl mx-auto text-center space-y-1.5">
@@ -320,9 +327,8 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           </div>
         </article>
 
-        <!-- Daily Hadith + Daily Dua -->
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
-          <article class="np-surface rounded-2xl p-6 flex flex-col justify-between gap-4">
+        <!-- Daily Hadith -->
+          <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div class="text-xs text-[var(--np-text-muted)] min-w-0 leading-relaxed">
@@ -367,7 +373,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             </div>
           </article>
 
-          <article class="np-surface rounded-2xl p-6 flex flex-col justify-between gap-4">
+          <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div class="text-xs text-[var(--np-text-muted)] min-w-0 leading-relaxed">
@@ -409,7 +415,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
               </a>
             </div>
           </article>
-        </div>
       </section>
 
       ${starDivider()}
@@ -478,14 +483,15 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           ${quickAccessTools
             .map(
               (item) => `
-              <a href="${item.href}" class="group np-surface rounded-xl p-5 flex items-start gap-3.5 hover:border-[var(--np-primary)] transition-colors">
-                <div class="h-11 w-11 rounded-lg bg-[var(--np-primary-soft)] text-[var(--np-primary)] flex items-center justify-center shrink-0">
+              <a href="${item.href}" class="group np-surface np-card-lift rounded-xl p-5 flex items-start gap-3.5 border border-transparent hover:border-[var(--np-gold)]/60">
+                <div class="h-11 w-11 rounded-xl bg-gradient-to-br from-[var(--np-primary-soft)] to-[var(--np-gold-soft)] text-[var(--np-primary)] flex items-center justify-center shrink-0 ring-1 ring-[var(--np-gold)]/25 group-hover:scale-105 transition-transform">
                   ${item.icon}
                 </div>
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
                   <div class="font-semibold text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">${item.title}</div>
                   <div class="text-xs text-[var(--np-text-muted)] mt-0.5">${item.desc}</div>
                 </div>
+                <span class="shrink-0 text-[var(--np-gold)] opacity-0 group-hover:opacity-100 transition-opacity mt-1">${icons.chevronRight}</span>
               </a>
             `
             )

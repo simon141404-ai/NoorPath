@@ -287,6 +287,14 @@ export interface AppPreferences {
   tasbihPresetId: string;
   lastReadSurah: number;
   lastReadAyah: number;
+  /** Per-surah reading percentage (1–100) keyed by surah number as a string. */
+  surahProgress: Record<string, number>;
+  /** Total seconds spent reading Quran, accumulated across sessions. */
+  readingSeconds: number;
+  /** Last tafsir edition opened, so the drawer restores the same source. */
+  lastTafsirId: string;
+  lastTafsirSurah: number;
+  lastTafsirAyah: number;
   memorizeMode: boolean;
   printWithWbw: boolean;
   khatmStartISO: string | null;

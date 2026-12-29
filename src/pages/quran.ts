@@ -36,7 +36,7 @@ import {
   type RevelationFilter,
   type SurahSortMode,
 } from '../core/quranExplorer';
-import { getAyahNote, getState, isBookmarked, recordLastRead, recordVisit, saveAyahNote, toggleBookmark, toggleWorshipItem, updatePrefs } from '../core/store';
+import { addReadingSeconds, getAyahNote, getState, getSurahProgress, isBookmarked, recordLastRead, recordVisit, saveAyahNote, toggleBookmark, toggleWorshipItem, updatePrefs } from '../core/store';
 import { getBundledSurah, JUZ_INDEX, QURAN_META } from '../data/quranData';
 import type { AyahWord, BundledSurah, Language, SurahWbwMap, WbwDisplayLang } from '../types';
 
@@ -84,6 +84,7 @@ function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Langua
       : '';
   const juzText = `${t(lang, 'পারা', 'Juz')} ${formatJuzSpan(s.juzRangeLabel, lang)}`;
   const surahTitle = lang === 'bn' ? `সূরা ${s.nameBn}` : `Surah ${s.nameEn}`;
+  const progress = getSurahProgress(s.number);
 
   return `
     <article data-surah-card="${s.number}" class="np-surface rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors ${isCurrent ? 'border-[var(--np-primary)] ring-1 ring-[var(--np-primary)]/20' : 'hover:border-[var(--np-primary)]/70'}">
@@ -98,6 +99,14 @@ function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Langua
             ${
               isLastRead
                 ? `<span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-[var(--np-primary-soft)] text-[10px] font-semibold text-[var(--np-primary)] tabular-nums">${t(lang, 'শেষ পড়া', 'Last read')} · ${localizeNumber(Math.max(1, prefs.lastReadAyah), lang)}</span>`
+                : ''
+            }
+            ${
+              progress > 0
+                ? `<span class="inline-flex items-center gap-1.5 mt-1 ml-1" title="${t(lang, 'পাঠ অগ্রগতি', 'Reading progress')}">
+                    <span class="h-1 w-12 rounded-full bg-[var(--np-surface-soft)] overflow-hidden"><span class="block h-full bg-[var(--np-gold)]" style="width:${progress}%"></span></span>
+                    <span class="text-[10px] font-semibold text-[var(--np-gold)] tabular-nums">${progress >= 100 ? t(lang, 'পাঠ সম্পন্ন', 'Completed') : `${localizeNumber(progress, lang)}% ${t(lang, 'পঠিত', 'read')}`}</span>
+                  </span>`
                 : ''
             }
           </div>
@@ -793,6 +802,7 @@ function renderSurahListItems(activeNum: number, query: string, lang: Language):
     .map((s) => {
       const active = s.number === activeNum;
       const revLabel = s.revelationType === 'meccan' ? t(lang, 'মাক্কী', 'Meccan') : t(lang, 'মাদানী', 'Medinan');
+      const progress = getSurahProgress(s.number);
       return `
         <a
           href="/quran/${s.number}"
@@ -812,7 +822,7 @@ function renderSurahListItems(activeNum: number, query: string, lang: Language):
             <div class="min-w-0">
               <div class="text-xs font-semibold truncate">${escapeHtml(lang === 'bn' ? s.nameBn : s.nameEn)}</div>
               <div class="text-[10px] truncate ${active ? 'opacity-85' : 'text-[var(--np-text-muted)]'}">
-                ${revLabel} · ${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'Ayahs')}
+                ${revLabel} · ${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'Ayahs')}${progress > 0 ? ` · <span class="font-semibold text-[var(--np-gold)]">${localizeNumber(progress, lang)}%</span>` : ''}
               </div>
             </div>
           </div>
@@ -939,6 +949,16 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
             ${icons.scroll} <span>${t(lang, 'তাফসির খুলুন', 'Open Tafsir')}</span>
           </button>
         </div>
+        ${
+          startAyah > 1
+            ? `<div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <button type="button" data-rdr-resume class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--np-gold)] text-white text-xs font-bold hover:opacity-90 transition-opacity">
+                  ${icons.bookmark(true)} ${t(lang, `সর্বশেষ পঠিত স্থান থেকে চালিয়ে যান (${localizeNumber(startPercent, lang)}%)`, `Continue where you left off (${startPercent}%)`)}
+                </button>
+                <span class="text-[11px] text-[var(--np-text-muted)]">${t(lang, `আয়াত ${localizeNumber(startAyah, lang)}`, `Ayah ${startAyah}`)}</span>
+              </div>`
+            : ''
+        }
         <div class="mt-4 flex items-center justify-center gap-3">
           <div
             data-rdr-ring
@@ -1210,7 +1230,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
   recordVisit(`/quran/${safeNum}`, `সূরা ${meta.nameBn}`, `Surah ${meta.nameEn}`);
   const savedAyah = state.prefs.lastReadSurah === safeNum ? Math.max(1, state.prefs.lastReadAyah) : 1;
-  recordLastRead(safeNum, savedAyah);
+  const startPct = surahProgressPercent(safeNum, savedAyah);
+  recordLastRead(safeNum, savedAyah, meta.ayahCount);
 
   const translationLang = getTranslationLang();
   const translationSelect = `
@@ -1293,6 +1314,33 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         <!-- Main Surah Reader Column -->
         <div class="flex-1 min-w-0 w-full space-y-4">
           ${renderReaderToolbar(lang, readerConfig)}
+          <!-- Ayah progress card: ring + position + remaining, mirrored by the floating pill -->
+          <div class="np-surface rounded-xl px-4 py-3 flex items-center gap-3">
+            <div
+              data-rdr-ring
+              class="h-11 w-11 rounded-full grid place-items-center shrink-0"
+              style="background: conic-gradient(var(--np-primary) ${startPct}%, var(--np-surface-soft) ${startPct}%);"
+              role="img"
+              aria-label="${t(lang, 'এই সূরার পাঠ অগ্রগতি', 'Progress in this Surah')}"
+            >
+              <span class="h-8 w-8 rounded-full bg-[var(--np-surface)] grid place-items-center text-[10px] font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(startPct, lang)}%</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p data-rdr-ayah class="text-xs font-bold text-[var(--np-text)] tabular-nums">
+                ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(savedAyah, lang)} / ${localizeNumber(meta.ayahCount, lang)}
+              </p>
+              <p data-rdr-ayah-left class="text-[11px] text-[var(--np-text-muted)] tabular-nums">
+                ${t(lang, `${localizeNumber(Math.max(0, meta.ayahCount - savedAyah), 'bn')} আয়াত বাকি`, `${Math.max(0, meta.ayahCount - savedAyah)} ayahs left`)}
+              </p>
+            </div>
+            ${
+              savedAyah > 1
+                ? `<button type="button" data-rdr-resume class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--np-gold)] text-white text-[11px] font-bold hover:opacity-90 transition-opacity">
+                    ${icons.bookmark(true)} ${t(lang, `চালিয়ে যান (${localizeNumber(startPct, lang)}%)`, `Continue (${startPct}%)`)}
+                  </button>`
+                : `<a href="/quran" class="shrink-0 text-[11px] font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'সূচি', 'Index')}</a>`
+            }
+          </div>
           <!-- Top Reader Controls Bar -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex items-center gap-2 min-w-0">
@@ -1414,18 +1462,34 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           </nav>
         </div>
 
+        <!-- Sticky compact progress indicator (appears once the in-page card scrolls away) -->
+        <div
+          id="np-ayah-sticky"
+          class="hidden fixed left-1/2 -translate-x-1/2 top-16 z-40 items-center gap-2.5 px-3 py-2 rounded-full bg-[var(--np-surface)]/95 backdrop-blur border border-[var(--np-border)] shadow-lg"
+          role="status"
+          aria-live="polite"
+        >
+          <span id="np-ayah-sticky-ring" class="h-8 w-8 rounded-full grid place-items-center shrink-0" style="background: conic-gradient(var(--np-primary) ${startPct}%, var(--np-surface-soft) ${startPct}%);">
+            <span id="np-ayah-sticky-pct" class="h-6 w-6 rounded-full bg-[var(--np-surface)] grid place-items-center text-[9px] font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(startPct, lang)}%</span>
+          </span>
+          <span class="text-[11px] font-semibold text-[var(--np-text)] tabular-nums whitespace-nowrap">
+            <span id="np-ayah-sticky-pos">${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(savedAyah, lang)} / ${localizeNumber(meta.ayahCount, lang)}</span>
+            <span id="np-ayah-sticky-left" class="block text-[10px] font-medium text-[var(--np-text-muted)]">${t(lang, `${localizeNumber(Math.max(0, meta.ayahCount - savedAyah), 'bn')} আয়াত বাকি`, `${Math.max(0, meta.ayahCount - savedAyah)} ayahs left`)}</span>
+          </span>
+        </div>
+
         <!-- Right column: reading progress + TTS recitation aid -->
         <aside class="np-hide-on-focus hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
           <div class="space-y-3 pb-1">
             <div class="np-surface rounded-xl p-4 space-y-2">
               <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--np-text-muted)]">
                 <span>${t(lang, 'পাঠ অগ্রগতি', 'Reading progress')}</span>
-                <span data-rdr-percent class="tabular-nums text-[var(--np-primary)]">০%</span>
+                <span data-rdr-side-percent class="tabular-nums text-[var(--np-primary)]">০%</span>
               </div>
               <div class="h-1.5 rounded-full bg-[var(--np-surface-soft)] overflow-hidden">
-                <div data-rdr-bar class="h-full bg-[var(--np-primary)] transition-[width] duration-150" style="width:0%"></div>
+                <div data-rdr-side-bar class="h-full bg-[var(--np-primary)] transition-[width] duration-150" style="width:0%"></div>
               </div>
-              <p data-rdr-remaining class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'গণনা চলছে…', 'Calculating…')}</p>
+              <p data-rdr-side-remaining class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'গণনা চলছে…', 'Calculating…')}</p>
             </div>
             ${renderAudioPanel(lang, readerConfig, true)}
           </div>
@@ -1601,23 +1665,51 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         }
       };
 
+      const estimateMinutes = (ayahs: number): number => Math.max(1, Math.round((ayahs * 20) / 60));
+
+      // The page wrapper is animated with a transform, which would turn `position: fixed`
+      // into a content-relative position — so the sticky pill lives on <body> instead.
+      const stickyBar = el.querySelector('#np-ayah-sticky') as HTMLElement | null;
+      if (stickyBar) document.body.appendChild(stickyBar);
+
+      // Progress surfaces live in two roots (page + pill), so resolve both.
+      const progressRoots: ParentNode[] = stickyBar ? [el, stickyBar] : [el];
+      const eachNode = (selector: string, fn: (node: HTMLElement) => void) => {
+        progressRoots.forEach((root) => root.querySelectorAll<HTMLElement>(selector).forEach(fn));
+      };
+
+      /** Single source of truth: every progress surface (card, sidebar, sticky bar) reads this. */
       const updateAyahProgress = (ayahNum: number) => {
-        const ring = el.querySelector('[data-rdr-ring]') as HTMLElement | null;
-        const label = el.querySelector('[data-rdr-ayah]');
-        const left = el.querySelector('[data-rdr-ayah-left]');
         const pct = surahProgressPercent(safeNum, ayahNum);
-        if (ring) {
+        const remaining = Math.max(0, meta.ayahCount - ayahNum);
+        const done = pct >= 98;
+
+        eachNode('[data-rdr-ring], #np-ayah-sticky-ring', (ring) => {
           ring.style.background = `conic-gradient(var(--np-primary) ${pct}%, var(--np-surface-soft) ${pct}%)`;
           const inner = ring.querySelector('span');
           if (inner) inner.textContent = `${localizeNumber(pct, lang)}%`;
+        });
+        eachNode('[data-rdr-ayah], #np-ayah-sticky-pos', (node) => {
+          node.textContent = `${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(ayahNum, lang)} / ${localizeNumber(meta.ayahCount, lang)}`;
+        });
+        eachNode('[data-rdr-ayah-left], #np-ayah-sticky-left', (node) => {
+          node.textContent = t(lang, `${localizeNumber(remaining, 'bn')} আয়াত বাকি`, `${remaining} ayahs left`);
+        });
+
+        // Right-sidebar পাঠ অগ্রগতি card stays perfectly in sync.
+        const sidePct = el.querySelector('[data-rdr-side-percent]');
+        const sideBar = el.querySelector('[data-rdr-side-bar]') as HTMLElement | null;
+        const sideRemaining = el.querySelector('[data-rdr-side-remaining]');
+        if (sidePct) sidePct.textContent = `${localizeNumber(pct, lang)}%`;
+        if (sideBar) sideBar.style.width = `${pct}%`;
+        if (sideRemaining) {
+          sideRemaining.textContent = done
+            ? t(lang, `পাঠ সম্পন্ন — মোট প্রায় ${localizeNumber(estimateMinutes(meta.ayahCount), lang)} মিনিট`, `Completed — about ${estimateMinutes(meta.ayahCount)} minutes total`)
+            : t(lang, `বাকি আছে প্রায় ${localizeNumber(estimateMinutes(remaining), lang)} মিনিট`, `About ${estimateMinutes(remaining)} minutes left`);
         }
-        if (label) {
-          label.textContent = `${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(ayahNum, lang)} / ${localizeNumber(meta.ayahCount, lang)}`;
-        }
-        if (left) {
-          const remaining = Math.max(0, meta.ayahCount - ayahNum);
-          left.textContent = t(lang, `${localizeNumber(remaining, 'bn')} আয়াত বাকি`, `${remaining} ayahs left`);
-        }
+        eachNode('#np-ayah-sticky-pct', (node) => {
+          node.textContent = `${localizeNumber(pct, lang)}%`;
+        });
       };
 
       const currentVisibleAyah = (): number => {
@@ -1658,30 +1750,85 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       };
       document.addEventListener('keydown', onKeyDown);
 
-      // Remember the ayah the reader is actually on, so "Continue" resumes in place.
-      let scrollTimer = 0;
+      // Real-time ayah detection: IntersectionObserver keeps the widget honest while scrolling,
+      // with a rAF-throttled scroll fallback for browsers without IO.
+      let visibleAyah = savedAyah;
+      let stickyVisible = false;
+      const progressCard = el.querySelector('[data-rdr-ring]') as HTMLElement | null;
+
+      const setStickyVisible = (visible: boolean) => {
+        if (!stickyBar || visible === stickyVisible) return;
+        stickyVisible = visible;
+        stickyBar.classList.toggle('hidden', !visible);
+        stickyBar.classList.toggle('flex', visible);
+      };
+
+      const commitAyah = (ayahNum: number) => {
+        if (ayahNum === visibleAyah) return;
+        visibleAyah = ayahNum;
+        updateAyahProgress(ayahNum);
+        recordLastRead(safeNum, ayahNum, meta.ayahCount);
+        if (ayahNum >= meta.ayahCount - Math.ceil(meta.ayahCount * 0.02)) {
+          recordLastRead(safeNum, meta.ayahCount, meta.ayahCount);
+        }
+      };
+
+      let observer: IntersectionObserver | null = null;
+      const sections = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
+      if (sections.length > 0 && 'IntersectionObserver' in window) {
+        observer = new IntersectionObserver(
+          (entries) => {
+            const visible = entries
+              .filter((entry) => entry.isIntersecting)
+              .map((entry) => Number((entry.target as HTMLElement).dataset.ayahSection) || 0)
+              .filter((n) => n > 0);
+            if (visible.length > 0) commitAyah(Math.max(...visible));
+          },
+          { rootMargin: '-96px 0px -55% 0px', threshold: [0, 0.25, 0.6] }
+        );
+        sections.forEach((section) => observer?.observe(section));
+      }
+
+      const cardObserver =
+        progressCard && 'IntersectionObserver' in window
+          ? new IntersectionObserver((entries) => setStickyVisible(!entries[0]?.isIntersecting), { rootMargin: '-80px 0px 0px 0px' })
+          : null;
+      if (progressCard) cardObserver?.observe(progressCard);
+
+      let rafPending = false;
       const onScroll = () => {
-        if (scrollTimer) return;
-        scrollTimer = window.setTimeout(() => {
-          scrollTimer = 0;
-          const sections = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
-          if (sections.length === 0) return;
-          let current = Number(sections[0].dataset.ayahSection) || 1;
-          for (const section of sections) {
-            if (section.getBoundingClientRect().top <= 140) current = Number(section.dataset.ayahSection) || current;
-            else break;
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(() => {
+          rafPending = false;
+          if (!observer) {
+            const all = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
+            if (all.length === 0) return;
+            let current = Number(all[0].dataset.ayahSection) || 1;
+            for (const section of all) {
+              if (section.getBoundingClientRect().top <= 140) current = Number(section.dataset.ayahSection) || current;
+              else break;
+            }
+            commitAyah(current);
           }
-          updateAyahProgress(current);
-          recordLastRead(safeNum, current);
-        }, 400);
+          if (!cardObserver && progressCard) setStickyVisible(progressCard.getBoundingClientRect().bottom < 64);
+        });
       };
       window.addEventListener('scroll', onScroll, { passive: true });
+
+      // Accumulate reading time (20s per ayah is a reasonable steady pace).
+      const readingStartedAt = Date.now();
+      const flushReadingTime = () => {
+        const seconds = Math.round((Date.now() - readingStartedAt) / 1000);
+        if (seconds >= 20 && seconds < 60 * 60 * 3) addReadingSeconds(seconds);
+      };
 
       // Automatically fetch uncached Surahs from the 114 list with smooth skeleton
       if (!currentSurah) {
         void fetchSurahNow();
       } else {
         applyDeepLink();
+        updateAyahProgress(savedAyah);
         if ((getState().prefs.wordByWord || getExpandedSet(safeNum).size > 0) && !currentWbw) {
           void ensureWbwLoaded();
         }
@@ -1706,6 +1853,11 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       const onClick = async (e: Event) => {
         const target = e.target as HTMLElement | null;
         if (!target) return;
+
+        if (target.closest('[data-rdr-resume]')) {
+          scrollToAyah(savedAyah);
+          return;
+        }
 
         if (target.closest('#btn-mobile-surah-picker')) {
           mobileSurahPickerOpen = !mobileSurahPickerOpen;
@@ -1960,8 +2112,11 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         cleanupReader();
         unsubAudio();
         unsubTranslations();
+        flushReadingTime();
+        observer?.disconnect();
+        cardObserver?.disconnect();
+        stickyBar?.remove();
         el.removeEventListener('change', onChange);
-        if (scrollTimer) window.clearTimeout(scrollTimer);
         window.removeEventListener('scroll', onScroll);
         document.removeEventListener('keydown', onKeyDown);
         el.removeEventListener('input', onInput);

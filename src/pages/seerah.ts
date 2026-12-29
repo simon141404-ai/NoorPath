@@ -43,7 +43,7 @@ export function renderSeerahPage(lang: Language): { html: string; mount: (el: HT
       <!-- Chapter Filter Tabs -->
       <div class="flex flex-wrap gap-1.5" role="tablist">
         <button type="button" data-seerah-tab="all" class="px-3.5 py-2 rounded-lg text-xs font-semibold border ${activeSeerahChapter === 'all' ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)]'}">
-          ${t(lang, 'সব অধ্যায় (৬)', 'All Chapters (6)')}
+          ${t(lang, `সব অধ্যায় (${localizeNumber(SEERAH_CHAPTERS.length, 'bn')})`, `All Chapters (${SEERAH_CHAPTERS.length})`)}
         </button>
         ${SEERAH_CHAPTERS.map(
           (ch) => `<button type="button" data-seerah-tab="${ch.id}" class="px-3.5 py-2 rounded-lg text-xs font-semibold border ${activeSeerahChapter === ch.id ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)]'}">
