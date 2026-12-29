@@ -146,6 +146,7 @@ export async function refreshAuthCapabilities() {
 export function initAuth() {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
+  restoreAdminSession();
 
   onAuthStateChanged(auth, (fbUser) => {
     if (fbUser && fbUser.email) {
@@ -271,6 +272,70 @@ const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_EMAIL_DIGEST = '504df82b42c3fe63e7cc31b2923c14258fc423cecd3c5ee00d9bed05e296b8b7';
 const ADMIN_PASSWORD_DIGEST = '6ddc18c75ccb57efffc605a9fea71879343c8726b7209614babf3911b85494c6';
 
+const ADMIN_SESSION_KEY = 'noorpath:admin-session';
+
+/**
+ * The live session is mirrored into sessionStorage so a page refresh does not
+ * sign the super admin out. It is tab-scoped, carries only the session token
+ * (never the credentials) and dies with the same TTL as the in-memory state.
+ */
+function persistAdminSession() {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (!currentAdminState.authenticated || typeof currentAdminState.sessionExpiresAt !== 'number') {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      return;
+    }
+    sessionStorage.setItem(
+      ADMIN_SESSION_KEY,
+      JSON.stringify({ token: adminBearerToken, expiresAt: currentAdminState.sessionExpiresAt }),
+    );
+  } catch {
+    // storage disabled: the session simply stays in memory
+  }
+}
+
+/** Drops anything unparsable or past its TTL so a stale tab cannot resume. */
+export function readStoredAdminSession(
+  raw: string | null,
+  now = Date.now(),
+): { token: string | null; expiresAt: number } | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { token?: string | null; expiresAt?: number };
+    if (typeof parsed?.expiresAt !== 'number' || parsed.expiresAt <= now) return null;
+    return { token: parsed.token ?? null, expiresAt: parsed.expiresAt };
+  } catch {
+    return null;
+  }
+}
+
+function restoreAdminSession() {
+  if (typeof sessionStorage === 'undefined') return;
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
+  } catch {
+    return;
+  }
+  const stored = readStoredAdminSession(raw);
+  if (!stored) {
+    try {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  adminBearerToken = stored.token;
+  currentAdminState = {
+    checked: true,
+    configured: true,
+    authenticated: true,
+    sessionExpiresAt: stored.expiresAt,
+  };
+}
+
 /** True only while the CMS session is live; every CMS mutation checks this. */
 export function isAdminSessionActive(): boolean {
   return (
@@ -289,6 +354,7 @@ export function requireAdminSession(): boolean {
   if (isAdminSessionActive()) return true;
   if (currentAdminState.authenticated) {
     currentAdminState = { ...currentAdminState, authenticated: false, sessionExpiresAt: null };
+    persistAdminSession();
     notifyAdmin();
   }
   return false;
@@ -357,6 +423,7 @@ function startAdminSession(token: string) {
     authenticated: true,
     sessionExpiresAt: Date.now() + ADMIN_SESSION_TTL_MS,
   };
+  persistAdminSession();
   notifyAdmin();
 }
 
@@ -440,5 +507,6 @@ export async function logoutSingleAdmin(): Promise<void> {
   }
   adminBearerToken = null;
   currentAdminState = { ...currentAdminState, authenticated: false, sessionExpiresAt: null };
+  persistAdminSession();
   notifyAdmin();
 }
