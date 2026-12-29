@@ -336,3 +336,16 @@ body.np-focus-mode .np-reader-toolbar { position: sticky; top: 0; }
   main { padding: 0 !important; }
   body { background: #fff !important; color: #000 !important; }
 }
+
+/* Admin CMS live preview body */
+.np-preview-body p { margin: 0; }
+.np-preview-body h2 { font-size: 0.8rem; font-weight: 700; color: var(--np-text); }
+.np-preview-body h3 { font-size: 0.75rem; font-weight: 700; color: var(--np-text); }
+.np-preview-body strong { color: var(--np-text); }
+.np-preview-body ul { list-style: disc; padding-inline-start: 1rem; }
+.np-preview-body blockquote {
+  border-inline-start: 2px solid var(--np-primary);
+  padding-inline-start: 0.5rem;
+  color: var(--np-text-secondary);
+}
+.np-preview-body a { color: var(--np-primary); text-decoration: underline; }

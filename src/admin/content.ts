@@ -23,6 +23,7 @@ import {
   btnPrimary,
   emptyState,
   field,
+  formatDate,
   inputCls,
   panel,
   panelTitle,
@@ -200,6 +201,32 @@ export function renderContentList(lang: Language): string {
   </div>`;
 }
 
+function renderPreviewCard(lang: Language): string {
+  return `${panel(
+    `${panelTitle(
+      t(lang, 'লাইভ প্রিভিউ', 'Live preview'),
+      `<span class="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--np-success)]"><span class="h-1.5 w-1.5 rounded-full bg-[var(--np-success)]"></span>${t(lang, 'সাথে সাথে আপডেট', 'updates live')}</span>`
+    )}
+    <div class="rounded-xl border border-[var(--np-border)] overflow-hidden bg-[var(--np-surface)]" data-preview-card>
+      <div id="edp-cover-wrap" class="hidden">
+        <img id="edp-cover" alt="" class="w-full h-28 object-cover" />
+      </div>
+      <div class="p-3 space-y-2">
+        <div class="flex items-center gap-1.5">
+          <span id="edp-category" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--np-primary-soft)] text-[var(--np-primary)]">—</span>
+          <span id="edp-status"></span>
+        </div>
+        <h3 id="edp-title" class="text-sm font-bold leading-snug text-[var(--np-text)]"></h3>
+        <p id="edp-summary" class="text-[11px] leading-relaxed text-[var(--np-text-secondary)]"></p>
+        <div id="edp-body" class="np-preview-body text-[11px] leading-relaxed text-[var(--np-text-secondary)] max-h-44 overflow-hidden space-y-1.5"></div>
+        <div id="edp-tags" class="flex flex-wrap gap-1"></div>
+        <p id="edp-meta" class="text-[10px] text-[var(--np-text-muted)] border-t border-[var(--np-border)] pt-2"></p>
+      </div>
+    </div>`,
+    'lg:sticky lg:top-20'
+  )}`;
+}
+
 export function renderEditor(lang: Language): string {
   const cms = getCmsConfig();
   const post = adminState.editingId ? cms.posts.find((p) => p.id === adminState.editingId) ?? null : null;
@@ -306,6 +333,7 @@ export function renderEditor(lang: Language): string {
       </div>
 
       <div class="space-y-4">
+        ${renderPreviewCard(lang)}
         ${panel(
           `<div class="space-y-3">
             ${field(
@@ -417,6 +445,68 @@ function collectPost(el: HTMLElement): CmsPost | null {
 }
 
 export function mountContent(el: HTMLElement, lang: Language, refresh: () => void): () => void {
+  const syncPreview = () => {
+    if (!el.querySelector('[data-preview-card]')) return;
+    const title = readValue(el, '#ed-title') || t(lang, 'শিরোনামহীন খসড়া', 'Untitled draft');
+    const summary = readValue(el, '#ed-summary');
+    const category = readValue(el, '#ed-category') || '—';
+    const author = readValue(el, '#ed-author') || '—';
+    const status = (readValue(el, '#ed-status') || 'draft') as CmsPostStatus;
+    const cover = readValue(el, '#ed-cover');
+    const publishAt = readValue(el, '#ed-publish-at');
+    const raw = (el.querySelector('#ed-content') as HTMLTextAreaElement | null)?.value ?? '';
+    const words = raw.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
+
+    const setText = (selector: string, value: string) => {
+      const node = el.querySelector(selector);
+      if (node) node.textContent = value;
+    };
+
+    setText('#edp-title', title);
+    setText('#edp-category', category);
+    setText('#edp-summary', summary || t(lang, 'সারাংশ এখনো লেখা হয়নি…', 'No summary yet…'));
+    setText(
+      '#edp-meta',
+      [
+        author,
+        formatDate(publishAt || todayISO(), lang),
+        `${bnNum(Math.max(1, Math.ceil(words / 200)), lang)} ${t(lang, 'মিনিট পড়া', 'min read')}`,
+        `${bnNum(words, lang)} ${t(lang, 'শব্দ', 'words')}`,
+      ].join(' · ')
+    );
+
+    const statusNode = el.querySelector('#edp-status');
+    if (statusNode) statusNode.innerHTML = statusPill(status, CMS_STATUS_LABELS[status] ?? status);
+
+    const coverWrap = el.querySelector('#edp-cover-wrap') as HTMLElement | null;
+    const coverImg = el.querySelector('#edp-cover') as HTMLImageElement | null;
+    if (coverWrap && coverImg) {
+      const valid = Boolean(cover) && isSafeUrl(cover);
+      coverWrap.classList.toggle('hidden', !valid);
+      if (valid) coverImg.src = cover;
+    }
+
+    const body = el.querySelector('#edp-body');
+    if (body) {
+      const html = sanitizeRichHtml(raw).trim();
+      body.innerHTML = html || `<p class="text-[var(--np-text-muted)]">${t(lang, 'মূল লেখা এখনো খালি…', 'Body is empty…')}</p>`;
+    }
+
+    const tagsNode = el.querySelector('#edp-tags');
+    if (tagsNode) {
+      tagsNode.innerHTML = readValue(el, '#ed-tags')
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+        .slice(0, 6)
+        .map(
+          (tag) =>
+            `<span class="rounded bg-[var(--np-surface-soft)] px-1.5 py-0.5 text-[10px] text-[var(--np-text-secondary)]">#${escapeHtml(tag)}</span>`
+        )
+        .join('');
+    }
+  };
+
   const onClick = (event: Event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
@@ -522,6 +612,7 @@ export function mountContent(el: HTMLElement, lang: Language, refresh: () => voi
   const onChange = (event: Event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
+    if (target.closest('#cms-editor-form')) syncPreview();
 
     if (target.matches('[data-list-category]')) {
       adminState.categoryFilter = (target as HTMLSelectElement).value;
@@ -583,6 +674,7 @@ export function mountContent(el: HTMLElement, lang: Language, refresh: () => voi
   const onInput = (event: Event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
+    if (target.closest('#cms-editor-form')) syncPreview();
     if (target.matches('[data-list-search]')) {
       adminState.search = (target as HTMLInputElement).value;
       adminState.page = 1;
@@ -633,6 +725,8 @@ export function mountContent(el: HTMLElement, lang: Language, refresh: () => voi
     }
     refresh();
   };
+
+  syncPreview();
 
   el.addEventListener('click', onClick);
   el.addEventListener('change', onChange);
