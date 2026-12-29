@@ -359,6 +359,11 @@ export function renderQiblaPage(lang: Language): { html: string; mount: (el: HTM
               <input id="qibla-heading-slider" type="range" min="0" max="359" value="0" class="w-full accent-[#0C4A3A]" />
             </div>
 
+            <div id="qibla-align" class="rounded-xl border px-3.5 py-3 text-center transition-colors border-[var(--np-border)] bg-[var(--np-surface-soft)]">
+              <p id="qibla-align-title" class="text-sm font-bold text-[var(--np-text)]">${t(lang, 'কিবলামুখী হতে ডায়াল ঘোরান', 'Rotate the dial toward the Qibla')}</p>
+              <p id="qibla-align-hint" class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(lang, 'ম্যানুয়াল স্লাইডার বা ডিভাইস সেন্সর ব্যবহার করুন', 'Use the manual slider or the device sensor')}</p>
+            </div>
+
             <div class="flex flex-wrap gap-2">
               <button type="button" id="btn-qibla-gps" class="flex-1 min-h-[42px] px-4 rounded-lg np-btn-primary text-xs font-semibold">${t(lang, 'আমার জিপিএস অবস্থান', 'Use My GPS')}</button>
               <button type="button" id="btn-qibla-sensor" class="flex-1 min-h-[42px] px-4 rounded-lg np-btn-secondary text-xs font-semibold">${t(lang, 'কম্পাস সেন্সর চালু করুন', 'Enable Sensor')}</button>
@@ -414,6 +419,32 @@ export function renderQiblaPage(lang: Language): { html: string; mount: (el: HTM
         compass3d?.setAngles(manualHeading, bearing);
         const needle2d = el.querySelector('#qibla-2d-needle');
         if (needle2d) needle2d.setAttribute('transform', `rotate(${bearing - manualHeading} 130 130)`);
+        updateAlignment();
+      };
+
+      /** Tells the user how far they are from the Qibla and which way to turn. */
+      const updateAlignment = () => {
+        const box = el.querySelector('#qibla-align') as HTMLElement | null;
+        const title = el.querySelector('#qibla-align-title') as HTMLElement | null;
+        const hint = el.querySelector('#qibla-align-hint') as HTMLElement | null;
+        if (!box || !title || !hint) return;
+        const diff = ((bearing - manualHeading + 540) % 360) - 180;
+        const absDiff = Math.abs(diff);
+        const aligned = absDiff <= 5;
+        box.className = `rounded-xl border px-3.5 py-3 text-center transition-colors ${
+          aligned
+            ? 'border-[var(--np-primary)] bg-[var(--np-primary-soft)]'
+            : 'border-[var(--np-border)] bg-[var(--np-surface-soft)]'
+        }`;
+        title.textContent = aligned
+          ? t(lang, '✅ আপনি কিবলামুখী আছেন', '✅ You are facing the Qibla')
+          : absDiff <= 20
+            ? t(lang, `প্রায় কিবলামুখী — ${localizeNumber(Math.round(absDiff), lang)}° ${diff > 0 ? 'ডানে' : 'বামে'} ঘোরান`, `Almost there — turn ${Math.round(absDiff)}° ${diff > 0 ? 'right' : 'left'}`)
+            : t(lang, `কিবলা ${localizeNumber(Math.round(absDiff), lang)}° ${diff > 0 ? 'ডান দিকে' : 'বাম দিকে'}`, `Qibla is ${Math.round(absDiff)}° to your ${diff > 0 ? 'right' : 'left'}`);
+        title.className = `text-sm font-bold ${aligned ? 'text-[var(--np-primary)]' : 'text-[var(--np-text)]'}`;
+        hint.textContent = aligned
+          ? t(lang, 'এখনই নামাজ শুরু করতে পারেন।', 'You may begin your prayer now.')
+          : t(lang, `বর্তমান হেডিং ${localizeNumber(Math.round(manualHeading), lang)}° · কিবলা ${localizeNumber(Math.round(bearing), lang)}°`, `Heading ${Math.round(manualHeading)}° · Qibla ${Math.round(bearing)}°`);
       };
 
       const citySel = el.querySelector('#qibla-city') as HTMLSelectElement | null;

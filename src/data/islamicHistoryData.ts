@@ -1,4 +1,5 @@
 import * as historyDeep from './islamicHistoryDeep';
+import { THEMATIC_HISTORY_ERAS } from './islamicHistoryExtraEras';
 
 export interface HistoryEraItem {
   id: string;
@@ -217,5 +218,5 @@ export const HISTORY_ERAS: HistoryEraItem[] = (() => {
     const extra = HISTORY_ERA_SECTIONS[era.id];
     return extra ? { ...era, sectionsBn: extra.bn, sectionsEn: extra.en } : era;
   });
-  return [...base, ...EXTRA_HISTORY_ERAS].sort((a, b) => a.order - b.order);
+  return [...base, ...EXTRA_HISTORY_ERAS, ...THEMATIC_HISTORY_ERAS].sort((a, b) => a.order - b.order);
 })();

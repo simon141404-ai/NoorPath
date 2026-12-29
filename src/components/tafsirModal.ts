@@ -2,11 +2,14 @@ import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
 import { getState, isBookmarked, toggleBookmark } from '../core/store';
 import { loadTafsir, TAFSIR_LANGUAGES, TAFSIR_SOURCES, type TafsirLanguage, type TafsirLoadResult } from '../core/tafsirService';
+import { getBundledWbw } from '../data/quranWbwData';
 import type { AyahItem, BundledSurah } from '../types';
 import { icons } from './icons';
 import { copyToClipboard } from './toast';
 
 const MODAL_ID = 'np-tafsir-drawer';
+const EASY_MODE_ID = 'easy-simple';
+const EASY_FALLBACK_TAFSIR = 'ahsanul-bayaan';
 let activeTafsirId = TAFSIR_SOURCES[0].id;
 let activeTafsirLang: TafsirLanguage = TAFSIR_SOURCES[0].language;
 let drawerFontSize = 16;
@@ -50,6 +53,7 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
   let currentAyahNum = initialAyahNum;
   let lastResult: TafsirLoadResult | null = null;
   let requestSeq = 0;
+  let easyMode = false;
 
   const lang = getState().prefs.language;
 
@@ -112,6 +116,15 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
 
       <!-- Tafsir Switcher Dropdown + Tabs -->
       <div class="px-5 py-3 border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/50 space-y-2.5 shrink-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-tafsir-easy
+            aria-pressed="false"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border border-[var(--np-gold)] bg-[var(--np-gold-soft)] text-[var(--np-gold)] hover:bg-[var(--np-gold)] hover:text-white transition-colors"
+          >${icons.star} ${t(lang, 'সহজ তাফসির', 'Simple Tafsir')}</button>
+          <span class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'শব্দে শব্দে অর্থ ও সহজ অনুবাদ — এক নজরে বুঝে নিন', 'Word-by-word meanings plus a plain translation')}</span>
+        </div>
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="${t(lang, 'তাফসিরের ভাষা', 'Tafsir language')}">
           <span class="text-xs font-semibold text-[var(--np-text-secondary)] mr-0.5">${t(lang, 'ভাষা:', 'Language:')}</span>
           ${TAFSIR_LANGUAGES.map((l) => {
@@ -236,10 +249,62 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
     `;
   };
 
+  const renderEasyView = () => {
+    const ayah = getAyah(currentAyahNum);
+    const wbw = getBundledWbw(surah.meta.number)?.[currentAyahNum] ?? [];
+    badgeEl.className = 'text-xs font-medium text-[var(--np-gold)]';
+    badgeEl.textContent = t(lang, 'সহজ তাফসির — শব্দার্থ ও সরল অনুবাদ', 'Simple tafsir — word meanings and plain translation');
+    bodyEl.dir = 'ltr';
+    bodyEl.classList.remove('text-right', 'np-rtl-script');
+    if (!ayah) {
+      bodyEl.innerHTML = '';
+      return;
+    }
+    const translation = lang === 'bn' ? ayah.translationBn ?? ayah.translationEn : ayah.translationEn ?? ayah.translationBn;
+    bodyEl.innerHTML = `
+      <div class="space-y-4">
+        <p class="font-arabic text-2xl sm:text-[26px] text-right leading-[2.1]" dir="rtl" lang="ar">${escapeHtml(ayah.arabic)}</p>
+        ${
+          wbw.length > 0
+            ? `<div>
+                <h3 class="text-sm font-bold text-[var(--np-primary)] mb-2">${t(lang, 'শব্দে শব্দে অর্থ', 'Word by word')}</h3>
+                <div class="flex flex-wrap gap-1.5" dir="rtl">
+                  ${wbw
+                    .map(
+                      (w) => `<span class="rounded-lg border border-[var(--np-border)] bg-[var(--np-surface-soft)] px-2 py-1.5 text-center">
+                        <span class="block font-arabic text-base leading-tight" lang="ar">${escapeHtml(w.arabic)}</span>
+                        <span class="block text-[11px] text-[var(--np-text-secondary)] mt-0.5" dir="ltr">${escapeHtml(lang === 'bn' ? w.bn : w.en)}</span>
+                      </span>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : `<p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'এই সূরার শব্দার্থ এখনো বান্ডল করা হয়নি — নিচের সহজ অনুবাদ পড়ুন।', 'Word meanings for this surah are not bundled yet — read the plain translation below.')}</p>`
+        }
+        <div>
+          <h3 class="text-sm font-bold text-[var(--np-primary)] mb-1.5">${t(lang, 'সহজ অনুবাদ', 'Plain translation')}</h3>
+          <p class="text-[15px] leading-8 text-[var(--np-text)]">${escapeHtml(translation ?? '')}</p>
+        </div>
+        <button type="button" data-tafsir-easy-more class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--np-primary)] hover:underline">
+          ${t(lang, 'আরও বিস্তারিত তাফসির পড়ুন', 'Read the full tafsir')} ${icons.chevronRight}
+        </button>
+      </div>
+    `;
+    const bmBtn = wrapper.querySelector('#btn-bm-tafsir') as HTMLButtonElement | null;
+    if (bmBtn) bmBtn.style.display = 'none';
+    applyTafsirSearch();
+  };
+
   const fetchAndShow = async () => {
     const seq = ++requestSeq;
     renderPreview();
     syncTabs();
+    const bmBtn = wrapper.querySelector('#btn-bm-tafsir') as HTMLButtonElement | null;
+    if (bmBtn) bmBtn.style.display = '';
+    if (easyMode) {
+      renderEasyView();
+      return;
+    }
     const srcMeta = TAFSIR_SOURCES.find((s) => s.id === activeTafsirId) ?? TAFSIR_SOURCES[0];
     badgeEl.textContent = t(lang, `${srcMeta.nameBn} লোড হচ্ছে...`, `Loading ${srcMeta.nameEn}...`);
     bodyEl.innerHTML = renderSkeleton();
@@ -320,6 +385,25 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
 
     if (target.closest('[data-tafsir-close]') || target.hasAttribute('data-tafsir-backdrop')) {
       closeTafsirModal();
+      return;
+    }
+
+    if (target.closest('[data-tafsir-easy]')) {
+      easyMode = !easyMode;
+      const chip = wrapper.querySelector('[data-tafsir-easy]') as HTMLElement | null;
+      chip?.setAttribute('aria-pressed', easyMode ? 'true' : 'false');
+      chip?.classList.toggle('bg-[var(--np-gold)]', easyMode);
+      chip?.classList.toggle('text-white', easyMode);
+      void fetchAndShow();
+      return;
+    }
+
+    if (target.closest('[data-tafsir-easy-more]')) {
+      easyMode = false;
+      wrapper.querySelector('[data-tafsir-easy]')?.setAttribute('aria-pressed', 'false');
+      activeTafsirId = EASY_FALLBACK_TAFSIR;
+      activeTafsirLang = 'bn';
+      void fetchAndShow();
       return;
     }
 

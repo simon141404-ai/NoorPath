@@ -3,6 +3,7 @@ import { escapeHtml, t } from '../core/i18n';
 import { getState, isBookmarked, recordVisit, toggleBookmark } from '../core/store';
 import { DAILY_SUNNAHS, HADITH_META_EXT, HADITH_TOPICS } from '../data/duaExtendedData';
 import { HADITH_COLLECTIONS, HADITH_ITEMS } from '../data/duaHadithData';
+import { HADITH_TOPIC_GUIDE } from '../data/hadithTopicsGuide';
 import { FULL_COLLECTIONS } from '../core/hadithApi';
 import { renderFullHadithBrowser } from './hadithFull';
 import type { Language } from '../types';
@@ -100,6 +101,34 @@ export function renderHadithPage(collectionSlug: string | undefined, lang: Langu
                     <h2 class="text-lg font-bold">${t(lang, 'নির্বাচিত হাদিস ও সহজ ব্যাখ্যা', 'Curated narrations with explanations')}</h2>
                     <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(lang, 'বিষয়ভিত্তিক বাছাই করা হাদিস, বাংলা ব্যাখ্যা ও মান উল্লেখসহ।', 'Topic-filtered selections with Bengali explanations and gradings.')}</p>
                   </div>`
+                : ''
+            }
+
+            ${
+              !collectionSlug
+                ? `<section class="space-y-3">
+                    <div>
+                      <h2 class="text-lg font-bold">${t(lang, 'হাদিসের বিষয়ভিত্তিক পরিচিতি', 'Hadith by subject')}</h2>
+                      <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(lang, `${HADITH_TOPIC_GUIDE.length}টি প্রধান বিষয় — প্রতিটি বিষয়ে কী আলোচিত হয়, কী শিখবেন এবং কোন গ্রন্থে পড়বেন।`, `${HADITH_TOPIC_GUIDE.length} major subjects — what each covers, what you will learn and where to read it.`)}</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      ${HADITH_TOPIC_GUIDE.map(
+                        (tp) => `<details class="np-surface rounded-xl px-4 py-3 group">
+                          <summary class="cursor-pointer list-none flex items-center justify-between gap-2">
+                            <span class="text-sm font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? tp.titleBn : tp.titleEn)}</span>
+                            <span class="text-[var(--np-text-muted)] group-open:rotate-90 transition-transform">${icons.chevronRight}</span>
+                          </summary>
+                          <div class="mt-2.5 space-y-2">
+                            <p class="text-sm text-[var(--np-text-secondary)] leading-relaxed">${escapeHtml(lang === 'bn' ? tp.introBn : tp.introEn)}</p>
+                            <ul class="text-xs text-[var(--np-text-secondary)] space-y-1 list-disc pl-5">
+                              ${(lang === 'bn' ? tp.pointsBn : tp.pointsEn).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
+                            </ul>
+                            <p class="text-[11px] text-[var(--np-primary)] font-medium">${t(lang, 'কোথায় পড়বেন', 'Where to read')}: ${escapeHtml(lang === 'bn' ? tp.whereBn : tp.whereEn)}</p>
+                          </div>
+                        </details>`
+                      ).join('')}
+                    </div>
+                  </section>`
                 : ''
             }
 
