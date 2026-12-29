@@ -877,7 +877,6 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
   const memorize = getState().prefs.memorizeMode;
   const prefs = getState().prefs;
   const startAyah = prefs.lastReadSurah === surah.meta.number ? Math.max(1, prefs.lastReadAyah) : 1;
-  const startPercent = surahProgressPercent(surah.meta.number, startAyah);
   const audio = getAudioState();
   const trLang = getTranslationLang();
   const trOption = getTranslationOption(trLang);
@@ -948,35 +947,6 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
           >
             ${icons.scroll} <span>${t(lang, 'তাফসির খুলুন', 'Open Tafsir')}</span>
           </button>
-        </div>
-        ${
-          startAyah > 1
-            ? `<div class="mt-3 flex flex-wrap items-center justify-center gap-2">
-                <button type="button" data-rdr-resume class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--np-gold)] text-white text-xs font-bold hover:opacity-90 transition-opacity">
-                  ${icons.bookmark(true)} ${t(lang, `সর্বশেষ পঠিত স্থান থেকে চালিয়ে যান (${localizeNumber(startPercent, lang)}%)`, `Continue where you left off (${startPercent}%)`)}
-                </button>
-                <span class="text-[11px] text-[var(--np-text-muted)]">${t(lang, `আয়াত ${localizeNumber(startAyah, lang)}`, `Ayah ${startAyah}`)}</span>
-              </div>`
-            : ''
-        }
-        <div class="mt-4 flex items-center justify-center gap-3">
-          <div
-            data-rdr-ring
-            class="h-12 w-12 rounded-full grid place-items-center shrink-0"
-            style="background: conic-gradient(var(--np-primary) ${startPercent}%, var(--np-surface-soft) ${startPercent}%);"
-            role="img"
-            aria-label="${t(lang, 'এই সূরার পাঠ অগ্রগতি', 'Progress in this Surah')}"
-          >
-            <span class="h-9 w-9 rounded-full bg-[var(--np-surface)] grid place-items-center text-[10px] font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(startPercent, lang)}%</span>
-          </div>
-          <div class="text-left">
-            <p data-rdr-ayah class="text-xs font-semibold text-[var(--np-text)] tabular-nums">
-              ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(startAyah, lang)} / ${localizeNumber(surah.meta.ayahCount, lang)}
-            </p>
-            <p data-rdr-ayah-left class="text-[11px] text-[var(--np-text-muted)] tabular-nums">
-              ${t(lang, `${localizeNumber(Math.max(0, surah.meta.ayahCount - startAyah), 'bn')} আয়াত বাকি`, `${Math.max(0, surah.meta.ayahCount - startAyah)} ayahs left`)}
-            </p>
-          </div>
         </div>
         ${
           anyWbwActive
@@ -1435,22 +1405,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           </nav>
         </div>
 
-        <!-- Sticky compact progress indicator (appears once the in-page card scrolls away) -->
-        <div
-          id="np-ayah-sticky"
-          class="hidden fixed left-1/2 -translate-x-1/2 top-[108px] z-40 items-center gap-2.5 px-3 py-2 rounded-full bg-[var(--np-surface)]/95 backdrop-blur border border-[var(--np-border)] shadow-lg"
-          role="status"
-          aria-live="polite"
-        >
-          <span id="np-ayah-sticky-ring" class="h-8 w-8 rounded-full grid place-items-center shrink-0" style="background: conic-gradient(var(--np-primary) ${startPct}%, var(--np-surface-soft) ${startPct}%);">
-            <span id="np-ayah-sticky-pct" class="h-6 w-6 rounded-full bg-[var(--np-surface)] grid place-items-center text-[9px] font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(startPct, lang)}%</span>
-          </span>
-          <span class="text-[11px] font-semibold text-[var(--np-text)] tabular-nums whitespace-nowrap">
-            <span id="np-ayah-sticky-pos">${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(savedAyah, lang)} / ${localizeNumber(meta.ayahCount, lang)}</span>
-            <span id="np-ayah-sticky-left" class="block text-[10px] font-medium text-[var(--np-text-muted)]">${t(lang, `${localizeNumber(Math.max(0, meta.ayahCount - savedAyah), 'bn')} আয়াত বাকি`, `${Math.max(0, meta.ayahCount - savedAyah)} ayahs left`)}</span>
-          </span>
-        </div>
-
         <!-- Right column: reading progress + TTS recitation aid (becomes the focus-mode rail) -->
         <aside class="np-focus-rail hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
           <div class="space-y-3 pb-1">
@@ -1640,36 +1594,12 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
       const estimateMinutes = (ayahs: number): number => Math.max(1, Math.round((ayahs * 20) / 60));
 
-      // The page wrapper is animated with a transform, which would turn `position: fixed`
-      // into a content-relative position — so the sticky pill lives on <body> instead.
-      const stickyBar = el.querySelector('#np-ayah-sticky') as HTMLElement | null;
-      if (stickyBar) document.body.appendChild(stickyBar);
-
-      // Progress surfaces live in two roots (page + pill), so resolve both.
-      const progressRoots: ParentNode[] = stickyBar ? [el, stickyBar] : [el];
-      const eachNode = (selector: string, fn: (node: HTMLElement) => void) => {
-        progressRoots.forEach((root) => root.querySelectorAll<HTMLElement>(selector).forEach(fn));
-      };
-
-      /** Single source of truth: every progress surface (card, sidebar, sticky bar) reads this. */
+      /** Single source of truth for the sidebar পাঠ অগ্রগতি card. */
       const updateAyahProgress = (ayahNum: number) => {
         const pct = surahProgressPercent(safeNum, ayahNum);
         const remaining = Math.max(0, meta.ayahCount - ayahNum);
         const done = pct >= 98;
 
-        eachNode('[data-rdr-ring], #np-ayah-sticky-ring', (ring) => {
-          ring.style.background = `conic-gradient(var(--np-primary) ${pct}%, var(--np-surface-soft) ${pct}%)`;
-          const inner = ring.querySelector('span');
-          if (inner) inner.textContent = `${localizeNumber(pct, lang)}%`;
-        });
-        eachNode('[data-rdr-ayah], #np-ayah-sticky-pos', (node) => {
-          node.textContent = `${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(ayahNum, lang)} / ${localizeNumber(meta.ayahCount, lang)}`;
-        });
-        eachNode('[data-rdr-ayah-left], #np-ayah-sticky-left', (node) => {
-          node.textContent = t(lang, `${localizeNumber(remaining, 'bn')} আয়াত বাকি`, `${remaining} ayahs left`);
-        });
-
-        // Right-sidebar পাঠ অগ্রগতি card stays perfectly in sync.
         const sidePct = el.querySelector('[data-rdr-side-percent]');
         const sideBar = el.querySelector('[data-rdr-side-bar]') as HTMLElement | null;
         const sideRemaining = el.querySelector('[data-rdr-side-remaining]');
@@ -1680,9 +1610,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             ? t(lang, `পাঠ সম্পন্ন — মোট প্রায় ${localizeNumber(estimateMinutes(meta.ayahCount), lang)} মিনিট`, `Completed — about ${estimateMinutes(meta.ayahCount)} minutes total`)
             : t(lang, `বাকি আছে প্রায় ${localizeNumber(estimateMinutes(remaining), lang)} মিনিট`, `About ${estimateMinutes(remaining)} minutes left`);
         }
-        eachNode('#np-ayah-sticky-pct', (node) => {
-          node.textContent = `${localizeNumber(pct, lang)}%`;
-        });
       };
 
       const currentVisibleAyah = (): number => {
@@ -1723,18 +1650,9 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       };
       document.addEventListener('keydown', onKeyDown);
 
-      // Real-time ayah detection: IntersectionObserver keeps the widget honest while scrolling,
-      // with a rAF-throttled scroll fallback for browsers without IO.
+      // Real-time ayah detection: IntersectionObserver keeps the progress card honest
+      // while scrolling, with a rAF-throttled scroll fallback for browsers without IO.
       let visibleAyah = savedAyah;
-      let stickyVisible = false;
-      const progressCard = el.querySelector('#reader-top-bar') as HTMLElement | null;
-
-      const setStickyVisible = (visible: boolean) => {
-        if (!stickyBar || visible === stickyVisible) return;
-        stickyVisible = visible;
-        stickyBar.classList.toggle('hidden', !visible);
-        stickyBar.classList.toggle('flex', visible);
-      };
 
       const commitAyah = (ayahNum: number) => {
         if (ayahNum === visibleAyah) return;
@@ -1762,12 +1680,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         sections.forEach((section) => observer?.observe(section));
       }
 
-      const cardObserver =
-        progressCard && 'IntersectionObserver' in window
-          ? new IntersectionObserver((entries) => setStickyVisible(!entries[0]?.isIntersecting), { rootMargin: '-80px 0px 0px 0px' })
-          : null;
-      if (progressCard) cardObserver?.observe(progressCard);
-
       let rafPending = false;
       const onScroll = () => {
         if (rafPending) return;
@@ -1784,7 +1696,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             }
             commitAyah(current);
           }
-          if (!cardObserver && progressCard) setStickyVisible(progressCard.getBoundingClientRect().bottom < 64);
         });
       };
       window.addEventListener('scroll', onScroll, { passive: true });
@@ -1826,11 +1737,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       const onClick = async (e: Event) => {
         const target = e.target as HTMLElement | null;
         if (!target) return;
-
-        if (target.closest('[data-rdr-resume]')) {
-          scrollToAyah(savedAyah);
-          return;
-        }
 
         if (target.closest('#btn-mobile-surah-picker')) {
           mobileSurahPickerOpen = !mobileSurahPickerOpen;
@@ -2087,8 +1993,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         unsubTranslations();
         flushReadingTime();
         observer?.disconnect();
-        cardObserver?.disconnect();
-        stickyBar?.remove();
         el.removeEventListener('change', onChange);
         window.removeEventListener('scroll', onScroll);
         document.removeEventListener('keydown', onKeyDown);
