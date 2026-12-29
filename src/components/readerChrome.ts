@@ -83,57 +83,66 @@ function syncFocusButtons(): void {
   });
 }
 
-/** In focus mode the Quran reader keeps progress + audio on a fixed left rail. */
-function applyFocusRail(on: boolean): void {
-  const rail = document.querySelector<HTMLElement>('.np-focus-rail');
-  const main = document.querySelector<HTMLElement>('.np-reader-main');
-  if (!rail) return;
-  if (on) {
-    rail.dataset.focusStyle = rail.getAttribute('style') ?? '';
-    rail.style.cssText = [
-      'display:block',
-      'position:fixed',
-      'top:0',
-      'bottom:0',
-      'left:0',
-      'width:300px',
-      'max-height:100dvh',
-      'overflow-y:auto',
-      'padding:14px',
-      'background:var(--np-surface)',
-      'border-right:1px solid var(--np-border)',
-      'z-index:45',
-    ].join(';');
-    rail.querySelectorAll<HTMLElement>('.sticky').forEach((node) => {
-      node.style.position = 'static';
-      node.style.maxHeight = 'none';
+interface RailHome {
+  rail: HTMLElement;
+  marker: Comment;
+  moved: { node: HTMLElement; marker: Comment }[];
+}
+
+let railHome: RailHome | null = null;
+
+/**
+ * Focus mode docks progress + audio (and the TOC when the page has one) into a rail.
+ * The rail is re-parented to <body>: reader pages animate their wrapper with a
+ * transform, which would otherwise make `position: fixed` scroll with the content.
+ */
+function activateFocusRail(): void {
+  if (railHome) return;
+  if (!window.matchMedia('(min-width: 1024px)').matches) return;
+
+  const moved: RailHome['moved'] = [];
+  let rail = document.querySelector<HTMLElement>('.np-focus-rail');
+
+  if (!rail) {
+    const sources = Array.from(document.querySelectorAll<HTMLElement>('.np-reader-aside, .np-reader-audio'));
+    if (sources.length === 0) return;
+    rail = document.createElement('aside');
+    rail.className = 'np-focus-rail';
+    rail.id = 'np-focus-rail';
+    rail.setAttribute('aria-label', 'Focus mode');
+    sources.forEach((node) => {
+      const marker = document.createComment('np-focus-rail-home');
+      node.parentNode?.insertBefore(marker, node);
+      moved.push({ node, marker });
+      node.classList.add('np-in-focus-rail');
+      rail!.appendChild(node);
     });
-    if (main) {
-      main.dataset.focusStyle = main.getAttribute('style') ?? '';
-      main.style.width = 'calc(100% - 300px)';
-      main.style.maxWidth = 'calc(100% - 300px)';
-      main.style.marginLeft = '300px';
-      main.style.padding = '12px 16px 32px';
-    }
-  } else {
-    if (rail.dataset.focusStyle !== undefined) {
-      rail.setAttribute('style', rail.dataset.focusStyle);
-      delete rail.dataset.focusStyle;
-    }
-    rail.querySelectorAll<HTMLElement>('.sticky').forEach((node) => {
-      node.style.position = '';
-      node.style.maxHeight = '';
-    });
-    if (main && main.dataset.focusStyle !== undefined) {
-      main.setAttribute('style', main.dataset.focusStyle);
-      delete main.dataset.focusStyle;
-    }
   }
+
+  const marker = document.createComment('np-focus-rail-home');
+  rail.parentNode?.insertBefore(marker, rail);
+  document.body.appendChild(rail);
+  document.body.classList.add('np-has-focus-rail');
+  railHome = { rail, marker, moved };
+}
+
+function deactivateFocusRail(): void {
+  if (!railHome) return;
+  const { rail, marker, moved } = railHome;
+  moved.forEach(({ node, marker: homeMarker }) => {
+    node.classList.remove('np-in-focus-rail');
+    homeMarker.parentNode?.replaceChild(node, homeMarker);
+  });
+  if (marker.parentNode) marker.parentNode.replaceChild(rail, marker);
+  else rail.remove();
+  document.body.classList.remove('np-has-focus-rail');
+  railHome = null;
 }
 
 export function setFocusMode(on: boolean, source?: HTMLElement | null): void {
   document.body.classList.toggle('np-focus-mode', on);
-  applyFocusRail(on);
+  if (on) activateFocusRail();
+  else deactivateFocusRail();
   let pill = document.getElementById('np-focus-exit') as HTMLButtonElement | null;
   if (on && !pill) {
     pill = document.createElement('button');
@@ -203,7 +212,7 @@ export function renderReaderAside(lang: Language, config: ReaderConfig): string 
         <p data-rdr-remaining class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'গণনা চলছে…', 'Calculating…')}</p>
       </div>
 
-      <nav class="np-surface rounded-xl p-4 space-y-1.5" aria-label="${t(lang, 'সূচিপত্র', 'Table of contents')}">
+      <nav class="np-surface rounded-xl p-4 space-y-1.5 max-h-[calc(100vh-16rem)] overflow-y-auto overscroll-contain" aria-label="${t(lang, 'সূচিপত্র', 'Table of contents')}">
         <p class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'সূচিপত্র', 'Contents')}</p>
         ${config.chapters
           .map(

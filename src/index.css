@@ -323,10 +323,20 @@ body.np-focus-mode header,
 body.np-focus-mode footer,
 body.np-focus-mode #np-sidebar,
 body.np-focus-mode #np-mobile-nav,
-body.np-focus-mode .np-reader-aside,
+body.np-focus-mode .np-reader-aside:not(.np-in-focus-rail),
+body.np-focus-mode .np-reader-audio:not(.np-in-focus-rail),
 body.np-focus-mode .np-hide-on-focus,
 body.np-focus-mode #np-audio-dock {
   display: none !important;
+}
+
+/* A transformed ancestor turns `position: fixed` into a content-relative box,
+   which used to make the rail scroll away with the page. */
+body.np-focus-mode .np-page-enter,
+body.np-focus-mode main,
+body.np-focus-mode #app > div {
+  animation: none !important;
+  transform: none !important;
 }
 
 /* Collapse the reader's multi-column shell so the text keeps a readable measure */
@@ -345,38 +355,47 @@ body.np-focus-mode main {
   padding-right: 1.25rem !important;
 }
 
-/* Quran reader: keep progress + audio on a fixed left rail and let the text fill the rest */
+/* Focus rail: progress, contents and audio stay pinned while the text scrolls */
 @media (min-width: 1024px) {
-  body.np-focus-mode main:has(.np-quran-shell) {
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-  body.np-focus-mode .np-quran-shell {
-    display: block !important;
-    padding: 0 !important;
-  }
-  body.np-focus-mode .np-quran-shell > aside.np-focus-rail {
+  body.np-focus-mode .np-focus-rail {
     display: block !important;
     position: fixed !important;
-    inset: 0 auto 0 0;
-    width: 300px;
-    max-height: 100dvh;
+    inset: 0 auto 0 0 !important;
+    width: 300px !important;
+    height: 100dvh;
+    max-height: 100dvh !important;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0.85rem;
     background: var(--np-surface);
     border-right: 1px solid var(--np-border);
     z-index: 45;
   }
-  body.np-focus-mode .np-quran-shell > aside.np-focus-rail .sticky {
-    position: static !important;
-    max-height: none;
+  body.np-focus-mode .np-focus-rail > * + * {
+    margin-top: 0.75rem;
   }
-  body.np-focus-mode .np-quran-shell > .np-reader-main {
-    width: calc(100% - 300px) !important;
+  body.np-focus-mode .np-focus-rail .sticky {
+    position: static !important;
+    top: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  body.np-focus-mode .np-focus-rail .np-reader-aside,
+  body.np-focus-mode .np-focus-rail .np-reader-audio {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    flex: none !important;
+  }
+  body.np-focus-mode.np-has-focus-rail main {
     max-width: calc(100% - 300px) !important;
-    margin-left: 300px !important;
-    padding: 0.75rem 1rem 2rem !important;
+    margin: 0 0 0 300px !important;
+    padding: 0.75rem 1.25rem 2rem !important;
+  }
+}
+@media (max-width: 1023.98px) {
+  body.np-focus-mode .np-focus-rail {
+    display: none !important;
   }
 }
 body.np-focus-mode .np-reader-toolbar {
