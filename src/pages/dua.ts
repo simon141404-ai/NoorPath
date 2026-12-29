@@ -46,7 +46,7 @@ function duaListenButton(dua: DuaItem, lang: Language, withLabel = false): strin
 function duaCard(dua: DuaItem, lang: Language): string {
   const audio = resolveDuaAudio(dua);
   return `
-    <article class="np-surface rounded-2xl p-5 sm:p-6 space-y-3">
+    <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 space-y-3">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div class="min-w-0">
           <div class="flex items-center gap-2">

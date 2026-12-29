@@ -110,7 +110,7 @@ export function renderNamesPage(lang: Language): {
         const saved = isBookmarked('name', key);
         const isExpanded = expandedNum === item.number;
         return `
-          <article class="np-surface rounded-2xl p-4 sm:p-5 transition-colors ${isExpanded ? 'border-[var(--np-primary)] ring-1 ring-[var(--np-primary)]/20' : 'hover:border-[var(--np-primary)]/60'}">
+          <article class="np-surface np-card-lift rounded-2xl p-4 sm:p-5 transition-colors ${isExpanded ? 'border-[var(--np-primary)] ring-1 ring-[var(--np-primary)]/20' : 'hover:border-[var(--np-primary)]/60'}">
             <div class="flex items-start justify-between gap-2 mb-1">
               <span class="text-xs font-bold px-2 py-0.5 rounded bg-[var(--np-primary-soft)] text-[var(--np-primary)] tabular-nums">
                 ${localizeNumber(item.number, lang)}
