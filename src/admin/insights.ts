@@ -240,11 +240,14 @@ export function renderAnalytics(lang: Language): string {
     <div class="grid gap-4 lg:grid-cols-2">
       ${panel(
         `${panelTitle(t(lang, 'সাপ্তাহিক সম্পাদনা', 'Weekly editing'))}
-        <div class="flex items-end gap-2 h-32">
+        <div class="flex items-end gap-2">
           ${weeks
             .map(
               (w) => `<div class="flex-1 flex flex-col items-center gap-1">
-                <div class="w-full rounded-t bg-[var(--np-primary)]/80" style="height:${Math.max(4, Math.round((w.total / maxWeek) * 100))}%" title="${w.total}"></div>
+                <span class="text-[9px] font-semibold tabular-nums text-[var(--np-text-secondary)]">${n(w.total, lang)}</span>
+                <div class="w-full h-24 flex items-end">
+                  <div class="w-full rounded-t bg-[var(--np-primary)]/80" style="height:${Math.max(4, Math.round((w.total / maxWeek) * 100))}%"></div>
+                </div>
                 <span class="text-[9px] text-[var(--np-text-muted)]">${escapeHtml(w.label)}</span>
               </div>`
             )
