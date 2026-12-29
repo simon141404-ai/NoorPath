@@ -5,7 +5,36 @@ import { requireAdminSession } from './auth';
 import { todayISO } from './calculations';
 
 export type CmsPostCategory = 'কুরআন' | 'হাদিস' | 'জীবনী' | 'ইতিহাস' | 'লাইব্রেরি';
-export type CmsPostStatus = 'published' | 'draft';
+export type CmsPostStatus = 'published' | 'draft' | 'scheduled' | 'review' | 'archived' | 'trash';
+
+export type CmsContentType = 'quran' | 'hadith' | 'biography' | 'history' | 'library' | 'dua';
+
+export interface CmsQuranFields {
+  surahNumber?: number;
+  surahNameAr?: string;
+  surahNameBn?: string;
+  revelationType?: 'মাক্কী' | 'মাদানী';
+  juz?: number;
+  ayahNumber?: number;
+  arabic?: string;
+  transliterationBn?: string;
+  translationBn?: string;
+  words?: Array<{ arabic: string; bn: string }>;
+  tafsirBn?: string;
+  tafsirSource?: string;
+  audioUrl?: string;
+}
+
+export interface CmsHadithFields {
+  book?: string;
+  chapter?: string;
+  hadithNumber?: string;
+  grade?: string;
+  arabic?: string;
+  sanad?: string;
+  translationBn?: string;
+  explanationBn?: string;
+}
 
 export interface CmsPost {
   id: string;
@@ -18,6 +47,11 @@ export interface CmsPost {
   author: string;
   status: CmsPostStatus;
   updatedAt: string;
+  contentType?: CmsContentType;
+  publishAt?: string;
+  tags?: string[];
+  quran?: CmsQuranFields;
+  hadith?: CmsHadithFields;
 }
 
 export interface CmsDailyCard {
@@ -367,6 +401,102 @@ export function applySeoMeta() {
   };
   if (metaDescription) ensureMeta('description', metaDescription);
   if (metaKeywords) ensureMeta('keywords', metaKeywords);
+}
+
+export const CMS_STATUS_LABELS: Record<CmsPostStatus, string> = {
+  published: 'প্রকাশিত',
+  draft: 'খসড়া',
+  scheduled: 'শিডিউলড',
+  review: 'পর্যালোচনা',
+  archived: 'আর্কাইভ',
+  trash: 'ট্র্যাশ',
+};
+
+function isLive(post: CmsPost): boolean {
+  if (post.status === 'published') return true;
+  if (post.status === 'scheduled' && post.publishAt) {
+    const when = new Date(post.publishAt).getTime();
+    return Number.isFinite(when) && when <= Date.now();
+  }
+  return false;
+}
+
+export function getPublishedCmsPosts(): CmsPost[] {
+  return cmsConfig.posts.filter(isLive).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+}
+
+export function getCmsPostBySlug(slug: string): CmsPost | undefined {
+  return getPublishedCmsPosts().find((p) => p.slug === slug);
+}
+
+export function setCmsPostStatus(id: string, status: CmsPostStatus) {
+  if (!cmsWriteAllowed()) return;
+  const found = cmsConfig.posts.find((p) => p.id === id);
+  cmsConfig = {
+    ...cmsConfig,
+    posts: cmsConfig.posts.map((p) => (p.id === id ? { ...p, status, updatedAt: todayISO() } : p)),
+  };
+  persistAndNotify(`${CMS_STATUS_LABELS[status]}: ${found?.title ?? id}`);
+}
+
+export interface CmsImportResult {
+  ok: boolean;
+  imported: number;
+  skipped: number;
+  error?: string;
+}
+
+/** Bulk import for editor-authored posts (Quran/Hadith/Article entries). */
+export function importCmsPostsJson(raw: string): CmsImportResult {
+  if (!cmsWriteAllowed()) return { ok: false, imported: 0, skipped: 0, error: 'unauthorized' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, imported: 0, skipped: 0, error: 'invalid-json' };
+  }
+  const rows = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray((parsed as { posts?: unknown[] }).posts)
+      ? ((parsed as { posts: unknown[] }).posts)
+      : null;
+  if (!rows) return { ok: false, imported: 0, skipped: 0, error: 'expected-array' };
+
+  let imported = 0;
+  let skipped = 0;
+  const next = [...cmsConfig.posts];
+  for (const row of rows as Array<Record<string, unknown>>) {
+    const title = typeof row.title === 'string' ? row.title.trim() : '';
+    if (!title) {
+      skipped += 1;
+      continue;
+    }
+    const status = typeof row.status === 'string' && row.status in CMS_STATUS_LABELS ? (row.status as CmsPostStatus) : 'draft';
+    const post: CmsPost = {
+      id: typeof row.id === 'string' && row.id ? row.id : `post-${Date.now()}-${imported}`,
+      title,
+      slug: typeof row.slug === 'string' && row.slug ? row.slug : title.toLowerCase().replace(/\s+/g, '-'),
+      category: (typeof row.category === 'string' ? row.category : 'লাইব্রেরি') as CmsPostCategory,
+      coverUrl: typeof row.coverUrl === 'string' ? row.coverUrl : '',
+      summary: typeof row.summary === 'string' ? row.summary : '',
+      contentHtml: typeof row.contentHtml === 'string' ? row.contentHtml : '',
+      author: typeof row.author === 'string' && row.author ? row.author : 'নূরপথ সম্পাদনা পর্ষদ',
+      status,
+      updatedAt: todayISO(),
+      contentType: typeof row.contentType === 'string' ? (row.contentType as CmsContentType) : undefined,
+      publishAt: typeof row.publishAt === 'string' ? row.publishAt : undefined,
+      tags: Array.isArray(row.tags) ? (row.tags as string[]).filter((t) => typeof t === 'string') : undefined,
+      quran: typeof row.quran === 'object' && row.quran ? (row.quran as CmsQuranFields) : undefined,
+      hadith: typeof row.hadith === 'object' && row.hadith ? (row.hadith as CmsHadithFields) : undefined,
+    };
+    const existing = next.findIndex((p) => p.id === post.id || p.slug === post.slug);
+    if (existing >= 0) next[existing] = post;
+    else next.unshift(post);
+    imported += 1;
+  }
+  cmsConfig = { ...cmsConfig, posts: next };
+  persistAndNotify(`বাল্ক ইমপোর্ট: ${imported}টি কনটেন্ট`);
+  return { ok: true, imported, skipped };
 }
 
 export function saveCmsPost(post: CmsPost) {

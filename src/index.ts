@@ -14,12 +14,14 @@ import { loadCmsConfig, subscribeCms } from './core/cmsStore';
 import { t } from './core/i18n';
 import { openAdminLoginModal } from './components/adminLoginModal';
 import { initRouter, onRouteChange, parseRoute, type RouteMatch } from './core/router';
+import { applyRouteMeta } from './core/pageMeta';
 import { applyThemeAndLang, getState, loadState, subscribe } from './core/store';
 import { renderAdminPage } from './pages/admin';
 import { renderBasicsPage } from './pages/basics';
 import { renderBiographiesHubPage, renderBiographyProfilePage } from './pages/biographies';
 import { renderCourseHubPage, renderCourseLessonPage } from './pages/course';
 import { renderCourseQuizPage, renderSalahPosterPage } from './pages/courseExtras';
+import { renderArticlePage } from './pages/article';
 import { renderDuaPage } from './pages/dua';
 import { renderHadithPage } from './pages/hadith';
 import { renderHistoryPage } from './pages/history';
@@ -132,7 +134,7 @@ function resolvePage(route: RouteMatch) {
     return renderHadithPage(second, lang);
   }
   if (first === 'dua') {
-    return renderDuaPage(second, lang);
+    return renderDuaPage(second, route.segments[2], lang);
   }
   if (first === 'prayer-times') return renderPrayerTimesPage(lang);
   if (first === 'qibla') return renderQiblaPage(lang);
@@ -148,7 +150,8 @@ function resolvePage(route: RouteMatch) {
   if (first === 'about' || first === 'sources' || first === 'privacy' || first === 'terms' || first === 'contact') {
     return renderInfoPage(first, lang);
   }
-  if (first === 'admin') return renderAdminPage(lang);
+  if (first === 'article' && second) return renderArticlePage(second, lang);
+  if (first === 'admin' || first === 'cms') return renderAdminPage(lang);
 
   // Clean 404 route
   return {
@@ -173,6 +176,7 @@ function renderApp() {
   const lang = getState().prefs.language;
   const isOffline = !navigator.onLine;
   const page = resolvePage(currentRoute);
+  applyRouteMeta(currentRoute, lang);
   const isDedicatedAdmin = currentRoute.segments[0] === 'admin' && isAdminSessionActive();
 
   if (isDedicatedAdmin) {
