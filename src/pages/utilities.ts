@@ -74,7 +74,7 @@ export function renderPrayerTimesPage(lang: Language): { html: string; mount: (e
     .join('');
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
           <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'জ্যোতির্বিজ্ঞানভিত্তিক গণনা · স্থানীয় মসজিদের মিনিট সমন্বয়সহ', 'Astronomical Calculation · With Local Mosque Minute Offsets')}</p>
@@ -306,7 +306,7 @@ export function renderQiblaPage(lang: Language): { html: string; mount: (el: HTM
   let manualHeading = 0;
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header>
         <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'গ্রেট-সার্কেল বিয়ারিং · ৩ডি ব্রাস কম্পাস', 'Great-Circle Bearing · 3D Brass Compass')}</p>
         <h1 class="text-3xl font-bold mt-1">${t(lang, 'কিবলা নির্দেশক', 'Qibla Compass')}</h1>
@@ -672,7 +672,7 @@ export function renderCalendarPage(lang: Language, isRamadanFocus = false): { ht
   };
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       ${
         isRamadanFocus
           ? `<section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[220px] flex items-end bg-[#081C18]">
@@ -989,7 +989,7 @@ export function renderTasbihPage(lang: Language): { html: string; mount: (el: HT
   const pct = Math.min(100, Math.round((count / Math.max(1, target)) * 100));
 
   const html = `
-    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="text-center">
         <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'দৈনিক জিকির ও লক্ষ্য ট্র্যাকার', 'Daily Dhikr Counter')}</p>
         <h1 class="text-3xl font-bold mt-1">${t(lang, 'ডিজিটাল তাসবিহ', 'Digital Tasbih')}</h1>
@@ -1096,7 +1096,7 @@ export function renderZakatPage(lang: Language): { html: string; mount: (el: HTM
   ];
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header>
         <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, '২.৫% হার · স্বর্ণ ও রৌপ্য নিসাব ভিত্তিক', '2.5% Rate · Gold & Silver Nisab Standards')}</p>
         <h1 class="text-3xl font-bold mt-1">${t(lang, 'যাকাত ক্যালকুলেটর', 'Zakat Calculator')}</h1>

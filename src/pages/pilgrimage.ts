@@ -13,7 +13,7 @@ export function renderPilgrimagePage(mode: 'hajj' | 'umrah', lang: Language): { 
   recordVisit(isHajj ? '/hajj' : '/umrah', isHajj ? 'হজ গাইড' : 'উমরাহ গাইড', isHajj ? 'Hajj Guide' : 'Umrah Guide');
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[210px] flex items-end bg-[#081C18]">
         <img src="${APP_IMAGES.kaabaDusk}" alt="${t(lang, 'পবিত্র কাবা প্রাঙ্গণের শান্ত পরিবেশ', 'Peaceful sanctuary view at dusk')}" referrerpolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover" />
         <div class="absolute inset-0 bg-gradient-to-t from-[#061A15]/92 via-[#061A15]/48 to-transparent"></div>

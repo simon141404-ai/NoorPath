@@ -90,7 +90,7 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
   const counts = getCategoryCounts();
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="space-y-3">
         ${activeCat ? `<a href="/dua" class="inline-flex items-center gap-1 text-sm text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">${icons.chevronLeft} ${t(lang, 'সব দোয়ার বিভাগ', 'All Dua categories')}</a>` : ''}
         <div>
@@ -326,7 +326,7 @@ function renderDuaDetailPage(duaId: string, lang: Language): { html: string; mou
   `;
 
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 md:pt-7 space-y-5 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-5 md:pt-7 space-y-5 np-page-enter">
       <nav aria-label="${t(lang, 'ব্রেডক্রাম্ব', 'Breadcrumb')}" class="flex flex-wrap items-center gap-1.5 text-xs text-[var(--np-text-muted)]">
         <a href="/dua" class="hover:text-[var(--np-primary)]">${t(lang, 'দোয়া ও যিকির', 'Dua & Zikr')}</a>
         <span aria-hidden="true">/</span>

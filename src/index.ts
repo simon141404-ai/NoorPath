@@ -207,7 +207,7 @@ function renderApp() {
       <div class="flex flex-1 w-full min-w-0">
         ${renderSidebar(currentRoute.path, lang)}
         <div class="flex-1 min-w-0 flex flex-col justify-between">
-          <main id="np-main" class="flex-1 w-full pb-12">${page.html}</main>
+          <main id="np-main" class="flex-1 w-full max-w-full min-w-0 pb-12">${page.html}</main>
           ${renderFooter(lang)}
         </div>
       </div>

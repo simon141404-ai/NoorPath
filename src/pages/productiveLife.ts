@@ -154,7 +154,7 @@ export function renderProductiveLifePage(lang: Language): { html: string; mount:
         </article>`;
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="space-y-2 max-w-3xl">
         <p class="text-xs font-semibold text-[var(--np-gold)]">${t(lang, 'ইসলামিক প্রোডাক্টিভ লাইফ · ব্যক্তিগত, পারিবারিক ও পেশাগত গাইড', 'Islamic Productive Life · Holistic Guide')}</p>
         <h1 class="text-2xl sm:text-4xl font-bold text-[var(--np-text)]">${t(lang, 'একজন আদর্শ মুসলিমের পূর্ণাঙ্গ জীবনব্যবস্থা', 'Complete Islamic Productive Life System')}</h1>

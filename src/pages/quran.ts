@@ -364,7 +364,7 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
   const { summaryHtml, resultsHtml } = buildResultsContent(lang);
 
   const html = `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-5 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-5 np-page-enter">
       <header class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p class="text-xs font-medium text-[var(--np-gold)]">
@@ -1286,8 +1286,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
   };
 
   const html = `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 md:pt-7 np-page-enter">
-      <div class="np-reader-shell flex flex-col xl:flex-row gap-6 items-start">
+    <div class="w-full max-w-full px-4 md:px-6 pt-5 md:pt-7 np-page-enter">
+      <div class="np-reader-shell np-quran-shell flex flex-col xl:flex-row gap-6 items-start">
         <!-- Sticky 114-Surah Searchable Sidebar (Desktop) -->
         <aside class="np-hide-on-focus hidden xl:flex flex-col w-72 shrink-0 sticky top-20 h-[calc(100vh-6rem)] np-surface rounded-2xl overflow-hidden" aria-label="${t(lang, '১১৪ সূরা তালিকা', '114 Surahs list')}">
           <div class="p-3.5 border-b border-[var(--np-border)] space-y-2.5">
@@ -1312,37 +1312,10 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         </aside>
 
         <!-- Main Surah Reader Column -->
-        <div class="flex-1 min-w-0 w-full space-y-4">
+        <div class="np-reader-main flex-1 min-w-0 w-full space-y-4">
           ${renderReaderToolbar(lang, readerConfig)}
-          <!-- Ayah progress card: ring + position + remaining, mirrored by the floating pill -->
-          <div class="np-surface rounded-xl px-4 py-3 flex items-center gap-3">
-            <div
-              data-rdr-ring
-              class="h-11 w-11 rounded-full grid place-items-center shrink-0"
-              style="background: conic-gradient(var(--np-primary) ${startPct}%, var(--np-surface-soft) ${startPct}%);"
-              role="img"
-              aria-label="${t(lang, 'এই সূরার পাঠ অগ্রগতি', 'Progress in this Surah')}"
-            >
-              <span class="h-8 w-8 rounded-full bg-[var(--np-surface)] grid place-items-center text-[10px] font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(startPct, lang)}%</span>
-            </div>
-            <div class="min-w-0 flex-1">
-              <p data-rdr-ayah class="text-xs font-bold text-[var(--np-text)] tabular-nums">
-                ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(savedAyah, lang)} / ${localizeNumber(meta.ayahCount, lang)}
-              </p>
-              <p data-rdr-ayah-left class="text-[11px] text-[var(--np-text-muted)] tabular-nums">
-                ${t(lang, `${localizeNumber(Math.max(0, meta.ayahCount - savedAyah), 'bn')} আয়াত বাকি`, `${Math.max(0, meta.ayahCount - savedAyah)} ayahs left`)}
-              </p>
-            </div>
-            ${
-              savedAyah > 1
-                ? `<button type="button" data-rdr-resume class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--np-gold)] text-white text-[11px] font-bold hover:opacity-90 transition-opacity">
-                    ${icons.bookmark(true)} ${t(lang, `চালিয়ে যান (${localizeNumber(startPct, lang)}%)`, `Continue (${startPct}%)`)}
-                  </button>`
-                : `<a href="/quran" class="shrink-0 text-[11px] font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'সূচি', 'Index')}</a>`
-            }
-          </div>
           <!-- Top Reader Controls Bar -->
-          <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div id="reader-top-bar" class="flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex items-center gap-2 min-w-0">
               <a href="/quran" class="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] transition-colors whitespace-nowrap">
                 ${icons.chevronLeft} <span>${t(lang, 'সব সূরা', 'All Surahs')}</span>
@@ -1465,7 +1438,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         <!-- Sticky compact progress indicator (appears once the in-page card scrolls away) -->
         <div
           id="np-ayah-sticky"
-          class="hidden fixed left-1/2 -translate-x-1/2 top-16 z-40 items-center gap-2.5 px-3 py-2 rounded-full bg-[var(--np-surface)]/95 backdrop-blur border border-[var(--np-border)] shadow-lg"
+          class="hidden fixed left-1/2 -translate-x-1/2 top-[108px] z-40 items-center gap-2.5 px-3 py-2 rounded-full bg-[var(--np-surface)]/95 backdrop-blur border border-[var(--np-border)] shadow-lg"
           role="status"
           aria-live="polite"
         >
@@ -1478,8 +1451,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           </span>
         </div>
 
-        <!-- Right column: reading progress + TTS recitation aid -->
-        <aside class="np-hide-on-focus hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
+        <!-- Right column: reading progress + TTS recitation aid (becomes the focus-mode rail) -->
+        <aside class="np-focus-rail hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
           <div class="space-y-3 pb-1">
             <div class="np-surface rounded-xl p-4 space-y-2">
               <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--np-text-muted)]">
@@ -1754,7 +1727,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       // with a rAF-throttled scroll fallback for browsers without IO.
       let visibleAyah = savedAyah;
       let stickyVisible = false;
-      const progressCard = el.querySelector('[data-rdr-ring]') as HTMLElement | null;
+      const progressCard = el.querySelector('#reader-top-bar') as HTMLElement | null;
 
       const setStickyVisible = (visible: boolean) => {
         if (!stickyBar || visible === stickyVisible) return;

@@ -83,8 +83,57 @@ function syncFocusButtons(): void {
   });
 }
 
+/** In focus mode the Quran reader keeps progress + audio on a fixed left rail. */
+function applyFocusRail(on: boolean): void {
+  const rail = document.querySelector<HTMLElement>('.np-focus-rail');
+  const main = document.querySelector<HTMLElement>('.np-reader-main');
+  if (!rail) return;
+  if (on) {
+    rail.dataset.focusStyle = rail.getAttribute('style') ?? '';
+    rail.style.cssText = [
+      'display:block',
+      'position:fixed',
+      'top:0',
+      'bottom:0',
+      'left:0',
+      'width:300px',
+      'max-height:100dvh',
+      'overflow-y:auto',
+      'padding:14px',
+      'background:var(--np-surface)',
+      'border-right:1px solid var(--np-border)',
+      'z-index:45',
+    ].join(';');
+    rail.querySelectorAll<HTMLElement>('.sticky').forEach((node) => {
+      node.style.position = 'static';
+      node.style.maxHeight = 'none';
+    });
+    if (main) {
+      main.dataset.focusStyle = main.getAttribute('style') ?? '';
+      main.style.width = 'calc(100% - 300px)';
+      main.style.maxWidth = 'calc(100% - 300px)';
+      main.style.marginLeft = '300px';
+      main.style.padding = '12px 16px 32px';
+    }
+  } else {
+    if (rail.dataset.focusStyle !== undefined) {
+      rail.setAttribute('style', rail.dataset.focusStyle);
+      delete rail.dataset.focusStyle;
+    }
+    rail.querySelectorAll<HTMLElement>('.sticky').forEach((node) => {
+      node.style.position = '';
+      node.style.maxHeight = '';
+    });
+    if (main && main.dataset.focusStyle !== undefined) {
+      main.setAttribute('style', main.dataset.focusStyle);
+      delete main.dataset.focusStyle;
+    }
+  }
+}
+
 export function setFocusMode(on: boolean, source?: HTMLElement | null): void {
   document.body.classList.toggle('np-focus-mode', on);
+  applyFocusRail(on);
   let pill = document.getElementById('np-focus-exit') as HTMLButtonElement | null;
   if (on && !pill) {
     pill = document.createElement('button');

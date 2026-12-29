@@ -124,6 +124,24 @@ export function togglePageNarration() {
   syncListenButtons(true);
 }
 
+/** CMS nav items plus the permanent Contact link, placed right after Library. */
+function renderNavLinks(currentPath: string, lang: Language, navItems: Array<{ label: string; href: string; match?: string }>): string {
+  const contactItem = { label: t(lang, 'যোগাযোগ', 'Contact'), href: '/contact', match: '/contact' };
+  const hasContact = navItems.some((item) => (item.match ?? item.href).startsWith('/contact'));
+  const items = [...navItems];
+  if (!hasContact) {
+    const libraryIndex = items.findIndex((item) => (item.match ?? item.href).startsWith('/library'));
+    items.splice(libraryIndex >= 0 ? libraryIndex + 1 : items.length, 0, contactItem);
+  }
+  return items
+    .map((item) => {
+      const safeHref = isSafeUrl(item.href) ? item.href : '/';
+      const active = isActive(currentPath, item.match ?? safeHref);
+      return `<a href="${escapeHtml(safeHref)}" ${active ? 'aria-current="page"' : ''} class="np-nav-link hover:text-[var(--np-text)] transition-colors ${active ? 'text-[var(--np-primary)] font-semibold' : ''}">${escapeHtml(item.label)}</a>`;
+    })
+    .join('');
+}
+
 export function renderHeader(currentPath: string, lang: Language): string {
   const cmsLayout = getCmsConfig().layout;
   const navItems = cmsLayout.navItems;
@@ -153,14 +171,8 @@ export function renderHeader(currentPath: string, lang: Language): string {
         </div>
 
         <!-- Center: Main Reading Categories (Admin Controlled) -->
-        <nav class="hidden lg:flex items-center justify-center gap-6 xl:gap-8 text-sm font-medium text-[var(--np-text-secondary)]" aria-label="${t(lang, 'প্রধান নেভিগেশন', 'Primary navigation')}">
-          ${navItems
-            .map((item) => {
-              const safeHref = isSafeUrl(item.href) ? item.href : '/';
-              const active = isActive(currentPath, item.match ?? safeHref);
-              return `<a href="${escapeHtml(safeHref)}" ${active ? 'aria-current="page"' : ''} class="np-nav-link hover:text-[var(--np-text)] transition-colors ${active ? 'text-[var(--np-primary)] font-semibold' : ''}">${escapeHtml(item.label)}</a>`;
-            })
-            .join('')}
+        <nav class="hidden lg:flex items-center justify-center gap-5 xl:gap-7 text-sm font-medium text-[var(--np-text-secondary)]" aria-label="${t(lang, 'প্রধান নেভিগেশন', 'Primary navigation')}">
+          ${renderNavLinks(currentPath, lang, navItems)}
         </nav>
 
         <!-- Right: Global Actions -->
@@ -175,30 +187,6 @@ export function renderHeader(currentPath: string, lang: Language): string {
                   title="${t(lang, 'অনুসন্ধান (Ctrl+K)', 'Search (Ctrl+K)')}"
                 >
                   ${icons.search}
-                </button>`
-              : ''
-          }
-          <button
-            type="button"
-            data-action="listen-page"
-            data-listen-btn
-            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1 rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
-            aria-label="${t(lang, 'এই পেজ শুনুন', 'Listen to this page')}"
-            aria-pressed="false"
-            title="${t(lang, 'এই পেজ পড়ে শোনান', 'Read this page aloud')}"
-          >
-            ${icons.volume}
-            <span class="hidden xl:inline text-xs font-semibold">${t(lang, 'শুনুন', 'Listen')}</span>
-          </button>
-          ${
-            cmsLayout.showLang
-              ? `<button
-                  type="button"
-                  data-action="toggle-lang"
-                  class="min-h-[36px] px-2.5 inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-[var(--np-border)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-text)] transition-colors whitespace-nowrap shrink-0"
-                  aria-label="${t(lang, 'ভাষা পরিবর্তন করুন', 'Switch language')}"
-                >
-                  ${lang === 'bn' ? 'EN' : 'বাংলা'}
                 </button>`
               : ''
           }
@@ -323,6 +311,35 @@ export function renderSidebar(currentPath: string, lang: Language): string {
             <span id="sidebar-date-h" class="col-span-2 truncate">${escapeHtml(hijriLabel(now, lang))}</span>
           </div>
         </a>
+
+        <!-- Listen + language controls (moved here from the header) -->
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-action="listen-page"
+            data-listen-btn
+            class="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface-soft)]/60 text-xs font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] transition-colors"
+            aria-label="${t(lang, 'এই পেজ শুনুন', 'Listen to this page')}"
+            aria-pressed="false"
+            title="${t(lang, 'এই পেজ পড়ে শোনান', 'Read this page aloud')}"
+          >
+            ${icons.volume}
+            <span>${t(lang, 'শুনুন', 'Listen')}</span>
+          </button>
+          ${
+            cmsLayout.showLang
+              ? `<button
+                  type="button"
+                  data-action="toggle-lang"
+                  class="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface-soft)]/60 text-xs font-bold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] transition-colors"
+                  aria-label="${t(lang, 'ভাষা পরিবর্তন করুন', 'Switch language')}"
+                >
+                  ${icons.compass}
+                  <span>${lang === 'bn' ? 'EN' : 'বাংলা'}</span>
+                </button>`
+              : ''
+          }
+        </div>
 
         <!-- Tools Menu (Daily Worship Utilities) -->
         <div>
@@ -499,7 +516,7 @@ export function renderFooter(_lang: Language): string {
 
   return `
     <footer class="mt-12 pb-16 lg:pb-0 bg-[var(--np-surface)] border-t border-[var(--np-border)]">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8">
+      <div class="w-full max-w-full px-4 md:px-6 pt-10 pb-8">
         <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-8">
           <div class="shrink-0">
             <a href="/" class="inline-flex items-center gap-2.5 text-[var(--np-text)] font-bold text-lg hover:opacity-90 transition-opacity">

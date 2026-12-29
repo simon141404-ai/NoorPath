@@ -147,7 +147,7 @@ export function renderCourseHubPage(lang: Language): RenderedPage {
   const last = state.courseLastLesson ? getCourseLesson(state.courseLastLesson.moduleSlug, state.courseLastLesson.lessonSlug) : undefined;
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 md:px-6 py-8 md:py-12 space-y-10 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 py-8 md:py-12 space-y-10 np-page-enter">
       <header class="space-y-4">
         <p class="text-xs text-[var(--np-gold)] font-semibold">
           ${t(lang, 'নূরপথ পাঠ্যক্রম · ৭টি পূর্ণাঙ্গ মডিউল · হানাফি ফিকহ ও সহিহ হাদিস ভিত্তিক', 'NoorPath Curriculum · 7 Complete Modules · Classical Hanafi Fiqh')}
@@ -366,7 +366,7 @@ export function renderCourseLessonPage(moduleSlug: string, lessonSlug: string | 
       <div class="h-full bg-[var(--np-primary)] transition-all duration-200" style="width: ${overall.percent}%"></div>
     </div>
 
-    <div class="max-w-6xl mx-auto px-4 md:px-6 py-8 md:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 py-8 md:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 np-page-enter">
       <!-- Desktop Sticky Syllabus Rail -->
       <aside class="hidden lg:block lg:col-span-3">
         <div class="sticky top-24 space-y-5 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2">
@@ -383,7 +383,7 @@ export function renderCourseLessonPage(moduleSlug: string, lessonSlug: string | 
       </aside>
 
       <!-- Main Editorial Reading Column -->
-      <article class="lg:col-span-9 max-w-3xl space-y-9">
+      <article class="lg:col-span-9 w-full max-w-full space-y-9">
         <!-- Mobile Syllabus Collapsible -->
         <details class="lg:hidden np-surface rounded-xl p-4">
           <summary class="text-xs font-semibold text-[var(--np-primary)] cursor-pointer select-none">

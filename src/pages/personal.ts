@@ -179,7 +179,7 @@ export function renderSearchPage(lang: Language, initialQuery = ''): { html: str
   const visible = searchCat === 'all' ? hits : hits.filter((h) => h.type === searchCat);
 
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header>
         <h1 class="text-3xl font-bold">${t(lang, 'অনুসন্ধান', 'Global Search')}</h1>
         <p class="text-sm text-[var(--np-text-secondary)] mt-1">${t(lang, 'কুরআনের সূরা, নামাজের পাঠ, হাদিস ও দোয়া খুঁজুন।', 'Search across Surahs, Salah lessons, Hadith, and Duas.')}</p>
@@ -304,7 +304,7 @@ export function renderSearchPage(lang: Language, initialQuery = ''): { html: str
 export function renderBookmarksPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   const { bookmarks } = getState();
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header>
         <h1 class="text-3xl font-bold">${t(lang, 'সংরক্ষিত বুকমার্ক', 'Saved Bookmarks')}</h1>
         <p class="text-sm text-[var(--np-text-secondary)] mt-1">${t(lang, 'আপনার সংরক্ষিত আয়াত, হাদিস, দোয়া ও নামাজ পাঠসমূহ।', 'Your saved Quran verses, Hadith, Duas, and Salah lessons.')}</p>
@@ -378,7 +378,7 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
   ];
 
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header>
         <h1 class="text-3xl font-bold">${t(lang, 'সেটিংস ও সব বিভাগ', 'Settings & Directory')}</h1>
         <p class="text-sm text-[var(--np-text-secondary)] mt-1">${t(lang, 'ভাষা, থিম, নামাজের গণনা পদ্ধতি, অ্যাপ ইনস্টলেশন ও গোপনীয়তা নিয়ন্ত্রণ।', 'Language, theme, prayer calculation defaults, PWA install, and local data controls.')}</p>

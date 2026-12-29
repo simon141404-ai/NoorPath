@@ -20,7 +20,7 @@ function renderLessonDetail(lesson: NamazLesson, lang: Language, backHref: strin
   );
 
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <a href="${backHref}" class="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] transition-colors">
           ${icons.chevronLeft} <span>${backLabel}</span>
@@ -143,7 +143,7 @@ export function renderNamazHubPage(lang: Language): { html: string; mount: (el: 
   const doneCount = NAMAZ_LESSONS.filter((l) => state.completedLessons.includes(l.slug)).length;
 
   const html = `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-8 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-8 np-page-enter">
       <header class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'ধাপে ধাপে সালাত ও পবিত্রতা শিক্ষা', 'Structured Salah & Purification Guide')}</p>

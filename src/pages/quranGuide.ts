@@ -23,7 +23,7 @@ export function renderQuranGuidePage(lang: Language): {
   recordVisit('/quran/guide', 'কুরআন গাইড ও তাফসির', 'Quran Guide & Tafsir');
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-8 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-8 np-page-enter">
       <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'পবিত্র আল-কুরআন গাইড', 'Quran Study Guide')}</p>

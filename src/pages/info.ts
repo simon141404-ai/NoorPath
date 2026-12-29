@@ -63,14 +63,16 @@ export function renderInfoPage(type: 'about' | 'sources' | 'privacy' | 'terms' |
         <h1 class="text-3xl font-bold">${t(lang, 'যোগাযোগ ও মতামত', 'Contact & Feedback')}</h1>
         <p class="text-sm text-[var(--np-text-secondary)] mt-1">${t(lang, 'কোনো বানান, অনুবাদ বা তথ্যগত সংশোধনের জন্য জানান।', 'Report translation corrections, source feedback, or suggestions.')}</p>
       </header>
-      <form id="contact-form" class="np-surface rounded-2xl p-6 space-y-4 max-w-2xl">
-        <div>
-          <label for="ct-name" class="block text-xs font-semibold mb-1">${t(lang, 'আপনার নাম', 'Your Name')}</label>
-          <input id="ct-name" type="text" required class="w-full h-11 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-sm" />
-        </div>
-        <div>
-          <label for="ct-email" class="block text-xs font-semibold mb-1">${t(lang, 'ইমেইল', 'Email')}</label>
-          <input id="ct-email" type="email" required class="w-full h-11 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-sm" />
+      <form id="contact-form" class="np-surface rounded-2xl p-6 space-y-4 w-full max-w-full">
+        <div class="grid gap-4 md:grid-cols-2">
+          <div>
+            <label for="ct-name" class="block text-xs font-semibold mb-1">${t(lang, 'আপনার নাম', 'Your Name')}</label>
+            <input id="ct-name" type="text" required class="w-full h-11 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-sm" />
+          </div>
+          <div>
+            <label for="ct-email" class="block text-xs font-semibold mb-1">${t(lang, 'ইমেইল', 'Email')}</label>
+            <input id="ct-email" type="email" required class="w-full h-11 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-sm" />
+          </div>
         </div>
         <div>
           <label for="ct-msg" class="block text-xs font-semibold mb-1">${t(lang, 'বার্তা / সংশোধনী', 'Message or Correction')}</label>
@@ -83,7 +85,7 @@ export function renderInfoPage(type: 'about' | 'sources' | 'privacy' | 'terms' |
     `,
   };
 
-  const html = `<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">${sections[type]}</div>`;
+  const html = `<div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">${sections[type]}</div>`;
   return {
     html,
     mount(el: HTMLElement) {

@@ -1,32 +1,76 @@
 import { icons } from '../components/icons';
+import {
+  mountReaderChrome,
+  renderAudioPanel,
+  renderReaderAside,
+  renderReaderToolbar,
+  type ReaderConfig,
+} from '../components/readerChrome';
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
-import { isBookmarked, recordVisit, toggleBookmark } from '../core/store';
+import { recordVisit } from '../core/store';
 import { SEERAH_CHAPTERS } from '../data/seerahData';
 import type { Language } from '../types';
 
-let activeSeerahChapter = 'all';
+const chapterAnchor = (number: number) => `seerah-ch-${number}`;
 
 export function renderSeerahPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   recordVisit('/seerah', 'মহানবী (সা.)-এর পূর্ণাঙ্গ সীরাত', 'Seerah of Prophet Muhammad ﷺ');
-  const saved = isBookmarked('seerah', 'muhammad-seerah');
-  const visibleChapters =
-    activeSeerahChapter === 'all'
-      ? SEERAH_CHAPTERS
-      : SEERAH_CHAPTERS.filter((c) => c.id === activeSeerahChapter);
+
+  const chapters = SEERAH_CHAPTERS.map((ch) => ({
+    id: chapterAnchor(ch.number),
+    titleBn: `${localizeNumber(ch.number, 'bn')}. ${ch.titleBn}`,
+    titleEn: `${ch.number}. ${ch.titleEn}`,
+  }));
+
+  const readerConfig: ReaderConfig = {
+    offlineKey: 'seerah:muhammad',
+    titleBn: 'মহানবী (সা.)-এর পূর্ণাঙ্গ সীরাত',
+    titleEn: 'Complete Seerah of Prophet Muhammad ﷺ',
+    subtitleBn: `${localizeNumber(SEERAH_CHAPTERS.length, 'bn')} অধ্যায়`,
+    subtitleEn: `${SEERAH_CHAPTERS.length} chapters`,
+    route: '/seerah',
+    chapters,
+    printHtml: () =>
+      SEERAH_CHAPTERS.map(
+        (ch) => `<h2>${escapeHtml(lang === 'bn' ? ch.titleBn : ch.titleEn)}</h2>
+          <p>${escapeHtml(lang === 'bn' ? ch.introBn : ch.introEn)}</p>
+          ${ch.events
+            .map(
+              (ev) => `<h3>${escapeHtml(lang === 'bn' ? ev.titleBn : ev.titleEn)}</h3>
+                <p>${escapeHtml(lang === 'bn' ? ev.summaryBn : ev.summaryEn)}</p>
+                <ul>${(lang === 'bn' ? ev.detailsBn : ev.detailsEn).map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>
+                <p><strong>${escapeHtml(ev.citations.join(' · '))}</strong></p>`
+            )
+            .join('')}`
+      ).join(''),
+    bookmark: {
+      type: 'seerah',
+      key: 'muhammad-seerah',
+      subtitle: 'মহানবী (সা.)-এর পূর্ণাঙ্গ সীরাত',
+    },
+  };
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="/biographies/prophets" class="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--np-primary)] hover:underline">
-          ${icons.chevronLeft}
-          <span>${t(lang, 'নবী-রাসুলদের জীবনীতে ফিরুন', 'Back to Prophets')}</span>
+    <div class="w-full max-w-full px-4 md:px-6 pt-4 md:pt-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <nav aria-label="${t(lang, 'ব্রেডক্রাম্ব', 'Breadcrumb')}" class="flex items-center gap-1.5 text-xs text-[var(--np-text-muted)]">
+          <a href="/" class="hover:text-[var(--np-primary)]">${t(lang, 'হোম', 'Home')}</a>
+          <span aria-hidden="true">/</span>
+          <a href="/biographies" class="hover:text-[var(--np-primary)]">${t(lang, 'জীবনী', 'Biographies')}</a>
+          <span aria-hidden="true">/</span>
+          <span class="text-[var(--np-text)] font-medium truncate max-w-[220px]">${t(lang, 'মহানবী (সা.)', 'Prophet Muhammad ﷺ')}</span>
+        </nav>
+        <a href="/biographies/prophets" class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--np-primary)] hover:underline">
+          ${icons.chevronLeft} ${t(lang, 'নবী-রাসুলদের জীবনীতে ফিরুন', 'Back to Prophets')}
         </a>
-        <button type="button" id="seerah-bm-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--np-border)] text-xs font-semibold ${saved ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'text-[var(--np-text-secondary)]'}">
-          ${icons.bookmark(saved)}
-          <span>${saved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'বুকমার্ক', 'Bookmark')}</span>
-        </button>
       </div>
+
+      ${renderReaderToolbar(lang, readerConfig)}
+
+      <div class="flex gap-6 mt-4">
+        ${renderReaderAside(lang, readerConfig)}
+        <div class="flex-1 min-w-0 space-y-5 np-page-enter">
 
       <header class="np-surface np-subtle-lattice rounded-2xl p-6 sm:p-8 space-y-3">
         <p class="font-arabic text-3xl sm:text-4xl text-[var(--np-primary)]" dir="rtl" lang="ar">السيرة النبوية — محمد ﷺ</p>
@@ -40,23 +84,9 @@ export function renderSeerahPage(lang: Language): { html: string; mount: (el: HT
         </p>
       </header>
 
-      <!-- Chapter Filter Tabs -->
-      <div class="flex flex-wrap gap-1.5" role="tablist">
-        <button type="button" data-seerah-tab="all" class="px-3.5 py-2 rounded-lg text-xs font-semibold border ${activeSeerahChapter === 'all' ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)]'}">
-          ${t(lang, `সব অধ্যায় (${localizeNumber(SEERAH_CHAPTERS.length, 'bn')})`, `All Chapters (${SEERAH_CHAPTERS.length})`)}
-        </button>
+      <div class="space-y-8" data-rdr-body>
         ${SEERAH_CHAPTERS.map(
-          (ch) => `<button type="button" data-seerah-tab="${ch.id}" class="px-3.5 py-2 rounded-lg text-xs font-semibold border ${activeSeerahChapter === ch.id ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)]'}">
-            ${localizeNumber(ch.number, lang)}. ${escapeHtml(lang === 'bn' ? ch.titleBn.split(',')[0] : ch.titleEn.split(',')[0])}
-          </button>`
-        ).join('')}
-      </div>
-
-      <!-- Chapters Content -->
-      <div class="space-y-8">
-        ${visibleChapters
-          .map(
-            (ch) => `<section class="space-y-4">
+          (ch) => `<section id="${chapterAnchor(ch.number)}" class="space-y-4 scroll-mt-32">
               <div class="border-b border-[var(--np-border)] pb-3">
                 <div class="text-xs font-semibold text-[var(--np-gold)]">${t(lang, 'অধ্যায়', 'Chapter')} ${localizeNumber(ch.number, lang)} · ${escapeHtml(lang === 'bn' ? ch.spanBn : ch.spanEn)}</div>
                 <h2 class="text-xl sm:text-2xl font-bold text-[var(--np-text)] mt-0.5">${escapeHtml(lang === 'bn' ? ch.titleBn : ch.titleEn)}</h2>
@@ -86,8 +116,10 @@ export function renderSeerahPage(lang: Language): { html: string; mount: (el: HT
                   .join('')}
               </div>
             </section>`
-          )
-          .join('')}
+        ).join('')}
+      </div>
+        </div>
+        ${renderAudioPanel(lang, readerConfig)}
       </div>
     </div>
   `;
@@ -95,23 +127,10 @@ export function renderSeerahPage(lang: Language): { html: string; mount: (el: HT
   return {
     html,
     mount(el: HTMLElement) {
-      el.querySelector('#seerah-bm-btn')?.addEventListener('click', () => {
-        toggleBookmark({
-          type: 'seerah',
-          key: 'muhammad-seerah',
-          titleBn: 'মহানবী (সা.)-এর পূর্ণাঙ্গ সীরাত',
-          titleEn: 'Complete Seerah of Prophet Muhammad ﷺ',
-          route: '/seerah',
-        });
-      });
-      el.addEventListener('click', (e) => {
-        const btn = (e.target as HTMLElement | null)?.closest('[data-seerah-tab]') as HTMLElement | null;
-        if (btn?.dataset.seerahTab) {
-          activeSeerahChapter = btn.dataset.seerahTab;
-          window.dispatchEvent(new PopStateEvent('popstate'));
-        }
-      });
-      return () => {};
+      const cleanupReader = mountReaderChrome(el, readerConfig, lang);
+      return () => {
+        cleanupReader();
+      };
     },
   };
 }

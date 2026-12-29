@@ -363,6 +363,7 @@ export function createDefaultCmsConfig(): CmsConfig {
         { id: 'nav-bio', label: 'জীবনী', href: '/biographies', match: '/biographies' },
         { id: 'nav-history', label: 'ইতিহাস', href: '/history', match: '/history' },
         { id: 'nav-library', label: 'লাইব্রেরি', href: '/library', match: '/library' },
+        { id: 'nav-contact', label: 'যোগাযোগ', href: '/contact', match: '/contact' },
       ],
       showSearch: true,
       showLang: true,

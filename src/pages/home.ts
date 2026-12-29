@@ -157,7 +157,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           <div class="absolute inset-0 bg-gradient-to-t from-[#081C14]/95 via-[#081C14]/74 to-[#081C14]/56"></div>`;
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 md:pt-6 space-y-6 sm:space-y-7 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-4 sm:pt-5 md:pt-6 space-y-6 sm:space-y-7 np-page-enter">
       <!-- 1. Hero Courtyard Banner + Next Prayer Countdown (Admin Editable) -->
       <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[260px] md:min-h-[300px] flex items-center bg-gradient-to-br from-[#0C4A3A] via-[#0A3A2D] to-[#072A21] scroll-mt-20">
         ${heroBgMarkup}
@@ -242,7 +242,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             </select>
           </div>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           ${prayerRows
             .map(
               (row) => `
@@ -281,7 +281,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
       }
 
       <!-- 3. Daily Verse, Hadith & Dua Cards (RTL Arabic + Transliteration + Translation + Bookmark + Copy Toast) -->
-      <section aria-label="${t(lang, 'আজকের আয়াত, হাদিস ও দোয়া', 'Daily Verse, Hadith & Dua')}" class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+      <section aria-label="${t(lang, 'আজকের আয়াত, হাদিস ও দোয়া', 'Daily Verse, Hadith & Dua')}" class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         <!-- Daily Quran Verse Highlight -->
         <article class="np-surface np-subtle-lattice np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -373,7 +373,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             </div>
           </article>
 
-          <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 lg:col-span-2">
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div class="text-xs text-[var(--np-text-muted)] min-w-0 leading-relaxed">
@@ -402,11 +402,15 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                   </button>
                 </div>
               </div>
-              <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] mt-4 text-right" dir="rtl" lang="ar">${escapeHtml(duaCard.arabic)}</p>
-              <p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(duaCard.transliteration)}</p>
-              <p class="mt-2 text-base text-[var(--np-text)] leading-relaxed">
-                “${escapeHtml(lang === 'bn' ? duaCard.translation : fallbackDua.meaningEn)}”
-              </p>
+              <div class="mt-4 grid gap-4 lg:grid-cols-2 lg:gap-8 items-start">
+                <div>
+                  <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] text-right leading-[2]" dir="rtl" lang="ar">${escapeHtml(duaCard.arabic)}</p>
+                  <p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(duaCard.transliteration)}</p>
+                </div>
+                <p class="text-base text-[var(--np-text)] leading-relaxed">
+                  “${escapeHtml(lang === 'bn' ? duaCard.translation : fallbackDua.meaningEn)}”
+                </p>
+              </div>
             </div>
             <div class="pt-4 border-t border-[var(--np-border)] flex items-center justify-between gap-2 text-sm">
               <span class="text-xs text-[var(--np-text-muted)] truncate">${escapeHtml(lang === 'bn' ? duaCard.title || fallbackDua.titleBn : fallbackDua.titleEn)}</span>

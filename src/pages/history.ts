@@ -85,7 +85,7 @@ export function renderHistoryPage(lang: Language): { html: string; mount: (el: H
           </div>`;
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div class="max-w-3xl">
           <p class="text-xs font-semibold text-[var(--np-gold)]">${t(lang, 'উৎসভিত্তিক ঐতিহাসিক বিশ্বকোষ', 'Source-Cited Historical Encyclopedia')}</p>

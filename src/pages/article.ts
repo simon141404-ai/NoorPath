@@ -116,7 +116,7 @@ export function renderArticlePage(slug: string, lang: Language): { html: string;
   };
 
   const html = `
-    <div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+    <div class="w-full max-w-full px-4 md:px-6 pt-4 md:pt-6">
       <nav aria-label="${t(lang, 'ব্রেডক্রাম্ব', 'Breadcrumb')}" class="flex items-center gap-1.5 text-xs text-[var(--np-text-muted)] mb-2">
         <a href="/" class="hover:text-[var(--np-primary)]">${t(lang, 'হোম', 'Home')}</a>
         <span aria-hidden="true">/</span>

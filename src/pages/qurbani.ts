@@ -11,7 +11,7 @@ export function renderQurbaniPage(lang: Language): {
   recordVisit('/qurbani', 'কুরবানি ও আকিকা', 'Qurbani & Aqiqah');
 
   const html = `
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'হজ, ঈদুল আজহা ও সুন্নাহ বিধান', 'Hajj, Eid al-Adha & Sunnah')}</p>

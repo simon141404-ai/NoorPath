@@ -349,7 +349,7 @@ export function renderLibraryHubPage(lang: Language): { html: string; mount: (el
   };
 
   const html = `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <header class="np-surface rounded-2xl p-6 sm:p-8 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div class="space-y-1.5 max-w-3xl">
@@ -809,7 +809,7 @@ export function renderLibraryArticlePage(slug: string, lang: Language): { html: 
   const related = article.relatedSlugs.map((s) => getArticleBySlug(s)).filter((x): x is EncyclopediaArticle => Boolean(x));
 
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 pt-6 md:pt-8 space-y-6 np-page-enter">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <a href="/library" class="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] transition-colors">
           ${icons.chevronLeft} <span>${t(lang, 'গবেষণা লাইব্রেরি', 'Research Library')}</span>

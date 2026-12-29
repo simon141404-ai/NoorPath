@@ -225,7 +225,7 @@ export function renderCourseQuizPage(moduleSlug: string, lang: Language): Render
   };
 
   const html = `
-    <div class="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-12 space-y-8 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 py-8 md:py-12 space-y-8 np-page-enter">
       <header class="space-y-3 border-b border-[var(--np-border)] pb-6">
         <p class="text-xs text-[var(--np-text-muted)]">
           <a href="/course" class="hover:text-[var(--np-primary)]">${t(lang, 'ফিকহ কোর্স', 'Fiqh Course')}</a>
@@ -313,7 +313,7 @@ export function renderSalahPosterPage(lang: Language): RenderedPage {
   const steps = postureLesson?.postureSteps ?? [];
 
   const html = `
-    <div class="max-w-6xl mx-auto px-4 md:px-6 py-8 md:py-12 space-y-8 np-page-enter">
+    <div class="w-full max-w-full px-4 md:px-6 py-8 md:py-12 space-y-8 np-page-enter">
       <header class="flex flex-col md:flex-row md:items-end justify-between gap-5 border-b border-[var(--np-border)] pb-6">
         <div class="space-y-2.5 max-w-3xl">
           <p class="text-xs text-[var(--np-gold)] font-semibold print:hidden">

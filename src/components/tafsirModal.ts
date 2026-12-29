@@ -78,14 +78,14 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
 
   const wrapper = document.createElement('div');
   wrapper.id = MODAL_ID;
-  wrapper.className = 'fixed inset-0 z-[80] flex items-center justify-center sm:p-6 bg-black/55 backdrop-blur-[2px]';
+  wrapper.className = 'fixed inset-0 z-[80] flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-[2px]';
   wrapper.setAttribute('role', 'dialog');
   wrapper.setAttribute('aria-modal', 'true');
   wrapper.setAttribute('aria-labelledby', 'np-tafsir-title');
 
   wrapper.innerHTML = `
     <div data-tafsir-backdrop class="absolute inset-0"></div>
-    <div class="relative w-full sm:max-w-3xl h-full sm:h-auto sm:max-h-[90vh] bg-[var(--np-surface)] sm:border border-[var(--np-border)] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div class="relative w-full max-w-full sm:max-w-[min(1720px,97vw)] h-full sm:h-[94vh] bg-[var(--np-surface)] sm:border border-[var(--np-border)] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
       <!-- Drawer Header -->
       <div class="px-5 pt-4 pb-2 border-b border-[var(--np-border)] shrink-0">
         <div class="flex items-center justify-between gap-3">
@@ -114,8 +114,9 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
         </div>
       </div>
 
-      <!-- Tafsir picker -->
-      <div class="px-5 py-3 border-b border-[var(--np-border)] bg-[var(--np-surface-soft)]/60 space-y-2 shrink-0">
+      <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
+      <!-- Tafsir picker (left column on wide screens) -->
+      <aside class="shrink-0 lg:w-[340px] xl:w-[380px] border-b lg:border-b-0 lg:border-r border-[var(--np-border)] bg-[var(--np-surface-soft)]/50 px-4 py-3 space-y-2 overflow-y-auto max-h-[45vh] lg:max-h-none">
         <div class="flex items-center gap-2">
           <button
             type="button"
@@ -135,7 +136,7 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
           </div>
         </div>
         <div id="tafsir-group-chips" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="${t(lang, 'ভাষা অনুযায়ী ফিল্টার', 'Filter by language')}"></div>
-        <div id="tafsir-edition-list" class="max-h-[240px] overflow-y-auto rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)] divide-y divide-[var(--np-border)]" role="listbox" aria-label="${t(lang, 'তাফসির তালিকা', 'Tafsir list')}"></div>
+        <div id="tafsir-edition-list" class="max-h-[45vh] lg:max-h-[calc(94vh-360px)] overflow-y-auto rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)] divide-y divide-[var(--np-border)]" role="listbox" aria-label="${t(lang, 'তাফসির তালিকা', 'Tafsir list')}"></div>
         <p id="tafsir-edition-note" class="text-[11px] text-[var(--np-text-muted)]"></p>
         <details class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)]">
           <summary class="cursor-pointer px-3 py-2 text-[11px] font-semibold text-[var(--np-text-secondary)]">
@@ -158,10 +159,12 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
             </p>
           </div>
         </details>
-      </div>
+      </aside>
 
+      <!-- Reader column -->
+      <div class="flex-1 min-w-0 flex flex-col min-h-0">
       <!-- Scrollable Reader Area -->
-      <div id="tafsir-scroll" class="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+      <div id="tafsir-scroll" class="flex-1 min-h-0 overflow-y-auto px-5 lg:px-8 py-5 space-y-5">
         <div id="tafsir-ayah-preview" class="rounded-xl p-4 bg-[var(--np-bg)] border border-[var(--np-border)] space-y-2.5"></div>
 
         <div class="space-y-3">
@@ -203,6 +206,8 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
         <button type="button" id="tafsir-next-ayah" class="np-btn-secondary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1">
           <span>${t(lang, 'পরবর্তী আয়াত', 'Next Ayah')}</span> ${icons.chevronRight}
         </button>
+      </div>
+      </div>
       </div>
     </div>
   `;
