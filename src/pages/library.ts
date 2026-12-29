@@ -1,4 +1,5 @@
 import { icons } from '../components/icons';
+import { renderCmsPostsSection } from './article';
 import { playAyah } from '../core/audioPlayer';
 import { localizeNumber } from '../core/calculations';
 import {
@@ -409,6 +410,8 @@ export function renderLibraryHubPage(lang: Language): { html: string; mount: (el
           />
         </div>
       </div>
+
+      ${renderCmsPostsSection(lang)}
 
       <div id="lib-tab-body">${renderTabBody()}</div>
     </div>

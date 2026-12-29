@@ -3,6 +3,17 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import { recordSignedInUser } from './cmsStore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 import { getState } from './store';
+import {
+  ADMIN_LOCK_MS,
+  ADMIN_MAX_ATTEMPTS,
+  clearAdminLock,
+  forceAdminLock,
+  getAdminAttemptsLeft,
+  getAdminLockRemainingMs,
+  recordAdminFailure,
+} from './adminLock';
+
+export { ADMIN_LOCK_MS, ADMIN_MAX_ATTEMPTS, getAdminAttemptsLeft, getAdminLockRemainingMs };
 
 export interface AuthSessionUser {
   uid?: string;
@@ -10,6 +21,8 @@ export interface AuthSessionUser {
   displayName: string;
   photoURL?: string;
   provider: 'google' | 'otp';
+  /** Public accounts are always plain users; the CMS is never reachable through them. */
+  role: 'user';
 }
 
 export interface AuthState {
@@ -89,6 +102,7 @@ async function syncUserProfileToFirestore(user: User) {
       const payload: Record<string, unknown> = {
         ownerId: user.uid,
         email: user.email.slice(0, 254),
+        role: 'user',
         displayName,
         language: prefs.language,
         theme: prefs.theme,
@@ -146,6 +160,7 @@ export function initAuth() {
           displayName,
           photoURL: fbUser.photoURL && fbUser.photoURL.startsWith('https://') ? fbUser.photoURL : undefined,
           provider: 'google',
+          role: 'user',
         },
       };
       recordSignedInUser(fbUser.email, displayName, 'Google');
@@ -180,6 +195,7 @@ export async function signInWithGooglePopup(): Promise<AuthSessionUser> {
     displayName,
     photoURL: fbUser.photoURL && fbUser.photoURL.startsWith('https://') ? fbUser.photoURL : undefined,
     provider: 'google',
+    role: 'user',
   };
   currentState = { ...currentState, ready: true, user: sessionUser };
   recordSignedInUser(fbUser.email, displayName, 'Google');
@@ -217,7 +233,7 @@ export async function verifyEmailOtp(email: string, otp: string): Promise<{ ok: 
   }
   otpBearerToken = data.token;
   const displayName = data.displayName || data.email.split('@')[0] || 'User';
-  const sessionUser: AuthSessionUser = { email: data.email, displayName, provider: 'otp' };
+  const sessionUser: AuthSessionUser = { email: data.email, displayName, provider: 'otp', role: 'user' };
   currentState = { ...currentState, ready: true, user: sessionUser };
   recordSignedInUser(data.email, displayName, 'Gmail OTP');
   notify();
@@ -248,60 +264,12 @@ export async function signOutCurrentUser(): Promise<void> {
 // scrypt + timingSafeEqual; the salted digest below is only used when the API is
 // unavailable (static hosting), so the plaintext never ships in the bundle.
 
-const ADMIN_LOCK_KEY = 'noorpath_admin_lock_v1';
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-export const ADMIN_MAX_ATTEMPTS = 3;
-export const ADMIN_LOCK_MS = 30 * 60 * 1000;
 
-const ADMIN_OFFLINE_EMAIL = 'simon141.404@gmail.com';
-const ADMIN_OFFLINE_SHA256 = '6ddc18c75ccb57efffc605a9fea71879343c8726b7209614babf3911b85494c6';
-
-interface AdminLockRecord {
-  attempts: number;
-  lockedUntil: number;
-}
-
-function readAdminLock(): AdminLockRecord {
-  if (typeof localStorage === 'undefined') return { attempts: 0, lockedUntil: 0 };
-  try {
-    const raw = localStorage.getItem(ADMIN_LOCK_KEY);
-    if (!raw) return { attempts: 0, lockedUntil: 0 };
-    const parsed = JSON.parse(raw) as Partial<AdminLockRecord>;
-    return { attempts: Number(parsed.attempts) || 0, lockedUntil: Number(parsed.lockedUntil) || 0 };
-  } catch {
-    return { attempts: 0, lockedUntil: 0 };
-  }
-}
-
-function writeAdminLock(record: AdminLockRecord) {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(ADMIN_LOCK_KEY, JSON.stringify(record));
-  } catch {
-    // storage disabled
-  }
-}
-
-export function getAdminLockRemainingMs(): number {
-  const remaining = readAdminLock().lockedUntil - Date.now();
-  return remaining > 0 ? remaining : 0;
-}
-
-export function getAdminAttemptsLeft(): number {
-  return Math.max(0, ADMIN_MAX_ATTEMPTS - readAdminLock().attempts);
-}
-
-function recordAdminFailure() {
-  const attempts = readAdminLock().attempts + 1;
-  writeAdminLock({
-    attempts,
-    lockedUntil: attempts >= ADMIN_MAX_ATTEMPTS ? Date.now() + ADMIN_LOCK_MS : 0,
-  });
-}
-
-function clearAdminLock() {
-  writeAdminLock({ attempts: 0, lockedUntil: 0 });
-}
+// Both halves of the single credential pair are stored only as salted SHA-256 digests,
+// so neither the address nor the password ever appears in the shipped bundle.
+const ADMIN_EMAIL_DIGEST = '504df82b42c3fe63e7cc31b2923c14258fc423cecd3c5ee00d9bed05e296b8b7';
+const ADMIN_PASSWORD_DIGEST = '6ddc18c75ccb57efffc605a9fea71879343c8726b7209614babf3911b85494c6';
 
 /** True only while the CMS session is live; every CMS mutation checks this. */
 export function isAdminSessionActive(): boolean {
@@ -310,6 +278,11 @@ export function isAdminSessionActive(): boolean {
     typeof currentAdminState.sessionExpiresAt === 'number' &&
     Date.now() < currentAdminState.sessionExpiresAt
   );
+}
+
+export function getAdminSessionRemainingMs(): number {
+  if (!currentAdminState.authenticated || typeof currentAdminState.sessionExpiresAt !== 'number') return 0;
+  return Math.max(0, currentAdminState.sessionExpiresAt - Date.now());
 }
 
 export function requireAdminSession(): boolean {
@@ -366,9 +339,14 @@ async function serverAdminLogin(email: string, password: string): Promise<Server
 }
 
 async function offlineAdminCheck(email: string, password: string): Promise<boolean> {
-  if (email.trim().toLowerCase() !== ADMIN_OFFLINE_EMAIL) return false;
-  const digest = await sha256Hex(`noorpath:admin:v1|${password}`);
-  return Boolean(digest) && constantTimeEqual(digest as string, ADMIN_OFFLINE_SHA256);
+  const [emailDigest, passwordDigest] = await Promise.all([
+    sha256Hex(`noorpath:admin:email:v1|${email.trim().toLowerCase()}`),
+    sha256Hex(`noorpath:admin:v1|${password}`),
+  ]);
+  if (!emailDigest || !passwordDigest) return false;
+  const emailOk = constantTimeEqual(emailDigest, ADMIN_EMAIL_DIGEST);
+  const passwordOk = constantTimeEqual(passwordDigest, ADMIN_PASSWORD_DIGEST);
+  return emailOk && passwordOk;
 }
 
 function startAdminSession(token: string) {
@@ -429,7 +407,7 @@ export async function loginSingleAdmin(
   }
 
   if (result.kind === 'locked') {
-    writeAdminLock({ attempts: ADMIN_MAX_ATTEMPTS, lockedUntil: Date.now() + ADMIN_LOCK_MS });
+    forceAdminLock();
     return { ok: false, code: 'LOCKED', message: result.message || 'locked' };
   }
 

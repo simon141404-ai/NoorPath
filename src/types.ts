@@ -152,6 +152,11 @@ export interface NamazLesson {
   invalidatorsEn?: string[];
 }
 
+export interface DuaWord {
+  arabic: string;
+  bn: string;
+}
+
 export interface DuaItem {
   id: string;
   category: string;
@@ -163,6 +168,19 @@ export interface DuaItem {
   meaningEn: string;
   reference: string;
   sourceStatus: string;
+  /** Secondary categories the same supplication also belongs to. */
+  categories?: string[];
+  tags?: string[];
+  words?: DuaWord[];
+  explanationBn?: string;
+  whenBn?: string;
+  repeatBn?: string;
+  virtueBn?: string;
+  gradeBn?: string;
+  gradeEn?: string;
+  /** Quranic reference used to resolve licensed recitation audio. */
+  quran?: { surah: number; ayah: number };
+  audioUrl?: string;
 }
 
 export interface DuaCategory {
@@ -496,6 +514,12 @@ export interface BiographyProfile {
   titleEn: string;
   eraBn: string;
   eraEn: string;
+  birthPlaceBn?: string;
+  birthPlaceEn?: string;
+  deathPlaceBn?: string;
+  deathPlaceEn?: string;
+  hadithCountBn?: string;
+  hadithCountEn?: string;
   lineageBn: string;
   lineageEn: string;
   shortSummaryBn: string;
@@ -503,6 +527,7 @@ export interface BiographyProfile {
   tags: string[];
   hasLimitedInfo?: boolean;
   evidenceStatus: 'verified' | 'scholarly_consensus' | 'historical_disputed';
+  reviewStatus?: 'verified' | 'needs_review' | 'draft';
   scriptureBn?: string;
   scriptureEn?: string;
   majorWorks?: Array<{ titleBn: string; titleEn: string; noteBn?: string }>;

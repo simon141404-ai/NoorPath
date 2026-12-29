@@ -1,5 +1,6 @@
 import { icons } from '../components/icons';
 import {
+  ALL_BIOGRAPHIES,
   getBiographiesByFilter,
   getBiographyBySlug,
   getBiographyCounts,
@@ -9,8 +10,16 @@ import {
 } from '../core/biographiesService';
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
-import { isBookmarked, recordVisit, toggleBookmark } from '../core/store';
-import type { Language } from '../types';
+import { addCorrectionReport, recordVisit } from '../core/store';
+import {
+  mountReaderChrome,
+  renderAudioPanel,
+  renderReaderAside,
+  renderReaderToolbar,
+  type ReaderConfig,
+} from '../components/readerChrome';
+import { showToast } from '../components/toast';
+import type { BiographyProfile, Language } from '../types';
 
 let bioQuery = '';
 
@@ -164,7 +173,6 @@ export function renderBiographyProfilePage(
   recordVisit(`/biography/${profile.slug}`, profile.nameBn, profile.nameEn);
   const meta = getRoleMeta(profile.role);
   const related = getRelatedBiographies(profile);
-  const saved = isBookmarked('biography', profile.slug);
   const backHref =
     profile.role === 'prophet' || profile.role === 'other_prophet'
       ? '/biographies/prophets'
@@ -174,23 +182,70 @@ export function renderBiographyProfilePage(
           ? '/biographies/sahabiyat'
           : '/biographies/scholars';
 
+  const group = ALL_BIOGRAPHIES.filter((p) => p.role === profile.role).sort((a, b) => a.order - b.order);
+  const groupIndex = group.findIndex((p) => p.slug === profile.slug);
+  const prevBio = groupIndex > 0 ? group[groupIndex - 1] : undefined;
+  const nextBio = groupIndex >= 0 && groupIndex < group.length - 1 ? group[groupIndex + 1] : undefined;
+
+  const chapters = profile.sections.map((sec, i) => ({
+    id: `bio-sec-${i + 1}`,
+    titleBn: sec.titleBn,
+    titleEn: sec.titleEn,
+  }));
+  if (profile.citations.length > 0) {
+    chapters.push({ id: 'bio-citations', titleBn: 'কুরআন ও হাদিসের দলিল', titleEn: 'Quran & Hadith Proofs' });
+  }
+  chapters.push({ id: 'bio-lessons', titleBn: 'শিক্ষণীয় বিষয়', titleEn: 'Key Lessons' });
+  chapters.push({ id: 'bio-references', titleBn: 'তথ্যসূত্র', titleEn: 'References' });
+
+  const readerConfig: ReaderConfig = {
+    offlineKey: `biography:${profile.slug}`,
+    titleBn: profile.nameBn,
+    titleEn: profile.nameEn,
+    subtitleBn: profile.titleBn,
+    subtitleEn: profile.titleEn,
+    route: `/biography/${profile.slug}`,
+    chapters,
+    printHtml: () => buildBiographyPrintHtml(profile, lang),
+    bookmark: { type: 'biography', key: profile.slug, subtitle: profile.titleBn },
+    prev: prevBio ? { href: `/biography/${prevBio.slug}`, labelBn: prevBio.nameBn, labelEn: prevBio.nameEn } : undefined,
+    next: nextBio ? { href: `/biography/${nextBio.slug}`, labelBn: nextBio.nameBn, labelEn: nextBio.nameEn } : undefined,
+  };
+
+  const summaryCards = [
+    { labelBn: 'যুগ / জীবনকাল', labelEn: 'Era', value: lang === 'bn' ? profile.eraBn : profile.eraEn },
+    ...(profile.birthPlaceBn
+      ? [{ labelBn: 'জন্মস্থান', labelEn: 'Birthplace', value: lang === 'bn' ? profile.birthPlaceBn : profile.birthPlaceEn ?? '' }]
+      : []),
+    ...(profile.deathPlaceBn
+      ? [{ labelBn: 'সমাধিস্থল', labelEn: 'Resting place', value: lang === 'bn' ? profile.deathPlaceBn : profile.deathPlaceEn ?? '' }]
+      : []),
+    ...(profile.hadithCountBn
+      ? [{ labelBn: 'হাদিস বর্ণনা', labelEn: 'Hadith narrated', value: lang === 'bn' ? profile.hadithCountBn : profile.hadithCountEn ?? '' }]
+      : []),
+    { labelBn: 'বিভাগ', labelEn: 'Category', value: lang === 'bn' ? meta.bn : meta.en },
+  ];
+
   const html = `
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-8 space-y-6 np-page-enter">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="${backHref}" class="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--np-primary)] hover:underline">
-          ${icons.chevronLeft}
-          <span>${t(lang, 'জীবনী তালিকায় ফিরুন', 'Back to Biographies')}</span>
+    <div class="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <nav aria-label="${t(lang, 'ব্রেডক্রাম্ব', 'Breadcrumb')}" class="flex items-center gap-1.5 text-xs text-[var(--np-text-muted)]">
+          <a href="/" class="hover:text-[var(--np-primary)]">${t(lang, 'হোম', 'Home')}</a>
+          <span aria-hidden="true">/</span>
+          <a href="/biographies" class="hover:text-[var(--np-primary)]">${t(lang, 'জীবনী', 'Biographies')}</a>
+          <span aria-hidden="true">/</span>
+          <span class="text-[var(--np-text)] font-medium truncate max-w-[220px]">${escapeHtml(lang === 'bn' ? profile.nameBn : profile.nameEn)}</span>
+        </nav>
+        <a href="${backHref}" class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--np-primary)] hover:underline">
+          ${icons.chevronLeft} ${t(lang, 'তালিকায় ফিরুন', 'Back to list')}
         </a>
-        <div class="flex items-center gap-2">
-          <button type="button" id="bio-bookmark-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--np-border)] text-xs font-semibold hover:border-[var(--np-primary)] ${saved ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'text-[var(--np-text-secondary)]'}">
-            ${icons.bookmark(saved)}
-            <span>${saved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'বুকমার্ক', 'Bookmark')}</span>
-          </button>
-          <button type="button" id="bio-share-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--np-border)] text-xs font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)]">
-            <span>${t(lang, 'শেয়ার', 'Share')}</span>
-          </button>
-        </div>
       </div>
+
+      ${renderReaderToolbar(lang, readerConfig)}
+
+      <div class="flex gap-6 mt-4">
+        ${renderReaderAside(lang, readerConfig)}
+        <div class="flex-1 min-w-0 space-y-5 np-page-enter">
 
       <!-- Profile Hero Header -->
       <header class="np-surface np-subtle-lattice rounded-2xl p-6 sm:p-8 space-y-3">
@@ -205,6 +260,17 @@ export function renderBiographyProfilePage(
         <p class="text-sm text-[var(--np-text-secondary)] leading-relaxed">${escapeHtml(lang === 'bn' ? profile.shortSummaryBn : profile.shortSummaryEn)}</p>
         ${profile.seerahLink ? `<div class="pt-2"><a href="/seerah" class="inline-flex np-btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold">${t(lang, '২৮ বিষয়ের পূর্ণাঙ্গ সীরাত পেজ খুলুন →', 'Open Full 28-Topic Seerah Page →')}</a></div>` : ''}
       </header>
+
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="${t(lang, 'গুরুত্বপূর্ণ তথ্য', 'Key facts')}">
+        ${summaryCards
+          .map(
+            (card) => `<div class="np-surface rounded-xl p-3.5">
+              <p class="text-[11px] text-[var(--np-text-muted)]">${escapeHtml(lang === 'bn' ? card.labelBn : card.labelEn)}</p>
+              <p class="text-xs sm:text-sm font-semibold text-[var(--np-text)] mt-0.5 leading-snug">${escapeHtml(card.value)}</p>
+            </div>`
+          )
+          .join('')}
+      </section>
 
       ${
         profile.caveatNoteBn
@@ -237,11 +303,11 @@ export function renderBiographyProfilePage(
       }
 
       <!-- Structured Sections -->
-      <div class="space-y-4">
+      <div class="space-y-4" data-rdr-body>
         ${profile.sections
           .map(
-            (sec) => `<article class="np-surface rounded-2xl p-6 space-y-2">
-              <h2 class="text-base sm:text-lg font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? sec.titleBn : sec.titleEn)}</h2>
+            (sec, i) => `<article class="np-surface rounded-2xl p-6 space-y-2">
+              <h2 id="bio-sec-${i + 1}" class="text-base sm:text-lg font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? sec.titleBn : sec.titleEn)}</h2>
               <p class="text-sm text-[var(--np-text-secondary)] leading-relaxed">${escapeHtml(lang === 'bn' ? sec.contentBn : sec.contentEn)}</p>
               ${sec.caveatBn ? `<p class="text-xs text-[#B45309] dark:text-[#FBBF24] pt-1">⚠ ${escapeHtml(sec.caveatBn)}</p>` : ''}
             </article>`
@@ -272,7 +338,7 @@ export function renderBiographyProfilePage(
       ${
         profile.citations.length > 0
           ? `<section class="np-surface rounded-2xl p-6 space-y-4">
-              <h2 class="text-lg font-bold">${t(lang, 'কুরআন, হাদিস ও প্রামাণ্য দলিল', 'Quran, Hadith & Verified Proofs')}</h2>
+              <h2 id="bio-citations" class="text-lg font-bold">${t(lang, 'কুরআন, হাদিস ও প্রামাণ্য দলিল', 'Quran, Hadith & Verified Proofs')}</h2>
               ${profile.citations
                 .map(
                   (c) => `<div class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-4 space-y-2">
@@ -292,7 +358,7 @@ export function renderBiographyProfilePage(
 
       <!-- Lessons & Modern Application -->
       <section class="np-surface rounded-2xl p-6 space-y-3">
-        <h2 class="text-lg font-bold">${t(lang, 'শিক্ষণীয় বিষয় ও বর্তমান জীবনে প্রয়োগ', 'Key Lessons & Daily Application')}</h2>
+        <h2 id="bio-lessons" class="text-lg font-bold">${t(lang, 'শিক্ষণীয় বিষয় ও বর্তমান জীবনে প্রয়োগ', 'Key Lessons & Daily Application')}</h2>
         <ul class="space-y-2 text-sm text-[var(--np-text-secondary)]">
           ${(lang === 'bn' ? profile.lessonsBn : profile.lessonsEn)
             .map((l) => `<li class="flex items-start gap-2"><span class="text-[var(--np-primary)] font-bold">✓</span><span>${escapeHtml(l)}</span></li>`)
@@ -302,7 +368,7 @@ export function renderBiographyProfilePage(
 
       <!-- References -->
       <section class="np-surface rounded-2xl p-6 space-y-2">
-        <h2 class="text-base font-bold">${t(lang, 'নির্ভরযোগ্য তথ্যসূত্র ও গ্রন্থপঞ্জি', 'References')}</h2>
+        <h2 id="bio-references" class="text-base font-bold">${t(lang, 'নির্ভরযোগ্য তথ্যসূত্র ও গ্রন্থপঞ্জি', 'References')}</h2>
         <ul class="list-disc pl-5 text-xs text-[var(--np-text-secondary)] space-y-1">
           ${profile.references.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
         </ul>
@@ -331,36 +397,126 @@ export function renderBiographyProfilePage(
             </section>`
           : ''
       }
-      <div id="bio-toast" class="text-xs font-medium text-[var(--np-primary)] h-4"></div>
+      <section class="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="${t(lang, 'পূর্ববর্তী ও পরবর্তী জীবনী', 'Previous and next biography')}">
+        ${
+          prevBio
+            ? `<a href="/biography/${prevBio.slug}" class="np-surface rounded-xl p-4 hover:border-[var(--np-primary)] transition-colors">
+                <span class="text-[11px] text-[var(--np-text-muted)] block">${t(lang, '← পূর্ববর্তী', '← Previous')}</span>
+                <span class="text-sm font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? prevBio.nameBn : prevBio.nameEn)}</span>
+              </a>`
+            : '<div></div>'
+        }
+        ${
+          nextBio
+            ? `<a href="/biography/${nextBio.slug}" class="np-surface rounded-xl p-4 text-right hover:border-[var(--np-primary)] transition-colors">
+                <span class="text-[11px] text-[var(--np-text-muted)] block">${t(lang, 'পরবর্তী →', 'Next →')}</span>
+                <span class="text-sm font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? nextBio.nameBn : nextBio.nameEn)}</span>
+              </a>`
+            : '<div></div>'
+        }
+      </section>
+
+      <section class="np-surface rounded-2xl p-5 space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-[var(--np-text)]">${t(lang, 'ভুল বা সংশোধনী রিপোর্ট করুন', 'Report an error')}</h2>
+            <p class="text-xs text-[var(--np-text-secondary)] mt-0.5">${t(lang, 'তথ্যগত ভুল পেলে জানান—আমরা উৎস যাচাই করে সংশোধন করব।', 'Found an inaccuracy? Tell us and we will verify the source and correct it.')}</p>
+          </div>
+          <button type="button" id="bio-report-toggle" class="shrink-0 h-8 px-3 rounded-lg border border-[var(--np-border)] text-xs font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)]">${t(lang, 'রিপোর্ট', 'Report')}</button>
+        </div>
+        <form id="bio-report-form" class="hidden space-y-2" novalidate>
+          <label class="block text-xs font-semibold text-[var(--np-text-secondary)]">${t(lang, 'সমস্যার বিবরণ', 'Describe the issue')}
+            <textarea id="bio-report-issue" required rows="3" class="mt-1 w-full rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] p-2 text-sm" placeholder="${t(lang, 'যেমন: হাদিস নম্বরটি ভিন্ন গ্রন্থের...', 'e.g. the hadith number belongs to another collection...')}"></textarea>
+          </label>
+          <label class="block text-xs font-semibold text-[var(--np-text-secondary)]">${t(lang, 'প্রস্তাবিত সূত্র (ঐচ্ছিক)', 'Suggested source (optional)')}
+            <input id="bio-report-source" type="text" class="mt-1 w-full h-9 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] px-2 text-sm" />
+          </label>
+          <button type="submit" class="np-btn-primary h-9 px-4 rounded-lg text-xs font-semibold">${t(lang, 'রিপোর্ট পাঠান', 'Submit report')}</button>
+        </form>
+        <p id="bio-report-status" role="status" class="text-xs text-[var(--np-primary)] h-4"></p>
+      </section>
+        </div>
+        ${renderAudioPanel(lang, readerConfig)}
+      </div>
     </div>
   `;
 
   return {
     html,
     mount(el: HTMLElement) {
-      const bmBtn = el.querySelector('#bio-bookmark-btn');
-      const shareBtn = el.querySelector('#bio-share-btn');
-      const toast = el.querySelector('#bio-toast');
-      bmBtn?.addEventListener('click', () => {
-        toggleBookmark({
-          type: 'biography',
-          key: profile.slug,
-          titleBn: profile.nameBn,
-          titleEn: profile.nameEn,
-          subtitle: profile.titleBn,
-          route: `/biography/${profile.slug}`,
-        });
-      });
-      shareBtn?.addEventListener('click', async () => {
-        const url = window.location.href;
-        try {
-          await navigator.clipboard.writeText(url);
-          if (toast) toast.textContent = t(lang, 'লিঙ্ক কপি হয়েছে।', 'Link copied to clipboard.');
-        } catch {
-          if (toast) toast.textContent = url;
+      const cleanupReader = mountReaderChrome(el, readerConfig, lang);
+
+      const toggle = el.querySelector('#bio-report-toggle');
+      const form = el.querySelector('#bio-report-form') as HTMLFormElement | null;
+      const status = el.querySelector('#bio-report-status');
+      toggle?.addEventListener('click', () => form?.classList.toggle('hidden'));
+
+      const onSubmit = (e: Event) => {
+        e.preventDefault();
+        const issue = (el.querySelector('#bio-report-issue') as HTMLTextAreaElement | null)?.value.trim() ?? '';
+        const source = (el.querySelector('#bio-report-source') as HTMLInputElement | null)?.value.trim() ?? '';
+        if (issue.length < 8) {
+          if (status) {
+            status.textContent = t(
+              lang,
+              'অনুগ্রহ করে অন্তত একটি বাক্যে সমস্যাটি লিখুন।',
+              'Please describe the issue in at least one sentence.'
+            );
+          }
+          return;
         }
-      });
-      return () => {};
+        addCorrectionReport({
+          articleSlug: `biography/${profile.slug}`,
+          articleTitle: profile.nameBn,
+          section: 'জীবনী',
+          issueText: issue,
+          sourceSuggestion: source || undefined,
+        });
+        form?.reset();
+        form?.classList.add('hidden');
+        if (status) {
+          status.textContent = t(lang, 'ধন্যবাদ! রিপোর্টটি পর্যালোচনার জন্য জমা হয়েছে।', 'Thank you — your report was submitted for review.');
+        }
+        showToast(t(lang, 'রিপোর্ট জমা হয়েছে।', 'Report submitted.'));
+      };
+      form?.addEventListener('submit', onSubmit);
+
+      return () => {
+        cleanupReader();
+        form?.removeEventListener('submit', onSubmit);
+      };
     },
   };
+}
+
+function buildBiographyPrintHtml(profile: BiographyProfile, lang: Language): string {
+  const bn = lang === 'bn';
+  const parts: string[] = [];
+  parts.push(`<p class="np-print-sub">${escapeHtml(profile.titleBn)} · ${escapeHtml(profile.eraBn)}</p>`);
+  parts.push(`<p class="arabic">${escapeHtml(profile.arabicName)}</p>`);
+  parts.push(`<p>${escapeHtml(bn ? profile.shortSummaryBn : profile.shortSummaryEn)}</p>`);
+  if (profile.timeline.length > 0) {
+    parts.push('<h2>জীবনের সময়রেখা</h2><ul>');
+    profile.timeline.forEach((ev) => {
+      parts.push(`<li><strong>${escapeHtml(ev.periodBn)} — ${escapeHtml(ev.titleBn)}</strong><br/>${escapeHtml(ev.detailBn)}</li>`);
+    });
+    parts.push('</ul>');
+  }
+  profile.sections.forEach((sec) => {
+    parts.push(`<h2>${escapeHtml(bn ? sec.titleBn : sec.titleEn)}</h2>`);
+    parts.push(`<p>${escapeHtml(bn ? sec.contentBn : sec.contentEn)}</p>`);
+  });
+  if (profile.citations.length > 0) {
+    parts.push('<h2>দলিল ও সূত্র</h2>');
+    profile.citations.forEach((c) => {
+      if (c.arabic) parts.push(`<p class="arabic">${escapeHtml(c.arabic)}</p>`);
+      parts.push(`<blockquote>${escapeHtml(bn ? c.textBn : c.textEn)}<br/><span class="ref">${escapeHtml(c.ref)}</span></blockquote>`);
+    });
+  }
+  parts.push('<h2>শিক্ষণীয় বিষয়</h2><ul>');
+  (bn ? profile.lessonsBn : profile.lessonsEn).forEach((l) => parts.push(`<li>${escapeHtml(l)}</li>`));
+  parts.push('</ul><h2>তথ্যসূত্র</h2><ul>');
+  profile.references.forEach((r) => parts.push(`<li class="ref">${escapeHtml(r)}</li>`));
+  parts.push('</ul>');
+  return parts.join('\n');
 }

@@ -303,3 +303,36 @@ html[data-reader-font='tiro'] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Reader chrome (toolbar / TOC / audio panel) ───────────────── */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+.np-reader-toolbar { scrollbar-width: thin; }
+
+[data-rdr-body] {
+  transition: font-size 120ms ease-out;
+  line-height: 1.95;
+}
+
+[data-rdr-body] h2 { scroll-margin-top: 130px; }
+[data-rdr-body] h3 { scroll-margin-top: 130px; }
+
+/* Distraction-free reading */
+body.np-focus-mode header,
+body.np-focus-mode footer,
+body.np-focus-mode #np-sidebar,
+body.np-focus-mode #np-mobile-nav,
+body.np-focus-mode .np-reader-aside,
+body.np-focus-mode .np-hide-on-focus {
+  display: none !important;
+}
+body.np-focus-mode main { max-width: 760px; margin: 0 auto; }
+body.np-focus-mode .np-reader-toolbar { position: sticky; top: 0; }
+
+@media print {
+  header, footer, #np-sidebar, #np-mobile-nav, .np-reader-toolbar,
+  .np-reader-aside, .np-reader-audio, #np-audio-dock { display: none !important; }
+  main { padding: 0 !important; }
+  body { background: #fff !important; color: #000 !important; }
+}

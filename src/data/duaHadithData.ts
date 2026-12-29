@@ -1,6 +1,7 @@
+import { EXTRA_DUA_CATEGORIES, EXTRA_DUAS } from './duaExtraData';
 import type { DuaCategory, DuaItem, HadithCollectionMeta, HadithItem } from '../types';
 
-export const DUA_CATEGORIES: DuaCategory[] = [
+const CORE_DUA_CATEGORIES: DuaCategory[] = [
   { slug: 'morning', titleBn: 'সকালের দোয়া', titleEn: 'Morning Duas', descriptionBn: 'দিন শুরুর বরকতময় জিকির ও প্রার্থনা।', descriptionEn: 'Remembrance and supplications to begin the morning.' },
   { slug: 'evening', titleBn: 'সন্ধ্যার দোয়া', titleEn: 'Evening Duas', descriptionBn: 'সন্ধ্যার নিরাপত্তা ও কৃতজ্ঞতার দোয়া।', descriptionEn: 'Evening protection and gratitude supplications.' },
   { slug: 'sleeping', titleBn: 'ঘুমানোর ও ঘুম ভাঙার দোয়া', titleEn: 'Sleeping Duas', descriptionBn: 'শয়নের পূর্বে ও জাগ্রত হওয়ার পর।', descriptionEn: 'Before sleeping and upon waking.' },
@@ -13,7 +14,7 @@ export const DUA_CATEGORIES: DuaCategory[] = [
   { slug: 'daily', titleBn: 'দৈনন্দিন অন্যান্য দোয়া', titleEn: 'Daily Supplications', descriptionBn: 'ঘর থেকে বের হওয়া, পিতা-মাতা ও জ্ঞান বৃদ্ধির দোয়া।', descriptionEn: 'Everyday supplications for home, parents, and knowledge.' },
 ];
 
-export const DUAS: DuaItem[] = [
+const CORE_DUAS: DuaItem[] = [
   // Morning
   {
     id: 'dua-morning-1',
@@ -546,5 +547,24 @@ export const HADITH_ITEMS: HadithItem[] = [
   },
 ];
 
+export const DUA_CATEGORIES: DuaCategory[] = [...CORE_DUA_CATEGORIES, ...EXTRA_DUA_CATEGORIES];
+
+function dedupeKey(arabic: string): string {
+  return arabic
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+const CORE_DUA_KEYS = new Set(CORE_DUAS.map((d) => dedupeKey(d.arabic)));
+
+/** Extra duas are merged only when the same Arabic text is not already curated above. */
+export const DUAS: DuaItem[] = [
+  ...CORE_DUAS,
+  ...EXTRA_DUAS.filter((d) => !CORE_DUA_KEYS.has(dedupeKey(d.arabic))),
+];
+
 export const DAILY_HADITH = HADITH_ITEMS[0];
 export const DAILY_DUA = DUAS.find((d) => d.id === 'dua-daily-2') ?? DUAS[0];
+

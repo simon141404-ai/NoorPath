@@ -124,11 +124,15 @@ function renderMarkup(lang: Language): string {
           >${busy ? t(lang, 'যাচাই করা হচ্ছে…', 'Verifying…') : t(lang, 'প্রবেশ করুন', 'Sign in')}</button>
 
           <p class="text-[10.5px] text-center text-[var(--np-text-muted)]">
-            ${t(
-              lang,
-              `সর্বোচ্চ ${localizeNumber(ADMIN_MAX_ATTEMPTS, lang)}টি ভুল চেষ্টার পর ৩০ মিনিটের লক। বাকি: ${localizeNumber(getAdminAttemptsLeft(), lang)}`,
-              `Locked for 30 minutes after ${ADMIN_MAX_ATTEMPTS} failed attempts. Left: ${getAdminAttemptsLeft()}`
-            )}
+            ${
+              locked
+                ? t(lang, 'লক সক্রিয় — এই সময়ে কোনো প্রবেশ সম্ভব নয়।', 'Locked — no sign-in is possible until it clears.')
+                : t(
+                    lang,
+                    `সর্বোচ্চ ${localizeNumber(ADMIN_MAX_ATTEMPTS, lang)}টি ভুল চেষ্টার পর ৩০ মিনিটের লক। বাকি: ${localizeNumber(getAdminAttemptsLeft(), lang)}`,
+                    `Locked for 30 minutes after ${ADMIN_MAX_ATTEMPTS} failed attempts. Left: ${getAdminAttemptsLeft()}`
+                  )
+            }
           </p>
         </form>
       </div>
@@ -179,6 +183,8 @@ function bind() {
       return;
     }
 
+    const passwordField = form.querySelector('input[name="password"]') as HTMLInputElement | null;
+    if (passwordField) passwordField.value = '';
     errorText =
       result.code === 'LOCKED'
         ? lockedMessage(lang)
@@ -223,4 +229,5 @@ export function closeAdminLoginModal() {
   modalEl = null;
   busy = false;
   errorText = '';
+  tapTimes = [];
 }

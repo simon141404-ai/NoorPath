@@ -1,0 +1,59 @@
+export interface ExtraSection {
+  titleBn: string;
+  titleEn: string;
+  contentBn: string;
+  contentEn: string;
+}
+
+export interface CompanionSeed {
+  slug: string;
+  order: number;
+  nameBn: string;
+  nameEn: string;
+  arabicName: string;
+  honorificBn?: string;
+  honorificEn?: string;
+  titleBn: string;
+  titleEn: string;
+  eraBn: string;
+  eraEn: string;
+  birthPlaceBn?: string;
+  birthPlaceEn?: string;
+  deathPlaceBn?: string;
+  deathPlaceEn?: string;
+  lineageBn: string;
+  lineageEn: string;
+  shortSummaryBn: string;
+  shortSummaryEn: string;
+  conversionBn: string;
+  conversionEn: string;
+  relationshipBn: string;
+  relationshipEn: string;
+  contributionBn: string;
+  contributionEn: string;
+  eventsBn: string;
+  eventsEn: string;
+  battlesBn?: string;
+  battlesEn?: string;
+  knowledgeBn: string;
+  knowledgeEn: string;
+  hadithCountBn?: string;
+  hadithCountEn?: string;
+  characterBn: string;
+  characterEn: string;
+  familyBn: string;
+  familyEn: string;
+  passingBn: string;
+  passingEn: string;
+  lessonsBn: string[];
+  lessonsEn: string[];
+  citationRef: string;
+  citationBn: string;
+  citationEn: string;
+  references: string[];
+  relatedSlugs: string[];
+  tags: string[];
+  hasLimitedInfo?: boolean;
+  caveatBn?: string;
+  extraSections?: ExtraSection[];
+}

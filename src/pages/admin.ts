@@ -3,6 +3,7 @@ import { getAdminAuthState, isAdminSessionActive, logoutSingleAdmin } from '../c
 import { localizeNumber, todayISO } from '../core/calculations';
 import {
   addCmsMedia,
+  CMS_STATUS_LABELS,
   CMS_POST_CATEGORIES,
   deleteCmsMedia,
   deleteCmsPost,
@@ -12,11 +13,14 @@ import {
   importCmsJson,
   removeCmsUser,
   resetCmsConfig,
+  importCmsPostsJson,
   saveCmsPost,
+  setCmsPostStatus,
   saveTafsirOverride,
   updateCmsLayout,
   updateCmsSeo,
   updateDailyCards,
+  type CmsContentType,
   type CmsPost,
   type CmsPostCategory,
   type CmsPostStatus,
@@ -116,6 +120,14 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
           <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(categories.length, lang)}</p>
         </div>
         <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'শিডিউলড', 'Scheduled')}</p>
+          <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(cms.posts.filter((p) => p.status === 'scheduled').length, lang)}</p>
+        </div>
+        <div class="np-surface rounded-xl p-5">
+          <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'পর্যালোচনা', 'In review')}</p>
+          <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(cms.posts.filter((p) => p.status === 'review').length, lang)}</p>
+        </div>
+        <div class="np-surface rounded-xl p-5">
           <p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'নিবন্ধিত ইউজার', 'Registered Users')}</p>
           <p class="text-2xl font-bold tabular-nums mt-1">${localizeNumber(cms.users.length, lang)}</p>
         </div>
@@ -177,12 +189,23 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
             </select>
             <select id="cms-post-status-filter" class="h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
               <option value="all">${t(lang, 'সব অবস্থা', 'All Status')}</option>
-              <option value="published" ${postFilterStatus === 'published' ? 'selected' : ''}>Published</option>
-              <option value="draft" ${postFilterStatus === 'draft' ? 'selected' : ''}>Draft</option>
+              ${(Object.keys(CMS_STATUS_LABELS) as CmsPostStatus[])
+                .map((st) => `<option value="${st}" ${postFilterStatus === st ? 'selected' : ''}>${CMS_STATUS_LABELS[st]}</option>`)
+                .join('')}
             </select>
           </div>
           <button type="button" data-quick-new-post class="np-btn-primary px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap">+ ${t(lang, 'নতুন প্রবন্ধ', 'New Article')}</button>
         </div>
+
+        <details class="np-surface rounded-2xl p-4 space-y-2">
+          <summary class="text-sm font-semibold cursor-pointer text-[var(--np-text)]">${t(lang, 'বাল্ক ইমপোর্ট (JSON) — কুরআন আয়াত / হাদিস / প্রবন্ধ', 'Bulk import (JSON) — Quran ayah / Hadith / article')}</summary>
+          <p class="text-xs text-[var(--np-text-secondary)] mt-2">${t(lang, 'অ্যারে অথবা { "posts": [...] } আকারে JSON দিন। প্রতিটি আইটেমে title বাধ্যতামূলক; status, contentType, quran ও hadith ফিল্ড ঐচ্ছিক।', 'Paste an array or { "posts": [...] } JSON. Each item requires a title; status, contentType, quran and hadith are optional.')}</p>
+          <textarea id="cms-bulk-json" rows="6" placeholder='[{"title":"সূরা ফাতিহার তাফসির","contentType":"quran","status":"published","quran":{"surahNumber":1,"ayahNumber":1,"arabic":"بِسْمِ اللَّهِ","translationBn":"আল্লাহর নামে"}}]' class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-xs font-mono"></textarea>
+          <div class="flex items-center gap-2">
+            <button type="button" data-bulk-import class="np-btn-primary px-4 py-2 rounded-lg text-xs font-semibold">${t(lang, 'ইমপোর্ট করুন', 'Import')}</button>
+            <p id="cms-bulk-status" role="status" class="text-xs text-[var(--np-text-secondary)]"></p>
+          </div>
+        </details>
 
         <div class="np-surface rounded-2xl overflow-x-auto">
           <table class="w-full text-sm min-w-[700px]">
@@ -205,11 +228,21 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
                     </td>
                     <td class="py-3 px-3 text-xs">${escapeHtml(p.category)}</td>
                     <td class="py-3 px-3 text-xs text-[var(--np-text-secondary)]">${escapeHtml(p.author)}</td>
-                    <td class="py-3 px-3 text-xs font-semibold ${p.status === 'published' ? 'text-[var(--np-success)]' : 'text-[var(--np-gold)]'}">
-                      ${p.status === 'published' ? 'Published' : 'Draft'}
+                    <td class="py-3 px-3 text-xs font-semibold ${p.status === 'published' ? 'text-[var(--np-success)]' : p.status === 'trash' ? 'text-[var(--np-danger)]' : 'text-[var(--np-gold)]'}">
+                      ${CMS_STATUS_LABELS[p.status] ?? p.status}
                     </td>
                     <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
                       <button type="button" data-edit-post="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'সম্পাদনা', 'Edit')}</button>
+                      ${
+                        p.status === 'published'
+                          ? `<button type="button" data-status-post="${escapeHtml(p.id)}" data-status-to="draft" class="px-2.5 py-1 rounded border border-[var(--np-border-strong)] text-xs font-medium hover:bg-[var(--np-surface-soft)]">${t(lang, 'খসড়া করুন', 'Unpublish')}</button>`
+                          : `<button type="button" data-status-post="${escapeHtml(p.id)}" data-status-to="published" class="px-2.5 py-1 rounded border border-[var(--np-primary)]/40 text-xs font-medium text-[var(--np-primary)] hover:bg-[var(--np-primary-soft)]">${t(lang, 'প্রকাশ', 'Publish')}</button>`
+                      }
+                      ${
+                        p.status === 'trash'
+                          ? `<button type="button" data-status-post="${escapeHtml(p.id)}" data-status-to="draft" class="px-2.5 py-1 rounded border border-[var(--np-border-strong)] text-xs font-medium">${t(lang, 'পুনরুদ্ধার', 'Restore')}</button>`
+                          : `<button type="button" data-status-post="${escapeHtml(p.id)}" data-status-to="trash" class="px-2.5 py-1 rounded border border-[var(--np-danger)]/40 text-xs font-medium text-[var(--np-danger)] hover:bg-[var(--np-danger-soft)]">${t(lang, 'ট্র্যাশ', 'Trash')}</button>`
+                      }
                       <button type="button" data-del-post="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded border border-[var(--np-danger)]/40 text-xs font-medium text-[var(--np-danger)] hover:bg-[var(--np-danger-soft)]">${t(lang, 'মুছুন', 'Delete')}</button>
                     </td>
                   </tr>`
@@ -278,11 +311,75 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
                 <textarea id="pf-content" rows="7" required class="w-full p-3 rounded-b-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm font-mono">${escapeHtml(editingPost?.contentHtml ?? '<p>এখানে মূল লেখা লিখুন...</p>')}</textarea>
               </div>
 
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[var(--np-border)]">
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-status">${t(lang, 'প্রকাশনার অবস্থা', 'Status')}</label>
+                  <select id="pf-status" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+                    ${(Object.keys(CMS_STATUS_LABELS) as CmsPostStatus[])
+                      .map((st) => `<option value="${st}" ${((editingPost?.status ?? 'draft') === st ? 'selected' : '')}>${CMS_STATUS_LABELS[st]}</option>`)
+                      .join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-ctype">${t(lang, 'কনটেন্টের ধরন', 'Content type')}</label>
+                  <select id="pf-ctype" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+                    <option value="">${t(lang, 'সাধারণ প্রবন্ধ', 'General article')}</option>
+                    <option value="quran" ${editingPost?.contentType === 'quran' ? 'selected' : ''}>${t(lang, 'কুরআন / সূরা ও আয়াত', 'Quran — Surah & Ayah')}</option>
+                    <option value="hadith" ${editingPost?.contentType === 'hadith' ? 'selected' : ''}>${t(lang, 'হাদিস', 'Hadith')}</option>
+                    <option value="biography" ${editingPost?.contentType === 'biography' ? 'selected' : ''}>${t(lang, 'জীবনী', 'Biography')}</option>
+                    <option value="history" ${editingPost?.contentType === 'history' ? 'selected' : ''}>${t(lang, 'ইতিহাস', 'History')}</option>
+                    <option value="library" ${editingPost?.contentType === 'library' ? 'selected' : ''}>${t(lang, 'লাইব্রেরি / বই', 'Library')}</option>
+                    <option value="dua" ${editingPost?.contentType === 'dua' ? 'selected' : ''}>${t(lang, 'দোয়া', 'Dua')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1" for="pf-publish-at">${t(lang, 'শিডিউল সময় (ঐচ্ছিক)', 'Schedule (optional)')}</label>
+                  <input id="pf-publish-at" type="datetime-local" value="${escapeHtml(editingPost?.publishAt ?? '')}" class="w-full h-10 px-3 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+              </div>
+
+              <div data-ctype-group="quran" class="${editingPost?.contentType === 'quran' ? '' : 'hidden'} rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-4 space-y-3">
+                <p class="text-xs font-bold text-[var(--np-gold)]">${t(lang, 'কুরআন বিশেষ ফিল্ড', 'Quran-specific fields')}</p>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <input id="q-surah" type="number" min="1" max="114" placeholder="${t(lang, 'সূরা নং', 'Surah no')}" value="${editingPost?.quran?.surahNumber ?? ''}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="q-ayah" type="number" min="1" placeholder="${t(lang, 'আয়াত নং', 'Ayah no')}" value="${editingPost?.quran?.ayahNumber ?? ''}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="q-juz" type="number" min="1" max="30" placeholder="${t(lang, 'পারা', 'Juz')}" value="${editingPost?.quran?.juz ?? ''}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <select id="q-rev" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">
+                    <option value="">${t(lang, 'নাজিলের ধরন', 'Revelation')}</option>
+                    <option value="মাক্কী" ${editingPost?.quran?.revelationType === 'মাক্কী' ? 'selected' : ''}>${t(lang, 'মাক্কী', 'Makki')}</option>
+                    <option value="মাদানী" ${editingPost?.quran?.revelationType === 'মাদানী' ? 'selected' : ''}>${t(lang, 'মাদানী', 'Madani')}</option>
+                  </select>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input id="q-name-bn" placeholder="${t(lang, 'সূরার বাংলা নাম', 'Surah name (Bangla)')}" value="${escapeHtml(editingPost?.quran?.surahNameBn ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="q-name-ar" dir="rtl" lang="ar" placeholder="${t(lang, 'সূরার আরবি নাম', 'Surah name (Arabic)')}" value="${escapeHtml(editingPost?.quran?.surahNameAr ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm font-arabic" />
+                </div>
+                <textarea id="q-arabic" rows="2" dir="rtl" lang="ar" placeholder="${t(lang, 'আরবি আয়াত', 'Arabic ayah')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-lg font-arabic">${escapeHtml(editingPost?.quran?.arabic ?? '')}</textarea>
+                <input id="q-translit" placeholder="${t(lang, 'বাংলা উচ্চারণ', 'Transliteration')}" value="${escapeHtml(editingPost?.quran?.transliterationBn ?? '')}" class="w-full h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                <textarea id="q-translation" rows="2" placeholder="${t(lang, 'বাংলা অনুবাদ', 'Bengali translation')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(editingPost?.quran?.translationBn ?? '')}</textarea>
+                <textarea id="q-words" rows="3" placeholder="${t(lang, 'শব্দে শব্দে অর্থ — প্রতি লাইনে: আরবি = বাংলা', 'Word-by-word — one per line: arabic = bangla')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml((editingPost?.quran?.words ?? []).map((w) => `${w.arabic} = ${w.bn}`).join('\n'))}</textarea>
+                <textarea id="q-tafsir" rows="3" placeholder="${t(lang, 'তাফসির', 'Tafsir')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(editingPost?.quran?.tafsirBn ?? '')}</textarea>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input id="q-tafsir-source" placeholder="${t(lang, 'তাফসিরের সূত্র / গ্রন্থ', 'Tafsir source')}" value="${escapeHtml(editingPost?.quran?.tafsirSource ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="q-audio" placeholder="${t(lang, 'তিলাওয়াত অডিও URL', 'Recitation audio URL')}" value="${escapeHtml(editingPost?.quran?.audioUrl ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+              </div>
+
+              <div data-ctype-group="hadith" class="${editingPost?.contentType === 'hadith' ? '' : 'hidden'} rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-4 space-y-3">
+                <p class="text-xs font-bold text-[var(--np-gold)]">${t(lang, 'হাদিস বিশেষ ফিল্ড', 'Hadith-specific fields')}</p>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <input id="h-book" placeholder="${t(lang, 'গ্রন্থের নাম', 'Collection')}" value="${escapeHtml(editingPost?.hadith?.book ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="h-chapter" placeholder="${t(lang, 'অধ্যায়', 'Chapter')}" value="${escapeHtml(editingPost?.hadith?.chapter ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="h-number" placeholder="${t(lang, 'হাদিস নং', 'Hadith no')}" value="${escapeHtml(editingPost?.hadith?.hadithNumber ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                  <input id="h-grade" placeholder="${t(lang, 'মান (সহিহ/হাসান)', 'Grade')}" value="${escapeHtml(editingPost?.hadith?.grade ?? '')}" class="h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                </div>
+                <textarea id="h-arabic" rows="2" dir="rtl" lang="ar" placeholder="${t(lang, 'মূল আরবি হাদিস', 'Arabic matn')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-lg font-arabic">${escapeHtml(editingPost?.hadith?.arabic ?? '')}</textarea>
+                <input id="h-sanad" placeholder="${t(lang, 'রাবী / সনদ', 'Narrator / sanad')}" value="${escapeHtml(editingPost?.hadith?.sanad ?? '')}" class="w-full h-9 px-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm" />
+                <textarea id="h-translation" rows="2" placeholder="${t(lang, 'বাংলা অনুবাদ', 'Bengali translation')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(editingPost?.hadith?.translationBn ?? '')}</textarea>
+                <textarea id="h-explanation" rows="2" placeholder="${t(lang, 'ব্যাখ্যা ও শিক্ষা', 'Explanation & lessons')}" class="w-full p-2 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-sm">${escapeHtml(editingPost?.hadith?.explanationBn ?? '')}</textarea>
+              </div>
+
               <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--np-border)]">
-                <label class="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
-                  <input id="pf-status" type="checkbox" ${editingPost?.status !== 'draft' ? 'checked' : ''} class="h-4 w-4 accent-[var(--np-primary)]" />
-                  <span>${t(lang, 'সরাসরি প্রকাশ করুন (Published)', 'Publish immediately')}</span>
-                </label>
                 <div class="flex items-center gap-2">
                   <button type="button" data-close-post-modal class="np-btn-secondary px-4 py-2 rounded-lg text-sm font-medium">${t(lang, 'বাতিল', 'Cancel')}</button>
                   <button type="submit" class="np-btn-primary px-5 py-2 rounded-lg text-sm font-semibold">${t(lang, 'সংরক্ষণ করুন', 'Save Article')}</button>
@@ -755,6 +852,15 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         navigate('/');
       });
 
+      // A live admin session is required for the whole lifetime of the dashboard.
+      const sessionGuard = window.setInterval(() => {
+        if (!isAdminSessionActive()) {
+          window.clearInterval(sessionGuard);
+          showToast(t(lang, 'সেশনের মেয়াদ শেষ। আবার প্রবেশ করুন।', 'Session expired. Please sign in again.'));
+          navigate('/');
+        }
+      }, 30000);
+
       const searchInput = el.querySelector('#cms-post-search') as HTMLInputElement | null;
       searchInput?.addEventListener('input', () => {
         postSearch = searchInput.value;
@@ -807,6 +913,32 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         if (coverPreview && isSafeUrl(coverInput.value)) coverPreview.src = coverInput.value;
       });
 
+      const bulkBtn = el.querySelector('[data-bulk-import]');
+      bulkBtn?.addEventListener('click', () => {
+        const raw = (el.querySelector('#cms-bulk-json') as HTMLTextAreaElement | null)?.value ?? '';
+        const statusEl = el.querySelector('#cms-bulk-status');
+        if (!raw.trim()) {
+          if (statusEl) statusEl.textContent = t(lang, 'JSON খালি।', 'JSON is empty.');
+          return;
+        }
+        const result = importCmsPostsJson(raw);
+        if (!result.ok) {
+          if (statusEl) statusEl.textContent = t(lang, `ইমপোর্ট ব্যর্থ: ${result.error}`, `Import failed: ${result.error}`);
+          return;
+        }
+        if (statusEl) {
+          statusEl.textContent = t(lang, `${result.imported}টি যুক্ত/হালনাগাদ, ${result.skipped}টি বাদ`, `${result.imported} imported/updated, ${result.skipped} skipped`);
+        }
+        showToast(t(lang, 'বাল্ক ইমপোর্ট সম্পন্ন।', 'Bulk import complete.'));
+      });
+
+      const ctypeSelect = el.querySelector('#pf-ctype') as HTMLSelectElement | null;
+      ctypeSelect?.addEventListener('change', () => {
+        el.querySelectorAll<HTMLElement>('[data-ctype-group]').forEach((group) => {
+          group.classList.toggle('hidden', group.dataset.ctypeGroup !== ctypeSelect.value);
+        });
+      });
+
       // Rich Text Modal Submit
       const postForm = el.querySelector('#cms-post-modal-form') as HTMLFormElement | null;
       postForm?.addEventListener('submit', (e) => {
@@ -819,7 +951,54 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         const coverUrl = (el.querySelector('#pf-cover') as HTMLInputElement).value.trim();
         const summary = (el.querySelector('#pf-summary') as HTMLTextAreaElement).value.trim();
         const contentHtml = sanitizeRichHtml((el.querySelector('#pf-content') as HTMLTextAreaElement).value);
-        const published = (el.querySelector('#pf-status') as HTMLInputElement).checked;
+        const status = (el.querySelector('#pf-status') as HTMLSelectElement).value as CmsPostStatus;
+        const contentTypeRaw = (el.querySelector('#pf-ctype') as HTMLSelectElement).value;
+        const contentType = (contentTypeRaw || undefined) as CmsContentType | undefined;
+        const publishAt = (el.querySelector('#pf-publish-at') as HTMLInputElement).value || undefined;
+        const readValue = (id: string) => (el.querySelector(id) as HTMLInputElement | HTMLTextAreaElement | null)?.value.trim() ?? '';
+        const toNum = (id: string) => {
+          const raw = readValue(id);
+          const n = Number(raw);
+          return raw && Number.isFinite(n) ? n : undefined;
+        };
+
+        const quran =
+          contentType === 'quran'
+            ? {
+                surahNumber: toNum('#q-surah'),
+                ayahNumber: toNum('#q-ayah'),
+                juz: toNum('#q-juz'),
+                revelationType: (readValue('#q-rev') || undefined) as 'মাক্কী' | 'মাদানী' | undefined,
+                surahNameBn: readValue('#q-name-bn') || undefined,
+                surahNameAr: readValue('#q-name-ar') || undefined,
+                arabic: readValue('#q-arabic') || undefined,
+                transliterationBn: readValue('#q-translit') || undefined,
+                translationBn: readValue('#q-translation') || undefined,
+                words: readValue('#q-words')
+                  .split('\n')
+                  .map((line) => line.split('='))
+                  .filter((pair) => pair.length === 2 && pair[0].trim())
+                  .map((pair) => ({ arabic: pair[0].trim(), bn: pair[1].trim() })),
+                tafsirBn: readValue('#q-tafsir') || undefined,
+                tafsirSource: readValue('#q-tafsir-source') || undefined,
+                audioUrl: readValue('#q-audio') || undefined,
+              }
+            : undefined;
+
+        const hadith =
+          contentType === 'hadith'
+            ? {
+                book: readValue('#h-book') || undefined,
+                chapter: readValue('#h-chapter') || undefined,
+                hadithNumber: readValue('#h-number') || undefined,
+                grade: readValue('#h-grade') || undefined,
+                arabic: readValue('#h-arabic') || undefined,
+                sanad: readValue('#h-sanad') || undefined,
+                translationBn: readValue('#h-translation') || undefined,
+                explanationBn: readValue('#h-explanation') || undefined,
+              }
+            : undefined;
+
         const id = editingPost?.id || `post-${Date.now()}`;
         showPostModal = false;
         editingPost = null;
@@ -832,10 +1011,18 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
           coverUrl: isSafeUrl(coverUrl) ? coverUrl : '',
           summary,
           contentHtml,
-          status: published ? 'published' : 'draft',
+          status,
+          publishAt: status === 'scheduled' ? publishAt : undefined,
+          contentType,
+          quran,
+          hadith,
           updatedAt: todayISO(),
         });
-        showToast(t(lang, 'প্রবন্ধ সংরক্ষিত হয়েছে', 'Article saved'));
+        showToast(
+          status === 'scheduled'
+            ? t(lang, 'শিডিউল করা হয়েছে — নির্ধারিত সময়ে স্বয়ংক্রিয়ভাবে প্রকাশ পাবে।', 'Scheduled — it will go live automatically.')
+            : t(lang, 'প্রবন্ধ সংরক্ষিত হয়েছে', 'Article saved')
+        );
       });
 
       // Daily Cards Form
@@ -1022,6 +1209,13 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
           return;
         }
 
+        const statusBtn = target.closest('[data-status-post]') as HTMLElement | null;
+        if (statusBtn?.dataset.statusPost) {
+          setCmsPostStatus(statusBtn.dataset.statusPost, (statusBtn.dataset.statusTo ?? 'draft') as CmsPostStatus);
+          showToast(t(lang, 'অবস্থা হালনাগাদ হয়েছে।', 'Status updated.'));
+          return;
+        }
+
         const editBtn = target.closest('[data-edit-post]') as HTMLElement | null;
         if (editBtn?.dataset.editPost) {
           editingPost = cms.posts.find((p) => p.id === editBtn.dataset.editPost) ?? null;
@@ -1175,7 +1369,9 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         }
       });
 
-      return () => {};
+      return () => {
+        window.clearInterval(sessionGuard);
+      };
     },
   };
 }
