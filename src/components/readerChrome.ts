@@ -380,6 +380,11 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
         }
       }
       if (action === 'offline') {
+        if (!isSavedOffline(config.offlineKey)) {
+          showToast(t(lang, 'অফলাইনে সংরক্ষণ হচ্ছে…', 'Saving offline…'));
+          // Yield one frame so the progress toast paints before the (sync) snapshot runs.
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+        }
         const saved = toggleOffline({
           key: config.offlineKey,
           title: config.titleBn,

@@ -19,6 +19,8 @@ export const RECITERS: ReciterOption[] = [
 export interface AudioState {
   playing: boolean;
   repeat: boolean;
+  repeatTimes: number;
+  repeatsLeft: number;
   reciterId: string;
   surahNumber: number;
   ayahNumber: number;
@@ -35,6 +37,8 @@ const listeners = new Set<AudioListener>();
 let current: AudioState = {
   playing: false,
   repeat: false,
+  repeatTimes: 0,
+  repeatsLeft: 0,
   reciterId: RECITERS[0].id,
   surahNumber: 0,
   ayahNumber: 0,
@@ -98,7 +102,8 @@ function ensureEl(): HTMLAudioElement {
     audioEl = new Audio();
     audioEl.preload = 'none';
     audioEl.addEventListener('ended', () => {
-      if (current.repeat && current.surahNumber > 0) {
+      if (current.surahNumber > 0 && (current.repeat || current.repeatsLeft < current.repeatTimes)) {
+        if (!current.repeat) current = { ...current, repeatsLeft: current.repeatsLeft + 1 };
         playAyah(current.surahNumber, current.ayahNumber, current.totalAyahs, current.title);
       } else if (current.ayahNumber < current.totalAyahs) {
         playAyah(current.surahNumber, current.ayahNumber + 1, current.totalAyahs, current.title);
@@ -122,6 +127,7 @@ function ensureEl(): HTMLAudioElement {
 export function playAyah(surahNumber: number, ayahNumber: number, totalAyahs: number, title: string) {
   const el = ensureEl();
   const url = buildRecitationUrl(surahNumber, ayahNumber);
+  const movedToNewAyah = current.surahNumber !== surahNumber || current.ayahNumber !== ayahNumber;
   current = {
     ...current,
     surahNumber,
@@ -130,6 +136,7 @@ export function playAyah(surahNumber: number, ayahNumber: number, totalAyahs: nu
     title,
     error: null,
     playing: true,
+    repeatsLeft: movedToNewAyah ? 0 : current.repeatsLeft,
   };
   el.src = url;
   el.play().catch(() => {
@@ -159,6 +166,13 @@ export function togglePlayPause() {
 
 export function toggleRepeat() {
   current = { ...current, repeat: !current.repeat };
+  notify();
+}
+
+/** Repeats the current ayah N times (0 turns the counter off). */
+export function setRepeatTimes(times: number) {
+  const safe = Math.max(0, Math.min(20, Math.round(times)));
+  current = { ...current, repeatTimes: safe, repeatsLeft: 0 };
   notify();
 }
 

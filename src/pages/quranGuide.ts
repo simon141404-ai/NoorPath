@@ -1,8 +1,20 @@
 import { icons } from '../components/icons';
 import { escapeHtml, t } from '../core/i18n';
 import { isBookmarked, recordVisit, toggleBookmark } from '../core/store';
+import { quranAyahHref } from '../core/quranExtras';
 import { FAMOUS_AYAHS, QURAN_RECITATION_ADAB, QURAN_VIRTUE_POINTS } from '../data/quranGuideData';
 import type { Language } from '../types';
+
+const QURAN_TOPICS: Array<{ bn: string; en: string; refs: Array<{ surah: number; ayah: number }> }> = [
+  { bn: 'ধৈর্য ও কষ্ট', en: 'Patience & Hardship', refs: [{ surah: 2, ayah: 155 }, { surah: 94, ayah: 5 }, { surah: 3, ayah: 200 }] },
+  { bn: 'তাওবা ও ক্ষমা', en: 'Repentance & Forgiveness', refs: [{ surah: 39, ayah: 53 }, { surah: 2, ayah: 222 }] },
+  { bn: 'দোয়া ও নৈকট্য', en: 'Dua & Closeness', refs: [{ surah: 2, ayah: 186 }, { surah: 40, ayah: 60 }] },
+  { bn: 'পিতা-মাতার হক', en: 'Rights of Parents', refs: [{ surah: 17, ayah: 23 }, { surah: 31, ayah: 14 }] },
+  { bn: 'জ্ঞান ও চিন্তা', en: 'Knowledge & Reflection', refs: [{ surah: 20, ayah: 114 }, { surah: 39, ayah: 9 }] },
+  { bn: 'রিজিক ও তাওয়াক্কুল', en: 'Provision & Trust', refs: [{ surah: 65, ayah: 3 }, { surah: 11, ayah: 6 }] },
+  { bn: 'ইনসাফ ও সত্য', en: 'Justice & Truth', refs: [{ surah: 4, ayah: 58 }, { surah: 5, ayah: 8 }] },
+  { bn: 'জুমার দিন', en: 'Friday', refs: [{ surah: 62, ayah: 9 }] },
+];
 
 export function renderQuranGuidePage(lang: Language): {
   html: string;
@@ -51,6 +63,25 @@ export function renderQuranGuidePage(lang: Language): {
               <h3 class="font-bold text-sm text-[var(--np-text)] mb-1">${escapeHtml(lang === 'bn' ? a.titleBn : a.titleEn)}</h3>
               <p class="text-xs text-[var(--np-text-secondary)] leading-relaxed mb-1.5">${escapeHtml(a.detailBn)}</p>
               <span class="text-[11px] font-semibold text-[var(--np-gold)]">${escapeHtml(a.reference)}</span>
+            </div>`
+          ).join('')}
+        </div>
+      </section>
+
+      <section>
+        <h2 class="text-lg font-bold text-[var(--np-text)] mb-1">${t(lang, 'বিষয়ভিত্তিক আয়াত', 'Verses by Topic')}</h2>
+        <p class="text-xs text-[var(--np-text-muted)] mb-3">${t(lang, 'যেকোনো বিষয়ে চাইলে সরাসরি সেই আয়াতে যান।', 'Jump straight to a verse for the theme you need.')}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${QURAN_TOPICS.map(
+            (topic) => `<div class="np-surface rounded-xl p-4 space-y-2">
+              <h3 class="text-sm font-bold text-[var(--np-text)]">${escapeHtml(lang === 'bn' ? topic.bn : topic.en)}</h3>
+              <div class="flex flex-wrap gap-1.5">
+                ${topic.refs
+                  .map(
+                    (ref) => `<a href="${quranAyahHref(ref.surah, ref.ayah)}" class="px-2 py-1 rounded-md border border-[var(--np-border)] text-[11px] font-semibold text-[var(--np-text-secondary)] tabular-nums hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]">${ref.surah}:${ref.ayah}</a>`
+                  )
+                  .join('')}
+              </div>
             </div>`
           ).join('')}
         </div>

@@ -1,5 +1,5 @@
 import { BANGLADESH_CITIES, BRAND } from '../constants';
-import { getActiveReciter, getAudioState, nextAyah, prevAyah, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
+import { getActiveReciter, getAudioState, nextAyah, prevAyah, setRepeatTimes, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
 import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } from '../core/calculations';
 import { getAuthState } from '../core/auth';
 import { getCmsConfig } from '../core/cmsStore';
@@ -438,6 +438,10 @@ export function renderAudioDock(lang: Language): string {
         <button type="button" data-audio="toggle" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg np-btn-primary" aria-label="${audio.playing ? t(lang, 'বিরতি', 'Pause') : t(lang, 'চালান', 'Play')}">${audio.playing ? icons.pause : icons.play}</button>
         <button type="button" data-audio="next" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরবর্তী আয়াত', 'Next ayah')}">${icons.chevronRight}</button>
         <button type="button" data-audio="repeat" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg ${audio.repeat ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]'}" aria-label="${t(lang, 'পুনরাবৃত্তি', 'Repeat ayah')}">${icons.repeat}</button>
+        <label class="sr-only" for="np-audio-repeat-times">${t(lang, 'আয়াত কতবার পুনরাবৃত্তি', 'Repeat ayah times')}</label>
+        <select id="np-audio-repeat-times" data-audio-repeat-times class="h-8 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] text-[11px] font-semibold px-1 text-[var(--np-text-secondary)]" aria-label="${t(lang, 'পুনরাবৃত্তি সংখ্যা', 'Repeat count')}">
+          ${[0, 2, 3, 5, 10].map((n) => `<option value="${n}" ${audio.repeatTimes === n ? 'selected' : ''}>${n === 0 ? t(lang, '১×', '1×') : `×${localizeNumber(n, lang)}`}</option>`).join('')}
+        </select>
         <button type="button" data-audio="stop" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close player')}">${icons.close}</button>
       </div>
     </div>
@@ -544,6 +548,13 @@ export function bindShellActions(root: HTMLElement) {
       if (cmd === 'next') nextAyah();
       if (cmd === 'repeat') toggleRepeat();
       if (cmd === 'stop') stopAudio();
+    }
+  });
+
+  root.addEventListener('change', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-audio-repeat-times]')) {
+      setRepeatTimes(Number((target as HTMLSelectElement).value) || 0);
     }
   });
 

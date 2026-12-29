@@ -132,6 +132,21 @@ export function applyRouteMeta(route: RouteMatch, lang: 'bn' | 'en' = 'bn', admi
   const url = `${origin}${path}`;
   upsertMeta('meta[property="og:url"]', { property: 'og:url', content: url });
 
+  const upsertAlternate = (hreflang: string, href: string) => {
+    const selector = `link[rel="alternate"][hreflang="${hreflang}"]`;
+    let link = document.head.querySelector(selector) as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'alternate';
+      link.hreflang = hreflang;
+      document.head.appendChild(link);
+    }
+    link.href = href;
+  };
+  ['bn', 'en', 'x-default'].forEach((code) => upsertAlternate(code, url));
+
+  upsertRouteJsonLd(route, url, title, description);
+
   let canonical = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
   if (!canonical) {
     canonical = document.createElement('link');
@@ -139,4 +154,65 @@ export function applyRouteMeta(route: RouteMatch, lang: 'bn' | 'en' = 'bn', admi
     document.head.appendChild(canonical);
   }
   canonical.href = url;
+}
+
+const JSONLD_ID = 'np-route-jsonld';
+
+/** Structured data for search engines: breadcrumbs plus Article/CollectionPage. */
+function upsertRouteJsonLd(route: RouteMatch, url: string, title: string, description: string) {
+  const [first, second] = route.segments;
+  const siteName = 'নূরপথ (NoorPath)';
+  const crumbs: Array<{ name: string; item: string }> = [{ name: siteName, item: `${window.location.origin}/` }];
+  if (first) {
+    const firstLabel = STATIC_TITLES[first]?.bn ?? first;
+    crumbs.push({ name: firstLabel, item: `${window.location.origin}/${first}` });
+  }
+  let pageType: Record<string, unknown> = { '@type': 'WebPage' };
+  if (first === 'quran' && second) {
+    const meta = QURAN_META.find((s) => s.number === Number(second));
+    if (meta) {
+      crumbs.push({ name: `সূরা ${meta.nameBn}`, item: url });
+      pageType = {
+        '@type': 'Article',
+        headline: `সূরা ${meta.nameBn} — আরবি, বাংলা অনুবাদ ও তাফসির`,
+        inLanguage: 'bn',
+        about: {
+          '@type': 'Book',
+          name: 'আল-কুরআন',
+          alternateName: 'The Holy Quran',
+          bookEdition: 'উসমানি লিপি',
+        },
+        isPartOf: { '@type': 'Book', name: 'আল-কুরআন' },
+        position: meta.number,
+        numberOfPages: meta.ayahCount,
+      };
+    }
+  } else if (first === 'quran') {
+    pageType = { '@type': 'CollectionPage', about: { '@type': 'Book', name: 'আল-কুরআন' } };
+  }
+
+  const payload = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { ...pageType, name: title, description, url, inLanguage: 'bn' },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: crumbs.map((c, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name: c.name,
+          item: c.item,
+        })),
+      },
+    ],
+  };
+
+  let script = document.getElementById(JSONLD_ID) as HTMLScriptElement | null;
+  if (!script) {
+    script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.id = JSONLD_ID;
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(payload);
 }

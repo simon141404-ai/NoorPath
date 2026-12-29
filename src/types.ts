@@ -217,7 +217,7 @@ export interface HadithCollectionMeta {
 }
 
 export interface BookmarkItem {
-  type: 'ayah' | 'surah' | 'hadith' | 'dua' | 'lesson' | 'name' | 'kalima' | 'biography' | 'seerah' | 'history' | 'course';
+  type: 'ayah' | 'tafsir' | 'surah' | 'hadith' | 'dua' | 'lesson' | 'name' | 'kalima' | 'biography' | 'seerah' | 'history' | 'course';
   key: string;
   titleBn: string;
   titleEn: string;
@@ -287,6 +287,10 @@ export interface AppPreferences {
   tasbihPresetId: string;
   lastReadSurah: number;
   lastReadAyah: number;
+  memorizeMode: boolean;
+  printWithWbw: boolean;
+  khatmStartISO: string | null;
+  khatmJuzDone: number[];
   customLat?: number;
   customLng?: number;
 }

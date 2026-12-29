@@ -2,6 +2,7 @@ import { BANGLADESH_CITIES, CALC_METHODS } from '../constants';
 import { icons } from '../components/icons';
 import { THEME_PRESETS } from '../core/themes';
 import { escapeHtml, t } from '../core/i18n';
+import { localizeNumber } from '../core/calculations';
 import {
   addRecentSearch,
   clearRecentSearches,
@@ -20,6 +21,8 @@ import { NAMAZ_LESSONS, PURIFICATION_LESSONS } from '../data/namazData';
 import { clearQuranOfflineCache, getCachedSurahNumbers } from '../core/quranAdapter';
 import { getBiographiesByFilter } from '../core/biographiesService';
 import { searchCourseLessons } from '../core/courseService';
+import { searchBundledAyahs } from '../core/quranAyahSearch';
+import { quranAyahHref } from '../core/quranExtras';
 import { QURAN_META } from '../data/quranData';
 import { FAMOUS_AYAHS } from '../data/quranGuideData';
 import type { AsrMethod, CalcMethodId, Language, ThemeMode } from '../types';
@@ -53,6 +56,17 @@ export function renderSearchPage(lang: Language, initialQuery = ''): { html: str
           label: t(lang, 'কুরআন', 'Quran'),
         });
       }
+    });
+    searchBundledAyahs(activeSearch).forEach((hit) => {
+      hits.push({
+        type: 'quran',
+        title: lang === 'bn'
+          ? `সূরা ${hit.nameBn} — আয়াত ${localizeNumber(hit.ayahNumber, 'bn')}`
+          : `Surah ${hit.nameEn} — Ayah ${hit.ayahNumber}`,
+        snippet: lang === 'bn' ? hit.snippetBn : hit.snippetEn,
+        href: quranAyahHref(hit.surahNumber, hit.ayahNumber),
+        label: t(lang, 'কুরআন · আয়াত', 'Quran · Ayah'),
+      });
     });
     [...NAMAZ_LESSONS, ...Object.values(PURIFICATION_LESSONS)].forEach((l) => {
       if (l.titleBn.includes(q) || l.titleEn.toLowerCase().includes(q) || l.summaryBn.includes(q) || l.summaryEn.toLowerCase().includes(q)) {

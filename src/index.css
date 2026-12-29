@@ -359,3 +359,13 @@ body.np-focus-mode .np-reader-toolbar { position: sticky; top: 0; }
   0%, 35% { background-color: var(--np-primary-soft); box-shadow: inset 3px 0 0 var(--np-primary); }
   100% { background-color: transparent; box-shadow: inset 3px 0 0 transparent; }
 }
+
+/* Memorize (hifz) mode: Arabic text is blurred until the reader reveals it */
+.np-memorize-hidden {
+  filter: blur(7px);
+  user-select: none;
+  transition: filter 0.2s ease;
+}
+.np-ayah-revealed .np-memorize-hidden {
+  filter: none;
+}

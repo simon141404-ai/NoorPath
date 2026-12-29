@@ -1,6 +1,6 @@
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
-import { getState } from '../core/store';
+import { getState, isBookmarked, toggleBookmark } from '../core/store';
 import { loadTafsir, TAFSIR_SOURCES, type TafsirLoadResult } from '../core/tafsirService';
 import type { AyahItem, BundledSurah } from '../types';
 import { icons } from './icons';
@@ -123,9 +123,26 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
         <div class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p id="tafsir-source-badge" class="text-xs font-medium text-[var(--np-text-muted)]"></p>
-            <button type="button" id="btn-copy-tafsir" class="min-h-[30px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]">
-              ${icons.copy} <span>${t(lang, 'তাফসির কপি', 'Copy')}</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <div class="relative">
+                <input
+                  id="tafsir-search-input"
+                  type="search"
+                  placeholder="${t(lang, 'তাফসিরে খুঁজুন…', 'Search in tafsir…')}"
+                  aria-label="${t(lang, 'তাফসির টেক্সটে অনুসন্ধান', 'Search inside tafsir text')}"
+                  class="h-8 w-36 sm:w-48 pl-2.5 pr-2 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-xs text-[var(--np-text)] outline-none focus:border-[var(--np-primary)]"
+                />
+              </div>
+              <button type="button" id="btn-bm-tafsir" aria-pressed="false" class="min-h-[30px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]">
+                ${icons.bookmark(false)} <span>${t(lang, 'তাফসির সংরক্ষণ', 'Save tafsir')}</span>
+              </button>
+              <button type="button" id="btn-share-tafsir" class="min-h-[30px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]">
+                ${icons.share} <span>${t(lang, 'শেয়ার', 'Share')}</span>
+              </button>
+              <button type="button" id="btn-copy-tafsir" class="min-h-[30px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]">
+                ${icons.copy} <span>${t(lang, 'তাফসির কপি', 'Copy')}</span>
+              </button>
+            </div>
           </div>
           <div id="tafsir-content-body" class="prose-tafsir text-[var(--np-text)] leading-8 space-y-3" style="font-size:${drawerFontSize}px">
             ${renderSkeleton()}
@@ -227,6 +244,43 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
     bodyEl.querySelectorAll('ul').forEach((u) => {
       u.className = 'list-disc pl-5 space-y-1.5';
     });
+    syncTafsirBookmark();
+    applyTafsirSearch();
+  };
+
+  const tafsirBookmarkKey = () => `${surah.meta.number}:${currentAyahNum}:${activeTafsirId}`;
+
+  const syncTafsirBookmark = () => {
+    const btn = wrapper.querySelector('#btn-bm-tafsir') as HTMLButtonElement | null;
+    if (!btn) return;
+    const saved = isBookmarked('tafsir', tafsirBookmarkKey());
+    btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    btn.className = `min-h-[30px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors ${
+      saved
+        ? 'bg-[var(--np-primary-soft)] border-[var(--np-primary)] text-[var(--np-primary)]'
+        : 'border-[var(--np-border)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]'
+    }`;
+    const label = btn.querySelector('span');
+    if (label) label.textContent = saved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'তাফসির সংরক্ষণ', 'Save tafsir');
+  };
+
+  const applyTafsirSearch = () => {
+    const input = wrapper.querySelector('#tafsir-search-input') as HTMLInputElement | null;
+    if (!input) return;
+    const q = input.value.trim().toLowerCase();
+    const blocks = Array.from(bodyEl.children) as HTMLElement[];
+    if (!q) {
+      blocks.forEach((b) => b.classList.remove('hidden'));
+      badgeEl.dataset.searchHits = '';
+      return;
+    }
+    let hits = 0;
+    blocks.forEach((block) => {
+      const match = (block.textContent ?? '').toLowerCase().includes(q);
+      block.classList.toggle('hidden', !match);
+      if (match) hits += 1;
+    });
+    badgeEl.textContent = t(lang, `“${q}” — ${hits}টি অনুচ্ছেদে পাওয়া গেছে`, `“${q}” — found in ${hits} passage(s)`);
   };
 
   wrapper.addEventListener('click', (e) => {
@@ -265,6 +319,31 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
       return;
     }
 
+    if (target.closest('#btn-bm-tafsir')) {
+      const srcMeta = TAFSIR_SOURCES.find((s) => s.id === activeTafsirId) ?? TAFSIR_SOURCES[0];
+      toggleBookmark({
+        type: 'tafsir',
+        key: tafsirBookmarkKey(),
+        titleBn: `তাফসির — সূরা ${surah.meta.nameBn} (${surah.meta.number}:${currentAyahNum})`,
+        titleEn: `Tafsir — Surah ${surah.meta.nameEn} (${surah.meta.number}:${currentAyahNum})`,
+        subtitle: srcMeta.nameBn,
+        route: `/quran/${surah.meta.number}#ayah-${currentAyahNum}`,
+      });
+      syncTafsirBookmark();
+      return;
+    }
+
+    if (target.closest('#btn-share-tafsir')) {
+      const url = `${window.location.origin}/quran/${surah.meta.number}#ayah-${currentAyahNum}`;
+      const title = `সূরা ${surah.meta.nameBn} — আয়াত ${currentAyahNum}`;
+      if (navigator.share) {
+        void navigator.share({ title, url }).catch(() => undefined);
+      } else {
+        void copyToClipboard(url, t(lang, 'লিংক কপি হয়েছে', 'Link copied'), t(lang, 'কপি করা যায়নি', 'Copy failed'));
+      }
+      return;
+    }
+
     if (target.closest('#btn-copy-tafsir') && lastResult) {
       const srcMeta = TAFSIR_SOURCES.find((s) => s.id === activeTafsirId) ?? TAFSIR_SOURCES[0];
       const text = `সূরা ${surah.meta.nameBn} (${surah.meta.number}:${currentAyahNum}) — ${srcMeta.nameBn}\n\n${lastResult.plainText}\n\n— নূরপথ (NoorPath)`;
@@ -276,6 +355,9 @@ export function openTafsirModal(surah: BundledSurah, initialAyahNum: number, pre
     activeTafsirId = selectEl.value;
     void fetchAndShow();
   });
+
+  const searchEl = wrapper.querySelector('#tafsir-search-input') as HTMLInputElement | null;
+  searchEl?.addEventListener('input', applyTafsirSearch);
 
   currentEscHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape') closeTafsirModal();

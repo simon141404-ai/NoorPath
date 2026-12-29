@@ -100,6 +100,10 @@ export function createDefaultPrefs(): AppPreferences {
     tasbihPresetId: 'subhanallah',
     lastReadSurah: 1,
     lastReadAyah: 1,
+    memorizeMode: false,
+    printWithWbw: false,
+    khatmStartISO: null,
+    khatmJuzDone: [],
   };
 }
 

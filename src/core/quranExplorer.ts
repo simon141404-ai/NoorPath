@@ -1,7 +1,7 @@
 import { ALL_114_SURAHS, JUZ_INDEX, type JuzMeta } from '../data/surahIndex';
 import type { SurahMeta } from '../types';
 
-export type RevelationFilter = 'all' | 'meccan' | 'medinan' | 'offline';
+export type RevelationFilter = 'all' | 'meccan' | 'medinan' | 'offline' | 'wbw';
 export type SurahSortMode = 'number_asc' | 'number_desc' | 'ayah_asc' | 'ayah_desc' | 'alpha';
 
 export interface SurahJuzSegment {
@@ -227,6 +227,7 @@ export interface SurahFilterOptions {
   juzFilter: number; // 0 = all Juz, 1..30 = specific Juz
   sort: SurahSortMode;
   cachedSet: Set<number>;
+  wbwSet?: Set<number>;
 }
 
 export function filterAndSortSurahs(opts: SurahFilterOptions): EnrichedSurah[] {
@@ -238,6 +239,7 @@ export function filterAndSortSurahs(opts: SurahFilterOptions): EnrichedSurah[] {
     } else {
       const isOffline = s.hasBundledText || opts.cachedSet.has(s.number);
       if (opts.revelation === 'offline' && !isOffline) return false;
+      if (opts.revelation === 'wbw' && !opts.wbwSet?.has(s.number)) return false;
       if (opts.revelation === 'meccan' && s.revelationType !== 'meccan') return false;
       if (opts.revelation === 'medinan' && s.revelationType !== 'medinan') return false;
     }

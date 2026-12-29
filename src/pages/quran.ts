@@ -6,9 +6,12 @@ import { copyToClipboard, showToast } from '../components/toast';
 import { getAudioState, playAyah, RECITERS, setReciter, subscribeAudio, togglePlayPause } from '../core/audioPlayer';
 import { mountReaderChrome, renderAudioPanel, renderReaderToolbar, type ReaderConfig } from '../components/readerChrome';
 import { localizeNumber } from '../core/calculations';
+import { navigate } from '../core/router';
 import { escapeHtml, t } from '../core/i18n';
 import { getCachedSurahNumbers, loadSurahData, readCachedSurah } from '../core/quranAdapter';
 import { getBundledWbw, loadSurahWbw, readCachedWbw } from '../core/quranWbwAdapter';
+import { isSajdaAyah, KHATM_TOTAL_JUZ, khatmDayIndex, quranAyahHref, SAJDA_DUA_BN, SAJDA_DUA_EN, surahProgressPercent } from '../core/quranExtras';
+import { BUNDLED_WBW } from '../data/quranWbwData';
 import {
   ENRICHED_SURAHS,
   filterAndSortSurahs,
@@ -16,6 +19,7 @@ import {
   getQuranCorpusStats,
   JUZ_BREAKDOWNS,
   matchSurahsByQuery,
+  normalizeDigits,
   type EnrichedSurah,
   type JuzBreakdown,
   type RevelationFilter,
@@ -51,6 +55,9 @@ function formatJuzSpan(rangeLabel: string, lang: Language): string {
 
 function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Language): string {
   const audio = getAudioState();
+  const prefs = getState().prefs;
+  const isLastRead = prefs.lastReadSurah === s.number;
+  const hasWbw = Boolean(getBundledWbw(s.number)) || Boolean(readCachedWbw(s.number));
   const isCurrent = audio.surahNumber === s.number;
   const isPlaying = isCurrent && audio.playing;
   const isCached = !s.hasBundledText && cachedNums.has(s.number);
@@ -77,6 +84,11 @@ function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Langua
           <div class="min-w-0">
             <h2 class="font-semibold text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors truncate">${lang === 'bn' ? s.nameBn : s.nameEn}</h2>
             <p class="text-xs text-[var(--np-text-muted)] truncate">${lang === 'bn' ? s.meaningBn : s.meaningEn}</p>
+            ${
+              isLastRead
+                ? `<span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-[var(--np-primary-soft)] text-[10px] font-semibold text-[var(--np-primary)] tabular-nums">${t(lang, 'শেষ পড়া', 'Last read')} · ${localizeNumber(Math.max(1, prefs.lastReadAyah), lang)}</span>`
+                : ''
+            }
           </div>
         </div>
         <div class="font-arabic text-xl text-[var(--np-primary)] shrink-0 leading-tight" dir="rtl" lang="ar">${s.nameArabic}</div>
@@ -90,6 +102,7 @@ function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Langua
           <span aria-hidden="true">·</span>
           <span class="tabular-nums">${juzText}</span>
           ${offlineLabel ? `<span aria-hidden="true">·</span><span class="text-[var(--np-primary)] font-medium">${offlineLabel}</span>` : ''}
+          ${hasWbw ? `<span aria-hidden="true">·</span><span class="text-[var(--np-gold)] font-medium">${t(lang, 'শব্দে শব্দে', 'WBW')}</span>` : ''}
         </div>
         <button
           type="button"
@@ -109,6 +122,9 @@ function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Langua
 
 function renderJuzCard(jb: JuzBreakdown, cachedNums: Set<number>, lang: Language): string {
   const audio = getAudioState();
+  const prefs = getState().prefs;
+  const lastReadEnriched = SURAH_LOOKUP.get(prefs.lastReadSurah);
+  const juzHoldsLastRead = Boolean(lastReadEnriched?.juzList.includes(jb.meta.number));
   const isExpanded = expandedJuz.has(jb.meta.number) || quranJuzFilter === jb.meta.number || Boolean(quranSearch.trim());
   const startSurah = SURAH_LOOKUP.get(jb.meta.startSurah);
   const endSurah = SURAH_LOOKUP.get(jb.endSurah);
@@ -139,6 +155,13 @@ function renderJuzCard(jb: JuzBreakdown, cachedNums: Set<number>, lang: Language
               ${juzRangeText} · ${localizeNumber(jb.segments.length, lang)} ${t(lang, 'সূরা', 'Surahs')} · ${localizeNumber(jb.totalAyahs, lang)} ${t(lang, 'আয়াত', 'Ayahs')}
               ${startSurah && endSurah ? ` · ${lang === 'bn' ? startSurah.nameBn : startSurah.nameEn}${startSurah.number !== endSurah.number ? ` – ${lang === 'bn' ? endSurah.nameBn : endSurah.nameEn}` : ''}` : ''}
             </p>
+            ${
+              juzHoldsLastRead
+                ? `<a href="${quranAyahHref(prefs.lastReadSurah, Math.max(1, prefs.lastReadAyah))}" class="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[var(--np-primary)] hover:underline tabular-nums">
+                    ${t(lang, 'শেষ পড়া:', 'Last read:')} ${localizeNumber(prefs.lastReadSurah, lang)}:${localizeNumber(Math.max(1, prefs.lastReadAyah), lang)}
+                  </a>`
+                : ''
+            }
           </div>
         </button>
 
@@ -182,7 +205,7 @@ function renderJuzCard(jb: JuzBreakdown, cachedNums: Set<number>, lang: Language
                       : `${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(seg.startAyah, lang)}–${localizeNumber(seg.endAyah, lang)} (${localizeNumber(seg.ayahCount, lang)})`;
                   return `
                     <div class="px-4 py-3 flex items-center justify-between gap-3">
-                      <a href="/quran/${s.number}" class="flex items-center gap-3 min-w-0 flex-1 group">
+                      <a href="${quranAyahHref(s.number, seg.startAyah)}" class="flex items-center gap-3 min-w-0 flex-1 group">
                         <span class="w-8 text-xs font-bold text-[var(--np-text-muted)] tabular-nums shrink-0">${localizeNumber(s.number, lang)}</span>
                         <div class="min-w-0">
                           <div class="text-sm font-semibold text-[var(--np-text)] group-hover:text-[var(--np-primary)] truncate">
@@ -217,8 +240,16 @@ function renderJuzCard(jb: JuzBreakdown, cachedNums: Set<number>, lang: Language
   `;
 }
 
+function getWbwSurahSet(): Set<number> {
+  return new Set<number>([
+    ...Object.keys(BUNDLED_WBW).map(Number),
+    ...ENRICHED_SURAHS.filter((s) => readCachedWbw(s.number)).map((s) => s.number),
+  ]);
+}
+
 function buildResultsContent(lang: Language): { summaryHtml: string; resultsHtml: string } {
   const cachedNums = new Set(getCachedSurahNumbers());
+  const wbwNums = getWbwSurahSet();
   const hasFilters = Boolean(quranSearch.trim() || quranFilter !== 'all' || quranJuzFilter > 0 || quranSort !== 'number_asc');
 
   if (quranView === 'juz') {
@@ -255,6 +286,7 @@ function buildResultsContent(lang: Language): { summaryHtml: string; resultsHtml
     juzFilter: quranJuzFilter,
     sort: quranSort,
     cachedSet: cachedNums,
+    wbwSet: wbwNums,
   });
   const totalAyahs = surahs.reduce((sum, s) => sum + s.ayahCount, 0);
   const mec = surahs.filter((s) => s.revelationType === 'meccan').length;
@@ -297,6 +329,17 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
   const resumeHref = `/quran/${lastMeta.number}${resumeAyah > 1 ? `#ayah-${resumeAyah}` : ''}`;
   const cachedNums = new Set(getCachedSurahNumbers());
   const offlineCount = QURAN_META.filter((s) => s.hasBundledText || cachedNums.has(s.number)).length;
+  const wbwNums = getWbwSurahSet();
+  const lastPercent = surahProgressPercent(lastMeta.number, resumeAyah);
+  const khatmDone = state.prefs.khatmJuzDone ?? [];
+  const khatmPercent = Math.round((khatmDone.length / KHATM_TOTAL_JUZ) * 100);
+  const khatmDay = khatmDayIndex(state.prefs.khatmStartISO);
+  const recentSurahNums = state.recentVisits
+    .map((v) => /^\/quran\/(\d{1,3})$/.exec(v.route)?.[1])
+    .filter((n): n is string => Boolean(n))
+    .map(Number)
+    .filter((n, i, arr) => n >= 1 && n <= 114 && arr.indexOf(n) === i)
+    .slice(0, 6);
   const activeReciterId = getAudioState().reciterId;
   const { summaryHtml, resultsHtml } = buildResultsContent(lang);
 
@@ -361,6 +404,80 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
         <div class="col-span-2 sm:col-span-1">
           <div class="text-lg font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(offlineCount, lang)}</div>
           <div class="text-xs text-[var(--np-text-muted)]">${t(lang, 'অফলাইনে প্রস্তুত', 'Ready Offline')}</div>
+        </div>
+      </section>
+
+      <!-- Resume · Khatm plan · Recently read -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+        <div class="np-surface rounded-xl p-4 sm:p-5 space-y-3 lg:col-span-2">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[11px] font-semibold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'শেষ পড়া', 'Last read')}</p>
+              <h2 class="text-lg font-bold text-[var(--np-text)] truncate mt-0.5">
+                ${lang === 'bn' ? `সূরা ${lastMeta.nameBn}` : `Surah ${lastMeta.nameEn}`}
+                <span class="font-arabic font-normal text-base text-[var(--np-primary)] ml-2" dir="rtl" lang="ar">${lastMeta.nameArabic}</span>
+              </h2>
+              <p class="text-xs text-[var(--np-text-muted)] tabular-nums mt-0.5">
+                ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(resumeAyah, lang)} / ${localizeNumber(lastMeta.ayahCount, lang)} · ${localizeNumber(lastPercent, lang)}%
+              </p>
+            </div>
+            <a href="${resumeHref}" class="np-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5">
+              ${icons.play} <span>${t(lang, 'পড়া চালিয়ে যান', 'Continue reading')}</span>
+            </a>
+          </div>
+          <div class="h-1.5 rounded-full bg-[var(--np-surface-soft)] overflow-hidden" role="progressbar" aria-valuenow="${lastPercent}" aria-valuemin="0" aria-valuemax="100">
+            <div class="h-full bg-[var(--np-primary)]" style="width:${lastPercent}%"></div>
+          </div>
+          ${
+            recentSurahNums.length > 0
+              ? `<div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span class="text-[11px] font-medium text-[var(--np-text-muted)]">${t(lang, 'সাম্প্রতিক:', 'Recent:')}</span>
+                  ${recentSurahNums
+                    .map((n) => {
+                      const meta = QURAN_META.find((x) => x.number === n);
+                      if (!meta) return '';
+                      return `<a href="/quran/${n}" class="px-2 py-0.5 rounded-md border border-[var(--np-border)] text-[11px] font-medium text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] tabular-nums">${localizeNumber(n, lang)}. ${escapeHtml(lang === 'bn' ? meta.nameBn : meta.nameEn)}</a>`;
+                    })
+                    .join('')}
+                </div>`
+              : ''
+          }
+        </div>
+
+        <div class="np-surface rounded-xl p-4 sm:p-5 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'খতম প্ল্যান', 'Khatm plan')}</p>
+              <h2 class="text-sm font-bold text-[var(--np-text)] mt-0.5">${t(lang, '৩০ দিনে ৩০ পারা', '30 Juz in 30 days')}</h2>
+            </div>
+            <span class="text-xs font-bold text-[var(--np-primary)] tabular-nums shrink-0">${localizeNumber(khatmDone.length, lang)}/${localizeNumber(KHATM_TOTAL_JUZ, lang)}</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-[var(--np-surface-soft)] overflow-hidden">
+            <div class="h-full bg-[var(--np-gold)]" style="width:${khatmPercent}%"></div>
+          </div>
+          <p class="text-[11px] text-[var(--np-text-muted)] tabular-nums">
+            ${
+              khatmDay
+                ? t(lang, `দিন ${localizeNumber(khatmDay, 'bn')} চলছে · আজকের লক্ষ্য পারা ${localizeNumber(Math.min(30, khatmDone.length + 1), 'bn')}`, `Day ${khatmDay} · today's target: Juz ${Math.min(30, khatmDone.length + 1)}`)
+                : t(lang, 'শুরু করলে প্রতিদিন একটি পারা পড়ার ট্র্যাকিং থাকবে।', 'Start to track one Juz per day.')
+            }
+          </p>
+          <div class="flex flex-wrap gap-1" role="group" aria-label="${t(lang, 'পারা সম্পন্ন চিহ্নিত করুন', 'Mark completed Juz')}">
+            ${Array.from({ length: KHATM_TOTAL_JUZ }, (_, i) => i + 1)
+              .map((n) => {
+                const done = khatmDone.includes(n);
+                return `<button type="button" data-khatm-juz="${n}" aria-pressed="${done}" title="${t(lang, `পারা ${localizeNumber(n, 'bn')}`, `Juz ${n}`)}" class="h-6 w-6 rounded-md text-[10px] font-bold tabular-nums border transition-colors ${done ? 'bg-[var(--np-primary)] border-[var(--np-primary)] text-[var(--np-primary-text)]' : 'border-[var(--np-border)] text-[var(--np-text-muted)] hover:border-[var(--np-primary)]'}">${localizeNumber(n, lang)}</button>`;
+              })
+              .join('')}
+          </div>
+          <div class="flex items-center gap-2 pt-0.5">
+            ${
+              state.prefs.khatmStartISO
+                ? `<button type="button" data-khatm-reset class="text-[11px] font-semibold text-[var(--np-text-muted)] hover:text-[var(--np-gold)]">${t(lang, 'রিসেট', 'Reset')}</button>`
+                : `<button type="button" data-khatm-start class="np-btn-secondary px-3 py-1.5 rounded-lg text-[11px] font-semibold">${t(lang, 'খতম শুরু করুন', 'Start Khatm')}</button>`
+            }
+            <a href="/quran/guide" class="text-[11px] font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'বিষয়ভিত্তিক আয়াত', 'Topic verses')}</a>
+          </div>
         </div>
       </section>
 
@@ -429,6 +546,7 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
                     ['meccan', t(lang, `মাক্কী (${localizeNumber(stats.meccan, 'bn')})`, `Meccan (${stats.meccan})`)],
                     ['medinan', t(lang, `মাদানী (${localizeNumber(stats.medinan, 'bn')})`, `Medinan (${stats.medinan})`)],
                     ['offline', t(lang, `অফলাইন (${localizeNumber(offlineCount, 'bn')})`, `Offline (${offlineCount})`)],
+                    ['wbw', t(lang, `শব্দে শব্দে (${localizeNumber(wbwNums.size, 'bn')})`, `Word-by-word (${wbwNums.size})`)],
                   ] as const)
                     .map(
                       ([id, label]) => `<button type="button" data-qfilter="${id}" class="px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${quranFilter === id ? 'bg-[var(--np-surface)] text-[var(--np-primary)] shadow-sm' : 'text-[var(--np-text-secondary)] hover:text-[var(--np-text)]'}">${label}</button>`
@@ -546,6 +664,31 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
           return;
         }
 
+        const khatmBtn = target.closest('[data-khatm-juz]') as HTMLElement | null;
+        if (khatmBtn) {
+          const juzNum = Number(khatmBtn.dataset.khatmJuz);
+          const prefs = getState().prefs;
+          const done = new Set(prefs.khatmJuzDone ?? []);
+          if (done.has(juzNum)) done.delete(juzNum);
+          else done.add(juzNum);
+          updatePrefs({
+            khatmJuzDone: [...done].sort((a, b) => a - b),
+            khatmStartISO: prefs.khatmStartISO ?? new Date().toISOString().slice(0, 10),
+          });
+          return;
+        }
+
+        if (target.closest('[data-khatm-start]')) {
+          updatePrefs({ khatmStartISO: new Date().toISOString().slice(0, 10), khatmJuzDone: [] });
+          showToast(t(lang, 'খতম প্ল্যান শুরু হয়েছে — প্রতিদিন একটি পারা।', 'Khatm plan started — one Juz a day.'));
+          return;
+        }
+
+        if (target.closest('[data-khatm-reset]')) {
+          updatePrefs({ khatmStartISO: null, khatmJuzDone: [] });
+          return;
+        }
+
         if (target.closest('#btn-reset-quran-filters')) {
           quranSearch = '';
           quranFilter = 'all';
@@ -586,7 +729,7 @@ function getExpandedSet(surahNumber: number): Set<number> {
   return set;
 }
 
-function renderWbwTiles(words: AyahWord[], wbwLang: WbwDisplayLang, fontSize: number): string {
+function renderWbwTiles(words: AyahWord[], wbwLang: WbwDisplayLang, fontSize: number, memorize = false, lang: Language = 'bn'): string {
   const wordFontSize = Math.max(20, Math.min(34, fontSize - 2));
   const showBn = wbwLang === 'both' || wbwLang === 'bn';
   const showEn = wbwLang === 'both' || wbwLang === 'en';
@@ -594,12 +737,19 @@ function renderWbwTiles(words: AyahWord[], wbwLang: WbwDisplayLang, fontSize: nu
     <div class="flex flex-wrap gap-2.5 pt-1" dir="rtl" role="list" aria-label="Word-by-word breakdown">
       ${words
         .map(
-          (w) => `
-          <div role="listitem" class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] px-3 py-2.5 text-center min-w-[78px] max-w-[196px] hover:border-[var(--np-primary)] transition-colors flex flex-col items-center justify-start gap-1">
-            <span class="font-arabic text-[var(--np-text)] leading-[1.85]" style="font-size:${wordFontSize}px" lang="ar">${escapeHtml(w.arabic)}</span>
-            ${w.transliteration ? `<span class="text-[11px] text-[var(--np-text-muted)] leading-tight" dir="ltr">${escapeHtml(w.transliteration)}</span>` : ''}
-            ${showBn && w.bn ? `<span class="text-xs font-medium text-[var(--np-primary)] leading-snug" dir="ltr">${escapeHtml(w.bn)}</span>` : ''}
-            ${showEn && w.en ? `<span class="text-[11px] text-[var(--np-text-secondary)] leading-snug" dir="ltr">${escapeHtml(w.en)}</span>` : ''}
+          (w, i) => `
+          <div role="listitem" class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] min-w-[78px] max-w-[196px] hover:border-[var(--np-primary)] transition-colors flex flex-col items-stretch">
+            <button type="button" data-wbw-word="${i}" aria-expanded="false" class="px-3 py-2.5 text-center flex flex-col items-center justify-start gap-1 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--np-primary)]">
+              <span class="font-arabic text-[var(--np-text)] leading-[1.85] ${memorize ? 'np-memorize-hidden' : ''}" style="font-size:${wordFontSize}px" lang="ar">${escapeHtml(w.arabic)}</span>
+              ${w.transliteration ? `<span class="text-[11px] text-[var(--np-text-muted)] leading-tight" dir="ltr">${escapeHtml(w.transliteration)}</span>` : ''}
+              ${showBn && w.bn ? `<span class="text-xs font-medium text-[var(--np-primary)] leading-snug" dir="ltr">${escapeHtml(w.bn)}</span>` : ''}
+              ${showEn && w.en ? `<span class="text-[11px] text-[var(--np-text-secondary)] leading-snug" dir="ltr">${escapeHtml(w.en)}</span>` : ''}
+            </button>
+            <div data-wbw-detail hidden class="px-3 pb-2.5 pt-0 text-[10px] leading-snug text-[var(--np-text-muted)] border-t border-[var(--np-border)] space-y-0.5" dir="ltr">
+              <p class="font-semibold text-[var(--np-text-secondary)]">${t(lang, 'শব্দ', 'Word')} ${i + 1}${w.transliteration ? ` · ${escapeHtml(w.transliteration)}` : ''}</p>
+              ${w.bn ? `<p>${escapeHtml(w.bn)}</p>` : ''}
+              ${w.en ? `<p>${escapeHtml(w.en)}</p>` : ''}
+            </div>
           </div>`
         )
         .join('')}
@@ -703,6 +853,10 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
   const expandedSet = getExpandedSet(surah.meta.number);
   const anyWbwActive = wordByWord || expandedSet.size > 0;
   const isBundledWbw = Boolean(getBundledWbw(surah.meta.number));
+  const memorize = getState().prefs.memorizeMode;
+  const prefs = getState().prefs;
+  const startAyah = prefs.lastReadSurah === surah.meta.number ? Math.max(1, prefs.lastReadAyah) : 1;
+  const startPercent = surahProgressPercent(surah.meta.number, startAyah);
   const audio = getAudioState();
 
   const langChip = (mode: WbwDisplayLang, labelBn: string, labelEn: string) => {
@@ -746,6 +900,25 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
             ${icons.scroll} <span>${t(lang, 'তাফসির খুলুন', 'Open Tafsir')}</span>
           </button>
         </div>
+        <div class="mt-4 flex items-center justify-center gap-3">
+          <div
+            data-rdr-ring
+            class="h-12 w-12 rounded-full grid place-items-center shrink-0"
+            style="background: conic-gradient(var(--np-primary) ${startPercent}%, var(--np-surface-soft) ${startPercent}%);"
+            role="img"
+            aria-label="${t(lang, 'এই সূরার পাঠ অগ্রগতি', 'Progress in this Surah')}"
+          >
+            <span class="h-9 w-9 rounded-full bg-[var(--np-surface)] grid place-items-center text-[10px] font-bold text-[var(--np-primary)] tabular-nums">${localizeNumber(startPercent, lang)}%</span>
+          </div>
+          <div class="text-left">
+            <p data-rdr-ayah class="text-xs font-semibold text-[var(--np-text)] tabular-nums">
+              ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(startAyah, lang)} / ${localizeNumber(surah.meta.ayahCount, lang)}
+            </p>
+            <p data-rdr-ayah-left class="text-[11px] text-[var(--np-text-muted)] tabular-nums">
+              ${t(lang, `${localizeNumber(Math.max(0, surah.meta.ayahCount - startAyah), 'bn')} আয়াত বাকি`, `${Math.max(0, surah.meta.ayahCount - startAyah)} ayahs left`)}
+            </p>
+          </div>
+        </div>
         ${
           anyWbwActive
             ? `<div class="mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -779,7 +952,17 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
 
       <div class="divide-y divide-[var(--np-border)]">
         ${surah.ayahs
-          .map((a) => {
+          .map((a, ayahIndex) => {
+            const prevJuz = ayahIndex > 0 ? surah.ayahs[ayahIndex - 1].juz : a.juz;
+            const juzDivider =
+              a.juz !== prevJuz
+                ? `<div class="flex items-center gap-3 py-3" role="separator" aria-label="${t(lang, `পারা ${localizeNumber(a.juz, 'bn')} শুরু`, `Juz ${a.juz} begins`)}">
+                    <span class="h-px flex-1 bg-[var(--np-gold)]/40"></span>
+                    <span class="px-2.5 py-1 rounded-full bg-[var(--np-gold-soft)] text-[11px] font-bold text-[var(--np-gold)] tabular-nums">${t(lang, 'পারা', 'Juz')} ${localizeNumber(a.juz, lang)}</span>
+                    <span class="h-px flex-1 bg-[var(--np-gold)]/40"></span>
+                  </div>`
+                : '';
+            const sajda = isSajdaAyah(surah.meta.number, a.numberInSurah);
             const bmKey = `${surah.meta.number}:${a.numberInSurah}`;
             const saved = isBookmarked('ayah', bmKey);
             const ayahExpanded = wordByWord || expandedSet.has(a.numberInSurah);
@@ -791,11 +974,13 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
             const isPlayingThis = audio.surahNumber === surah.meta.number && audio.ayahNumber === a.numberInSurah && audio.playing;
 
             return `
+              ${juzDivider}
               <section id="ayah-${a.numberInSurah}" class="py-6 space-y-4 scroll-mt-40" data-ayah-section="${a.numberInSurah}">
                 <!-- Header & Enhanced 7-Action Bar -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <span class="text-xs font-semibold text-[var(--np-text-muted)] tabular-nums shrink-0">
+                  <span class="text-xs font-semibold text-[var(--np-text-muted)] tabular-nums shrink-0 inline-flex items-center gap-1.5">
                     ${localizeNumber(surah.meta.number, lang)}:${localizeNumber(a.numberInSurah, lang)} · ${t(lang, 'পারা', 'Juz')} ${localizeNumber(a.juz, lang)}
+                    ${sajda ? `<span class="px-1.5 py-0.5 rounded bg-[var(--np-gold-soft)] text-[10px] font-bold text-[var(--np-gold)]">${t(lang, 'সিজদা', 'Sajda')}</span>` : ''}
                   </span>
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button
@@ -843,6 +1028,15 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
                     </button>
                     <button
                       type="button"
+                      data-copy-ayah-link="${a.numberInSurah}"
+                      class="min-h-[32px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] transition-colors whitespace-nowrap"
+                      aria-label="${t(lang, 'আয়াতের লিংক কপি করুন', 'Copy Ayah link')} ${a.numberInSurah}"
+                    >
+                      ${icons.link}
+                      <span>${t(lang, 'লিংক', 'Link')}</span>
+                    </button>
+                    <button
+                      type="button"
                       data-card-ayah="${a.numberInSurah}"
                       class="min-h-[32px] px-2.5 rounded-lg border border-[var(--np-border)] text-xs font-medium inline-flex items-center gap-1 text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] transition-colors whitespace-nowrap"
                       aria-label="${t(lang, 'আয়াত কার্ড তৈরি করুন', 'Generate PNG Card for Ayah')} ${a.numberInSurah}"
@@ -877,13 +1071,27 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
 
                 ${
                   showWbw
-                    ? renderWbwTiles(words, wbwLang, fontSize)
-                    : `<p class="font-arabic text-right text-[var(--np-text)] leading-[2.05]" style="font-size:${fontSize}px" dir="rtl" lang="ar">${escapeHtml(a.arabic)}</p>
+                    ? renderWbwTiles(words, wbwLang, fontSize, memorize, lang)
+                    : `<p class="font-arabic text-right text-[var(--np-text)] leading-[2.05] ${memorize ? 'np-memorize-hidden' : ''}" style="font-size:${fontSize}px" dir="rtl" lang="ar">${escapeHtml(a.arabic)}</p>
                        ${
                          ayahExpanded && wbwLoading
                            ? `<p class="text-xs text-[var(--np-text-muted)]">${t(lang, 'শব্দে শব্দে অর্থ লোড হচ্ছে...', 'Loading word-by-word meanings...')}</p>`
                            : ''
                        }`
+                }
+                ${
+                  memorize
+                    ? `<div class="flex justify-end">
+                        <button type="button" data-reveal-ayah="${a.numberInSurah}" class="min-h-[30px] px-3 rounded-lg border border-[var(--np-primary)]/40 bg-[var(--np-primary-soft)] text-[11px] font-semibold text-[var(--np-primary)]">${t(lang, 'আয়াত দেখুন', 'Reveal ayah')}</button>
+                      </div>`
+                    : ''
+                }
+                ${
+                  sajda
+                    ? `<div class="rounded-lg border border-[var(--np-gold)]/40 bg-[var(--np-gold-soft)]/30 px-3.5 py-2.5 text-xs text-[var(--np-text-secondary)] leading-relaxed">
+                        <span class="font-bold text-[var(--np-gold)]">${t(lang, 'সিজদা আয়াত', 'Sajda verse')}</span> · ${escapeHtml(lang === 'bn' ? SAJDA_DUA_BN : SAJDA_DUA_EN)}
+                      </div>`
+                    : ''
                 }
                 ${a.transliterationBn ? `<p class="text-sm text-[var(--np-text-muted)] italic">${escapeHtml(a.transliterationBn)}</p>` : ''}
                 ${a.translationBn ? `<p class="text-base text-[var(--np-text)] leading-relaxed">${escapeHtml(a.translationBn)}</p>` : ''}
@@ -966,7 +1174,28 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
     subtitleEn: `Juz ${juzSpanText} · ${meta.ayahCount} ayahs`,
     route: `/quran/${safeNum}`,
     chapters: [],
-    printHtml: () => document.querySelector('#quran-reader-body')?.innerHTML ?? '',
+    printHtml: () => {
+      const body = document.querySelector('#quran-reader-body');
+      if (!body) return '';
+      const clone = body.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll('[data-wbw-detail]').forEach((node) => node.remove());
+      if (getState().prefs.printWithWbw && currentWbw) {
+        clone.querySelectorAll<HTMLElement>('[data-ayah-section]').forEach((section) => {
+          const ayahNum = Number(section.dataset.ayahSection);
+          const words = currentWbw?.[ayahNum];
+          if (!words || words.length === 0) return;
+          const glosses = words
+            .map((w) => `${escapeHtml(w.arabic)} — ${escapeHtml(w.bn ?? w.en ?? '')}`)
+            .filter(Boolean)
+            .join(' · ');
+          section.insertAdjacentHTML(
+            'beforeend',
+            `<div style="margin-top:6px;font-size:11px;line-height:1.7;color:#444" dir="rtl">${glosses}</div>`
+          );
+        });
+      }
+      return clone.innerHTML;
+    },
     bookmark: { type: 'surah', key: String(safeNum), subtitle: lang === 'bn' ? meta.nameBn : meta.nameEn },
     prev: prevMeta ? { href: `/quran/${prevMeta.number}`, labelBn: prevMeta.nameBn, labelEn: prevMeta.nameEn } : undefined,
     next: nextMeta ? { href: `/quran/${nextMeta.number}`, labelBn: nextMeta.nameBn, labelEn: nextMeta.nameEn } : undefined,
@@ -1018,6 +1247,42 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
               </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex items-center rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] overflow-hidden">
+                <label class="sr-only" for="ayah-jump-input">${t(lang, 'আয়াত নম্বরে যান', 'Jump to ayah')}</label>
+                <input
+                  id="ayah-jump-input"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="${t(lang, 'আয়াত ১২', 'Ayah 12')}"
+                  class="h-9 w-24 px-2.5 bg-transparent text-xs text-[var(--np-text)] outline-none"
+                />
+                <button type="button" id="btn-ayah-jump" class="h-9 px-2.5 text-xs font-bold text-[var(--np-primary)] border-l border-[var(--np-border)]" aria-label="${t(lang, 'যান', 'Go')}">→</button>
+              </div>
+              <button
+                type="button"
+                data-toggle-memorize
+                aria-pressed="${state.prefs.memorizeMode ? 'true' : 'false'}"
+                class="min-h-[36px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  state.prefs.memorizeMode
+                    ? 'bg-[var(--np-primary-soft)] border-[var(--np-primary)] text-[var(--np-primary)]'
+                    : 'border-[var(--np-border)] bg-[var(--np-surface)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]'
+                }"
+              >
+                ${icons.eye}
+                <span>${t(lang, 'মুখস্থ মোড', 'Memorize')}</span>
+              </button>
+              <button
+                type="button"
+                data-toggle-print-wbw
+                aria-pressed="${state.prefs.printWithWbw ? 'true' : 'false'}"
+                class="hidden sm:inline-flex min-h-[36px] px-3 rounded-lg border text-xs font-semibold items-center gap-1.5 transition-colors ${
+                  state.prefs.printWithWbw
+                    ? 'bg-[var(--np-primary-soft)] border-[var(--np-primary)] text-[var(--np-primary)]'
+                    : 'border-[var(--np-border)] bg-[var(--np-surface)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]'
+                }"
+              >
+                <span>${t(lang, 'প্রিন্টে শব্দার্থ', 'Print WBW')}</span>
+              </button>
               <button
                 type="button"
                 data-open-juz-modal
@@ -1232,6 +1497,98 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         });
       };
 
+      const scrollToAyah = (ayahNum: number) => {
+        const target = el.querySelector(`[data-ayah-section="${ayahNum}"]`) as HTMLElement | null;
+        if (!target) return false;
+        const offset = 170; // sticky site header + reader toolbar
+        const top = target.getBoundingClientRect().top + window.scrollY - offset;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior });
+        target.classList.add('np-ayah-flash');
+        window.setTimeout(() => target.classList.remove('np-ayah-flash'), 2400);
+        updateAyahProgress(ayahNum);
+        return true;
+      };
+
+      const jumpToAyahInput = () => {
+        const input = el.querySelector('#ayah-jump-input') as HTMLInputElement | null;
+        if (!input) return;
+        const parts = normalizeDigits(input.value).split(':').map((part) => part.replace(/\D/g, ''));
+        const first = Number(parts[0] ?? '');
+        const second = parts.length > 1 ? Number(parts[1]) : NaN;
+        input.value = '';
+        if (!Number.isFinite(first) || first <= 0) return;
+        if (Number.isFinite(second)) {
+          if (first !== safeNum && first >= 1 && first <= 114) {
+            navigate(`/quran/${first}${second > 1 ? `#ayah-${second}` : ''}`);
+          } else {
+            scrollToAyah(second);
+          }
+          return;
+        }
+        if (first <= meta.ayahCount) {
+          scrollToAyah(first);
+        } else if (first <= 114) {
+          navigate(`/quran/${first}`);
+        }
+      };
+
+      const updateAyahProgress = (ayahNum: number) => {
+        const ring = el.querySelector('[data-rdr-ring]') as HTMLElement | null;
+        const label = el.querySelector('[data-rdr-ayah]');
+        const left = el.querySelector('[data-rdr-ayah-left]');
+        const pct = surahProgressPercent(safeNum, ayahNum);
+        if (ring) {
+          ring.style.background = `conic-gradient(var(--np-primary) ${pct}%, var(--np-surface-soft) ${pct}%)`;
+          const inner = ring.querySelector('span');
+          if (inner) inner.textContent = `${localizeNumber(pct, lang)}%`;
+        }
+        if (label) {
+          label.textContent = `${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(ayahNum, lang)} / ${localizeNumber(meta.ayahCount, lang)}`;
+        }
+        if (left) {
+          const remaining = Math.max(0, meta.ayahCount - ayahNum);
+          left.textContent = t(lang, `${localizeNumber(remaining, 'bn')} আয়াত বাকি`, `${remaining} ayahs left`);
+        }
+      };
+
+      const currentVisibleAyah = (): number => {
+        const sections = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
+        let current = 1;
+        for (const section of sections) {
+          if (section.getBoundingClientRect().top <= 140) current = Number(section.dataset.ayahSection) || current;
+          else break;
+        }
+        return current;
+      };
+
+      const onKeyDown = (e: KeyboardEvent) => {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const key = e.key.toLowerCase();
+        if (key === 'j' || key === 'k') {
+          e.preventDefault();
+          const target = currentVisibleAyah() + (key === 'j' ? 1 : -1);
+          scrollToAyah(Math.max(1, Math.min(meta.ayahCount, target)));
+          return;
+        }
+        if (key === 'm') {
+          e.preventDefault();
+          updatePrefs({ memorizeMode: !getState().prefs.memorizeMode });
+          return;
+        }
+        if (e.key === ' ' && !e.shiftKey) {
+          e.preventDefault();
+          const audio = getAudioState();
+          if (audio.playing || audio.surahNumber === safeNum) togglePlayPause();
+          else {
+            playAyah(safeNum, currentVisibleAyah(), meta.ayahCount, lang === 'bn' ? `সূরা ${meta.nameBn}` : `Surah ${meta.nameEn}`);
+            if (!getState().worshipLog.quranRead) toggleWorshipItem('quranRead');
+          }
+        }
+      };
+      document.addEventListener('keydown', onKeyDown);
+
       // Remember the ayah the reader is actually on, so "Continue" resumes in place.
       let scrollTimer = 0;
       const onScroll = () => {
@@ -1245,6 +1602,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             if (section.getBoundingClientRect().top <= 140) current = Number(section.dataset.ayahSection) || current;
             else break;
           }
+          updateAyahProgress(current);
           recordLastRead(safeNum, current);
         }, 400);
       };
@@ -1330,6 +1688,53 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         if (tafsirBtn && currentSurah) {
           const ayahNum = Number(tafsirBtn.dataset.openTafsir) || 1;
           openTafsirModal(currentSurah, ayahNum);
+          return;
+        }
+
+        const wbwWord = target.closest('[data-wbw-word]') as HTMLElement | null;
+        if (wbwWord) {
+          const detail = wbwWord.parentElement?.querySelector('[data-wbw-detail]') as HTMLElement | null;
+          if (detail) {
+            const open = detail.hasAttribute('hidden');
+            if (open) detail.removeAttribute('hidden');
+            else detail.setAttribute('hidden', '');
+            wbwWord.setAttribute('aria-expanded', open ? 'true' : 'false');
+          }
+          return;
+        }
+
+        const revealBtn = target.closest('[data-reveal-ayah]') as HTMLElement | null;
+        if (revealBtn) {
+          const section = revealBtn.closest('[data-ayah-section]') as HTMLElement | null;
+          section?.classList.add('np-ayah-revealed');
+          return;
+        }
+
+        if (target.closest('[data-toggle-memorize]')) {
+          updatePrefs({ memorizeMode: !getState().prefs.memorizeMode });
+          return;
+        }
+
+        if (target.closest('[data-toggle-print-wbw]')) {
+          updatePrefs({ printWithWbw: !getState().prefs.printWithWbw });
+          showToast(
+            getState().prefs.printWithWbw
+              ? t(lang, 'PDF/প্রিন্টে শব্দে শব্দে অর্থ যোগ হবে (ডেটা থাকলে)।', 'PDF/print will include word-by-word glosses when available.')
+              : t(lang, 'প্রিন্টে শুধু অনুবাদ থাকবে।', 'Print will contain translation only.')
+          );
+          return;
+        }
+
+        if (target.closest('#btn-ayah-jump')) {
+          jumpToAyahInput();
+          return;
+        }
+
+        const copyLinkBtn = target.closest('[data-copy-ayah-link]') as HTMLElement | null;
+        if (copyLinkBtn) {
+          const ayahNum = Number(copyLinkBtn.dataset.copyAyahLink);
+          const url = `${window.location.origin}${quranAyahHref(safeNum, ayahNum)}`;
+          void copyToClipboard(url, t(lang, 'আয়াতের লিংক কপি হয়েছে', 'Ayah link copied'), t(lang, 'কপি করা যায়নি', 'Copy failed'));
           return;
         }
 
@@ -1448,16 +1853,27 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         if (!disposed && currentSurah) rerenderBody();
       });
 
+      const onReaderKeyDown = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.id === 'ayah-jump-input' && e.key === 'Enter') {
+          e.preventDefault();
+          jumpToAyahInput();
+        }
+      };
+
       el.addEventListener('input', onInput);
       el.addEventListener('click', onClick);
+      el.addEventListener('keydown', onReaderKeyDown);
       return () => {
         disposed = true;
         cleanupReader();
         unsubAudio();
         if (scrollTimer) window.clearTimeout(scrollTimer);
         window.removeEventListener('scroll', onScroll);
+        document.removeEventListener('keydown', onKeyDown);
         el.removeEventListener('input', onInput);
         el.removeEventListener('click', onClick);
+        el.removeEventListener('keydown', onReaderKeyDown);
       };
     },
   };
