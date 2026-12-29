@@ -73,7 +73,7 @@ export function renderReaderToolbar(lang: Language, config: ReaderConfig): strin
   const offline = isSavedOffline(config.offlineKey);
   return `
   <div class="np-reader-toolbar sticky top-[57px] z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2 bg-[var(--np-bg)]/95 backdrop-blur border-b border-[var(--np-border)]">
-    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+    <div class="flex flex-wrap items-center gap-1.5">
       <div class="inline-flex items-center rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] overflow-hidden shrink-0">
         <button type="button" data-rdr="font-dec" aria-label="${t(lang, 'ফন্ট ছোট', 'Decrease font')}" class="h-9 w-8 text-sm font-bold text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">A-</button>
         <span class="h-9 w-px bg-[var(--np-border)]"></span>
