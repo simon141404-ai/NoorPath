@@ -98,10 +98,26 @@ function upsertMeta(selector: string, attrs: Record<string, string>) {
   Object.entries(attrs).forEach(([k, v]) => el!.setAttribute(k, v));
 }
 
-export function applyRouteMeta(route: RouteMatch, lang: 'bn' | 'en' = 'bn') {
+/**
+ * The CMS route must not announce itself to visitors: without a live admin session
+ * it falls back to the plain site title and description.
+ */
+export function buildPageMeta(
+  route: RouteMatch,
+  lang: 'bn' | 'en' = 'bn',
+  adminAuthorized = false,
+): { title: string; description: string } {
+  const anonymousAdmin = route.segments[0] === 'admin' && !adminAuthorized;
+  if (anonymousAdmin) {
+    const publicRoute: RouteMatch = { ...route, segments: [] };
+    return { title: buildPageTitle(publicRoute, lang), description: buildPageDescription(publicRoute, lang) };
+  }
+  return { title: buildPageTitle(route, lang), description: buildPageDescription(route, lang) };
+}
+
+export function applyRouteMeta(route: RouteMatch, lang: 'bn' | 'en' = 'bn', adminAuthorized = false) {
   if (typeof document === 'undefined') return;
-  const title = buildPageTitle(route, lang);
-  const description = buildPageDescription(route, lang);
+  const { title, description } = buildPageMeta(route, lang, adminAuthorized);
   document.title = title;
   document.documentElement.lang = lang;
 

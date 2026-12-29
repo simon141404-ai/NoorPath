@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildPageDescription, buildPageTitle } from './pageMeta';
+import { buildPageDescription, buildPageMeta, buildPageTitle } from './pageMeta';
 import type { RouteMatch } from './router';
 
 function route(path: string, segments: string[]): RouteMatch {
@@ -27,6 +27,16 @@ test('detail routes resolve the entity name in the title', () => {
   assert.equal(buildPageTitle(route('/quran/1', ['quran', '1'])), 'নূরপথ • আল-ফাতিহা');
   assert.equal(buildPageTitle(route('/biographies/sahaba', ['biographies', 'sahaba'])), 'নূরপথ • সাহাবা');
   assert.equal(buildPageTitle(route('/dua/sleeping', ['dua', 'sleeping'])), 'নূরপথ • ঘুমানোর ও ঘুম ভাঙার দোয়া');
+});
+
+test('the admin route hides its identity from visitors without a session', () => {
+  const anonymous = buildPageMeta(route('/admin', ['admin']), 'bn', false);
+  assert.equal(anonymous.title, 'নূরপথ');
+  assert.ok(!anonymous.title.includes('CMS'));
+  assert.ok(!anonymous.description.includes('CMS'));
+
+  const authorized = buildPageMeta(route('/admin', ['admin']), 'bn', true);
+  assert.equal(authorized.title, 'নূরপথ • এডিটোরিয়াল CMS');
 });
 
 test('every route advertises a meta description', () => {
