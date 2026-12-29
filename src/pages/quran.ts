@@ -1096,8 +1096,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         </div>
 
         <!-- Right column: reading progress + TTS recitation aid -->
-        <aside class="hidden xl:block w-72 shrink-0">
-          <div class="sticky top-24 space-y-3">
+        <aside class="hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
+          <div class="space-y-3 pb-1">
             <div class="np-surface rounded-xl p-4 space-y-2">
               <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--np-text-muted)]">
                 <span>${t(lang, 'পাঠ অগ্রগতি', 'Reading progress')}</span>
