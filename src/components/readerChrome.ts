@@ -200,8 +200,8 @@ export function renderReaderToolbar(lang: Language, config: ReaderConfig): strin
 export function renderReaderAside(lang: Language, config: ReaderConfig): string {
   return `
   <aside class="hidden xl:block w-64 shrink-0 np-reader-aside">
-    <div class="sticky top-[120px] space-y-4">
-      <div class="np-surface rounded-xl p-4 space-y-2">
+    <div class="sticky top-[120px] flex flex-col gap-4 max-h-[calc(100vh-9rem)]">
+      <div class="np-surface rounded-xl p-4 space-y-2 shrink-0">
         <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--np-text-muted)]">
           <span>${t(lang, 'পাঠ অগ্রগতি', 'Reading progress')}</span>
           <span data-rdr-percent class="tabular-nums text-[var(--np-primary)]">০%</span>
@@ -212,7 +212,7 @@ export function renderReaderAside(lang: Language, config: ReaderConfig): string 
         <p data-rdr-remaining class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'গণনা চলছে…', 'Calculating…')}</p>
       </div>
 
-      <nav class="np-surface rounded-xl p-4 space-y-1.5 max-h-[calc(100vh-16rem)] overflow-y-auto overscroll-contain" aria-label="${t(lang, 'সূচিপত্র', 'Table of contents')}">
+      <nav class="np-surface rounded-xl p-4 space-y-1.5 flex-1 min-h-0 overflow-y-auto overscroll-contain" aria-label="${t(lang, 'সূচিপত্র', 'Table of contents')}">
         <p class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'সূচিপত্র', 'Contents')}</p>
         ${config.chapters
           .map(
@@ -225,7 +225,7 @@ export function renderReaderAside(lang: Language, config: ReaderConfig): string 
 
       ${
         config.prev || config.next
-          ? `<div class="np-surface rounded-xl p-3 space-y-2">
+          ? `<div class="np-surface rounded-xl p-3 space-y-2 shrink-0">
               <p class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'আরও পড়ুন', 'Read more')}</p>
               ${config.prev ? `<a href="${config.prev.href}" class="block rounded-lg bg-[var(--np-surface-soft)] px-3 py-2 text-xs hover:text-[var(--np-primary)]"><span class="text-[10px] text-[var(--np-text-muted)] block">${t(lang, 'পূর্ববর্তী', 'Previous')}</span>${escapeHtml(lang === 'bn' ? config.prev.labelBn : config.prev.labelEn)}</a>` : ''}
               ${config.next ? `<a href="${config.next.href}" class="block rounded-lg bg-[var(--np-surface-soft)] px-3 py-2 text-xs hover:text-[var(--np-primary)]"><span class="text-[10px] text-[var(--np-text-muted)] block">${t(lang, 'পরবর্তী', 'Next')}</span>${escapeHtml(lang === 'bn' ? config.next.labelBn : config.next.labelEn)}</a>` : ''}
@@ -371,38 +371,64 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
     }
   };
 
+  // Scroll-spy for TOC highlighting. Position-based (not IntersectionObserver)
+  // so the highlight and the auto-revealed entry stay correct during fast scrolls.
+  const tocTargets = tocLinks
+    .map((link) => {
+      const id = link.dataset.rdrToc;
+      const target = id ? (el.querySelector(`#${CSS.escape(id)}`) as HTMLElement | null) : null;
+      return target ? { id: id as string, target } : null;
+    })
+    .filter((entry): entry is { id: string; target: HTMLElement } => entry !== null);
+  let activeTocId = '';
+
+  const revealInToc = (link: HTMLElement) => {
+    const nav = link.closest('nav');
+    if (!nav) return;
+    const navRect = nav.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    if (linkRect.top < navRect.top + 8 || linkRect.bottom > navRect.bottom - 8) {
+      const linkCenter = linkRect.top - navRect.top + nav.scrollTop + linkRect.height / 2;
+      nav.scrollTo({ top: Math.max(0, linkCenter - nav.clientHeight / 2), behavior: 'smooth' });
+    }
+  };
+
+  const updateActiveToc = () => {
+    if (tocTargets.length === 0) return;
+    const threshold = Math.max(140, window.innerHeight * 0.35);
+    let activeId = tocTargets[0].id;
+    for (const entry of tocTargets) {
+      if (entry.target.getBoundingClientRect().top <= threshold) activeId = entry.id;
+      else break;
+    }
+    if (activeId === activeTocId) return;
+    activeTocId = activeId;
+    tocLinks.forEach((a) => {
+      const isActive = a.dataset.rdrToc === activeId;
+      if (isActive) a.dataset.rdrActive = 'true';
+      else delete a.dataset.rdrActive;
+      a.style.borderLeftColor = isActive ? 'var(--np-primary)' : '';
+      a.style.color = isActive ? 'var(--np-primary)' : '';
+      a.style.fontWeight = isActive ? '700' : '';
+      a.style.background = isActive ? 'var(--np-surface-soft)' : '';
+      a.style.borderRadius = isActive ? '6px' : '';
+      if (isActive) revealInToc(a);
+    });
+  };
+
   let ticking = false;
   const onScroll = () => {
     if (ticking) return;
     ticking = true;
     window.requestAnimationFrame(() => {
       updateProgress();
+      updateActiveToc();
       ticking = false;
     });
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   updateProgress();
-
-  // Scroll-spy for TOC highlighting
-  const headings = chapters
-    .map((ch) => el.querySelector(`#${CSS.escape(ch.id)}`) as HTMLElement | null)
-    .filter((n): n is HTMLElement => Boolean(n));
-  const spy = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        tocLinks.forEach((a) => {
-          const active = a.dataset.rdrToc === entry.target.id;
-          a.classList.toggle('border-[var(--np-primary)]', active);
-          a.classList.toggle('text-[var(--np-primary)]', active);
-          a.classList.toggle('font-semibold', active);
-          a.classList.toggle('border-transparent', !active);
-        });
-      });
-    },
-    { rootMargin: '-90px 0px -70% 0px', threshold: 0 }
-  );
-  headings.forEach((h) => spy.observe(h));
+  updateActiveToc();
 
   tocLinks.forEach((a) => {
     a.addEventListener('click', (e) => {
@@ -577,7 +603,6 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
     window.removeEventListener('scroll', onScroll);
     el.removeEventListener('click', onClick);
     el.removeEventListener('change', onChange);
-    spy.disconnect();
     unsubTts();
     stopTts();
     // Focus mode hides the site header/sidebar; leaving it on would break every other route.
