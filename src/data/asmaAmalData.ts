@@ -107,7 +107,7 @@ export const ASMA_AMAL_BN: Record<number, string> = {
 
 /** Authentic basis for the whole set of names. */
 export const ASMA_FAZILAT_BN =
-  'রাসূল ﷺ বলেছেন, আল্লাহর নিরানব্বইটি নাম আছে; যে ব্যক্তি সেগুলো মুখস্থ ও হৃদয়ঙ্গম করবে (وَيُحْصِيهَا) সে জান্নাতে প্রবেশ করবে। তিরমিজিতে নামগুলোর তালিকা বর্ণিত হয়েছে। নামগুলো শুধু মুখস্থ নয়—অর্থ বুঝে সে অনুযায়ী আমল করাই المقصود।';
+  'রাসূল ﷺ বলেছেন, আল্লাহর নিরানব্বইটি নাম আছে; যে ব্যক্তি সেগুলো মুখস্থ ও হৃদয়ঙ্গম করবে (وَيُحْصِيهَا) সে জান্নাতে প্রবেশ করবে। তিরমিজিতে নামগুলোর তালিকা বর্ণিত হয়েছে। নামগুলো শুধু মুখস্থ নয়—অর্থ বুঝে সে অনুযায়ী আমল করাই মূল উদ্দেশ্য।';
 export const ASMA_FAZILAT_EN =
   'The Prophet ﷺ said that Allah has ninety-nine names, and whoever memorises and comprehends them (wa yuhsiha) will enter Paradise; Tirmidhi records the list. The aim is not recitation alone but understanding each name and shaping one’s character by it.';
 export const ASMA_FAZILAT_SOURCE_BN = 'সহিহ বুখারি ২৭৩৬, তিরমিজি ৩৫০৭';
