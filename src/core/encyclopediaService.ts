@@ -1,5 +1,7 @@
 import { ENCYCLOPEDIA_ARTICLES_PART1 } from '../data/encyclopediaArticlesPart1';
 import { ENCYCLOPEDIA_ARTICLES_PART2 } from '../data/encyclopediaArticlesPart2';
+import { ENCYCLOPEDIA_ARTICLES_PART3 } from '../data/encyclopediaArticlesPart3';
+import { ENCYCLOPEDIA_ARTICLES_PART4 } from '../data/encyclopediaArticlesPart4';
 import { ENCYCLOPEDIA_CATEGORIES } from '../data/encyclopediaCategories';
 import type {
   EncyclopediaArticle,
@@ -15,6 +17,8 @@ import { getState } from './store';
 export const BUNDLED_ENCYCLOPEDIA_ARTICLES: EncyclopediaArticle[] = [
   ...ENCYCLOPEDIA_ARTICLES_PART1,
   ...ENCYCLOPEDIA_ARTICLES_PART2,
+  ...ENCYCLOPEDIA_ARTICLES_PART3,
+  ...ENCYCLOPEDIA_ARTICLES_PART4,
 ];
 
 export function getAllCategories(): EncyclopediaCategory[] {

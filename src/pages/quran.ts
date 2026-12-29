@@ -1203,9 +1203,9 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
   const html = `
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 md:pt-7 np-page-enter">
-      <div class="flex flex-col xl:flex-row gap-6 items-start">
+      <div class="np-reader-shell flex flex-col xl:flex-row gap-6 items-start">
         <!-- Sticky 114-Surah Searchable Sidebar (Desktop) -->
-        <aside class="hidden xl:flex flex-col w-72 shrink-0 sticky top-20 h-[calc(100vh-6rem)] np-surface rounded-2xl overflow-hidden" aria-label="${t(lang, '১১৪ সূরা তালিকা', '114 Surahs list')}">
+        <aside class="np-hide-on-focus hidden xl:flex flex-col w-72 shrink-0 sticky top-20 h-[calc(100vh-6rem)] np-surface rounded-2xl overflow-hidden" aria-label="${t(lang, '১১৪ সূরা তালিকা', '114 Surahs list')}">
           <div class="p-3.5 border-b border-[var(--np-border)] space-y-2.5">
             <div class="flex items-center justify-between">
               <h2 class="text-xs font-bold text-[var(--np-text)]">${t(lang, 'সকল ১১৪টি সূরা', 'All 114 Surahs')}</h2>
@@ -1352,7 +1352,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         </div>
 
         <!-- Right column: reading progress + TTS recitation aid -->
-        <aside class="hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
+        <aside class="np-hide-on-focus hidden xl:block w-72 shrink-0 self-start sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
           <div class="space-y-3 pb-1">
             <div class="np-surface rounded-xl p-4 space-y-2">
               <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--np-text-muted)]">
@@ -1472,6 +1472,14 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         const parsed = Number(fromHash ?? fromQuery ?? '');
         return Number.isFinite(parsed) && parsed > 0 ? parsed : NaN;
       };
+      const stickyOffset = () => {
+        const header = document.querySelector('header') as HTMLElement | null;
+        const toolbar = el.querySelector('.np-reader-toolbar') as HTMLElement | null;
+        const headerH = header && header.offsetParent !== null ? header.getBoundingClientRect().height : 0;
+        const toolbarH = toolbar ? toolbar.getBoundingClientRect().height : 0;
+        return Math.round(headerH + toolbarH + 12);
+      };
+
       let deepLinkApplied = false;
       const applyDeepLink = () => {
         if (deepLinkApplied) return;
@@ -1484,8 +1492,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         if (!target) return;
         deepLinkApplied = true;
         const scrollToTarget = () => {
-          const offset = 170; // sticky site header + reader toolbar
-          const top = target.getBoundingClientRect().top + window.scrollY - offset;
+          const top = target.getBoundingClientRect().top + window.scrollY - stickyOffset();
           window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior });
         };
         requestAnimationFrame(() => {
@@ -1500,8 +1507,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       const scrollToAyah = (ayahNum: number) => {
         const target = el.querySelector(`[data-ayah-section="${ayahNum}"]`) as HTMLElement | null;
         if (!target) return false;
-        const offset = 170; // sticky site header + reader toolbar
-        const top = target.getBoundingClientRect().top + window.scrollY - offset;
+        const top = target.getBoundingClientRect().top + window.scrollY - stickyOffset();
         window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior });
         target.classList.add('np-ayah-flash');
         window.setTimeout(() => target.classList.remove('np-ayah-flash'), 2400);

@@ -1,3 +1,5 @@
+import * as historyDeep from './islamicHistoryDeep';
+
 export interface HistoryEraItem {
   id: string;
   order: number;
@@ -14,6 +16,9 @@ export interface HistoryEraItem {
   routeLabelBn?: string;
   routeLabelEn?: string;
   disputeNoteBn?: string;
+  /** Long-form narrative sections shown under the era's key events. */
+  sectionsBn?: string[];
+  sectionsEn?: string[];
 }
 
 export interface HistoryContribution {
@@ -37,7 +42,7 @@ export interface SacredCity {
   sourceRef: string;
 }
 
-export const HISTORY_ERAS: HistoryEraItem[] = [
+const BASE_HISTORY_ERAS: HistoryEraItem[] = [
   {
     id: 'prophetic-eras',
     order: 1,
@@ -205,3 +210,12 @@ export const SACRED_CITIES: SacredCity[] = [
     sourceRef: 'তারিখে বাগদাদ; আল-বিদায়া ওয়ান-নিহায়া',
   },
 ];
+
+export const HISTORY_ERAS: HistoryEraItem[] = (() => {
+  const { HISTORY_ERA_SECTIONS, EXTRA_HISTORY_ERAS } = historyDeep;
+  const base = BASE_HISTORY_ERAS.map((era) => {
+    const extra = HISTORY_ERA_SECTIONS[era.id];
+    return extra ? { ...era, sectionsBn: extra.bn, sectionsEn: extra.en } : era;
+  });
+  return [...base, ...EXTRA_HISTORY_ERAS].sort((a, b) => a.order - b.order);
+})();

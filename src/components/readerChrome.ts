@@ -68,6 +68,49 @@ function actionBtn(id: string, label: string, icon: string, extra = ''): string 
   </button>`;
 }
 
+let focusExitHandler: ((e: KeyboardEvent) => void) | null = null;
+
+function syncFocusButtons(): void {
+  const on = document.body.classList.contains('np-focus-mode');
+  document.querySelectorAll<HTMLElement>('[data-rdr="focus"]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(on));
+    btn.classList.toggle('border-[var(--np-primary)]', on);
+    btn.classList.toggle('text-[var(--np-primary)]', on);
+  });
+}
+
+export function setFocusMode(on: boolean, source?: HTMLElement | null): void {
+  document.body.classList.toggle('np-focus-mode', on);
+  let pill = document.getElementById('np-focus-exit') as HTMLButtonElement | null;
+  if (on && !pill) {
+    pill = document.createElement('button');
+    pill.id = 'np-focus-exit';
+    pill.type = 'button';
+    pill.className =
+      'fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] inline-flex items-center gap-2 h-10 px-4 rounded-full bg-[var(--np-primary)] text-white text-xs font-bold shadow-lg';
+    pill.innerHTML = '<span aria-hidden="true">✕</span><span data-focus-exit-label></span>';
+    pill.addEventListener('click', () => setFocusMode(false));
+    document.body.appendChild(pill);
+  }
+  if (pill) {
+    const label = pill.querySelector('[data-focus-exit-label]');
+    if (label) label.textContent = document.documentElement.lang === 'en' ? 'Exit focus (Esc)' : 'ফোকাস মোড বন্ধ (Esc)';
+    if (!on) pill.remove();
+  }
+  if (on && !focusExitHandler) {
+    focusExitHandler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFocusMode(false);
+    };
+    window.addEventListener('keydown', focusExitHandler);
+  }
+  if (!on && focusExitHandler) {
+    window.removeEventListener('keydown', focusExitHandler);
+    focusExitHandler = null;
+  }
+  syncFocusButtons();
+  if (source) source.blur();
+}
+
 export function renderReaderToolbar(lang: Language, config: ReaderConfig): string {
   const saved = config.bookmark ? isBookmarked(config.bookmark.type, config.bookmark.key) : false;
   const offline = isSavedOffline(config.offlineKey);
@@ -404,9 +447,7 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
         }
       }
       if (action === 'focus') {
-        const isFocus = document.body.classList.toggle('np-focus-mode');
-        btn.setAttribute('aria-pressed', String(isFocus));
-        showToast(isFocus ? t(lang, 'ফোকাস মোড চালু।', 'Focus mode on.') : t(lang, 'ফোকাস মোড বন্ধ।', 'Focus mode off.'));
+        setFocusMode(!document.body.classList.contains('np-focus-mode'), btn);
       }
       return;
     }
@@ -451,5 +492,7 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
     spy.disconnect();
     unsubTts();
     stopTts();
+    // Focus mode hides the site header/sidebar; leaving it on would break every other route.
+    if (document.body.classList.contains('np-focus-mode')) setFocusMode(false);
   };
 }

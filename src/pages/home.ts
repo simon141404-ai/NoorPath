@@ -20,7 +20,10 @@ import {
   updatePrefs,
 } from '../core/store';
 import { getOverallQuizStats } from '../data/course/courseQuizzes';
+import { ALL_BIOGRAPHIES } from '../core/biographiesService';
+import { getAllArticles } from '../core/encyclopediaService';
 import { DAILY_HADITH, DUAS } from '../data/duaHadithData';
+import { HISTORY_ERAS } from '../data/islamicHistoryData';
 import { getBanglaDate } from '../data/islamicCalendarData';
 import { DAILY_VERSE } from '../data/quranData';
 import { openArticleReader } from '../components/articleReaderModal';
@@ -410,6 +413,51 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
       </section>
 
       ${starDivider()}
+
+      <!-- Start-here pathway: gives first-time visitors a concrete next step -->
+      <section aria-labelledby="start-here-heading" class="np-surface rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="start-here-heading" class="text-xl font-bold text-[var(--np-text)]">
+              ${t(lang, 'নতুন শুরু করছেন? এই চার ধাপে এগিয়ে যান', 'New here? Take these four steps')}
+            </h2>
+            <p class="text-xs text-[var(--np-text-muted)] mt-1">
+              ${t(lang, 'প্রতিটি ধাপে সময় দেওয়া আছে — দিনে ১০ মিনিটই যথেষ্ট।', 'Each step shows its time cost — ten minutes a day is enough.')}
+            </p>
+          </div>
+          <a href="/course" class="text-xs font-semibold text-[var(--np-primary)] hover:underline whitespace-nowrap">
+            ${t(lang, 'সম্পূর্ণ কোর্স সূচি', 'Full course outline')} →
+          </a>
+        </div>
+        <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          ${[
+            { n: 1, href: '/namaz', title: t(lang, 'নামাজ শিখুন', 'Learn Salah'), desc: t(lang, 'ধাপে ধাপে ওয়াক্ত, রাকাত ও সিজদা', 'Step-by-step prayer, rakats and sujud'), time: t(lang, '৭ মিনিট', '7 min') },
+            { n: 2, href: '/quran', title: t(lang, 'কুরআন পড়ুন', 'Read the Qur’an'), desc: t(lang, 'শব্দে শব্দে অর্থ ও অডিও তিলাওয়াত', 'Word-by-word meaning and audio'), time: t(lang, '৫ মিনিট', '5 min') },
+            { n: 3, href: '/dua', title: t(lang, 'দোয়া মুখস্থ করুন', 'Memorise a dua'), desc: t(lang, 'সকাল-সন্ধ্যা ও দৈনন্দিন দোয়া', 'Morning, evening and daily duas'), time: t(lang, '৩ মিনিট', '3 min') },
+            { n: 4, href: '/seerah', title: t(lang, 'সীরাত পড়ুন', 'Read the Seerah'), desc: t(lang, 'নবী (সা.)-এর জীবন ও চরিত্র', 'The Prophet’s life and character'), time: t(lang, '১০ মিনিট', '10 min') },
+          ]
+            .map(
+              (step) => `<li>
+                <a href="${step.href}" class="group flex h-full items-start gap-3 rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)]/60 p-3.5 hover:border-[var(--np-primary)] transition-colors">
+                  <span class="h-7 w-7 shrink-0 rounded-full bg-[var(--np-primary)] text-white text-xs font-bold flex items-center justify-center tabular-nums">${localizeNumber(step.n, lang)}</span>
+                  <span class="min-w-0">
+                    <span class="block text-sm font-semibold text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">${step.title}</span>
+                    <span class="block text-[11px] text-[var(--np-text-muted)] mt-0.5 leading-relaxed">${step.desc}</span>
+                    <span class="block text-[10px] font-semibold text-[var(--np-gold)] mt-1">${step.time}</span>
+                  </span>
+                </a>
+              </li>`
+            )
+            .join('')}
+        </ol>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 border-t border-[var(--np-border)] text-[11px] text-[var(--np-text-muted)]">
+          <span>${t(lang, 'গ্রন্থাগারে যা আছে:', 'Inside the library:')}</span>
+          <a href="/dua" class="font-semibold text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">${localizeNumber(DUAS.length, lang)} ${t(lang, 'দোয়া', 'duas')}</a>
+          <a href="/biographies" class="font-semibold text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">${localizeNumber(ALL_BIOGRAPHIES.length, lang)} ${t(lang, 'জীবনী', 'biographies')}</a>
+          <a href="/history" class="font-semibold text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">${localizeNumber(HISTORY_ERAS.length, lang)} ${t(lang, 'ঐতিহাসিক যুগ', 'historical eras')}</a>
+          <a href="/library" class="font-semibold text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">${localizeNumber(getAllArticles().length, lang)} ${t(lang, 'গবেষণা প্রবন্ধ', 'research monographs')}</a>
+        </div>
+      </section>
 
       <!-- 4. Quick Access Grid (8 Core Modules: Seerah, Quran, Namaz Guide, Wudu, Qurbani, Janazah, Zakat, Tasbih) -->
       <section aria-labelledby="quick-access-heading">

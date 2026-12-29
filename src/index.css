@@ -324,11 +324,40 @@ body.np-focus-mode footer,
 body.np-focus-mode #np-sidebar,
 body.np-focus-mode #np-mobile-nav,
 body.np-focus-mode .np-reader-aside,
-body.np-focus-mode .np-hide-on-focus {
+body.np-focus-mode .np-hide-on-focus,
+body.np-focus-mode #np-audio-dock {
   display: none !important;
 }
-body.np-focus-mode main { max-width: 760px; margin: 0 auto; }
-body.np-focus-mode .np-reader-toolbar { position: sticky; top: 0; }
+
+/* Collapse the reader's multi-column shell so the text keeps a readable measure */
+body.np-focus-mode .np-reader-shell {
+  display: block !important;
+}
+body.np-focus-mode .np-reader-shell > * {
+  width: 100% !important;
+  max-width: 100% !important;
+  position: static !important;
+}
+body.np-focus-mode main {
+  max-width: 820px !important;
+  margin: 0 auto !important;
+  padding-left: 1.25rem !important;
+  padding-right: 1.25rem !important;
+}
+body.np-focus-mode .np-reader-toolbar {
+  position: sticky;
+  top: 0;
+  margin-left: 0;
+  margin-right: 0;
+  border-radius: 0 0 0.75rem 0.75rem;
+}
+body.np-focus-mode [data-rdr-body] {
+  font-size: 1.18em;
+}
+body.np-focus-mode [data-rdr-body] h2,
+body.np-focus-mode [data-rdr-body] h3 {
+  scroll-margin-top: 72px;
+}
 
 @media print {
   header, footer, #np-sidebar, #np-mobile-nav, .np-reader-toolbar,

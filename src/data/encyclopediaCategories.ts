@@ -34,6 +34,7 @@ export const ENCYCLOPEDIA_CATEGORIES: EncyclopediaCategory[] = [
     primaryRoute: '/namaz',
     subtopics: [
       { slug: 'salah-pillars-rulings', titleBn: 'নামাজের ফরজ, ওয়াজিব, সুন্নত ও আহকাম', titleEn: 'Pillars, Wajib & Sunnah of Salah', status: 'monograph', route: '/library/salah-pillars-rulings' },
+      { slug: 'salah-khushu', titleBn: 'নামাজে খুশু ও মনোযোগ', titleEn: 'Khushu: Concentration in Salah', status: 'monograph', route: '/library/salah-khushu' },
       { slug: 'salah-illustrated', titleBn: 'চিত্রসহ ধাপে ধাপে নামাজ শিক্ষা', titleEn: 'Illustrated Step-by-Step Salah', status: 'guide', route: '/namaz' },
       { slug: 'jumuah-eid-salah', titleBn: 'জুমা ও ঈদের নামাজের বিধান', titleEn: 'Jumu’ah & Eid Prayer Rulings', status: 'guide', route: '/namaz' },
       { slug: 'qaza-jamat-masail', titleBn: 'কাজা ও জামাতের বিস্তারিত মাসআলা', titleEn: 'Qaza & Congregation Rulings', status: 'planned', route: '/namaz' },
@@ -49,6 +50,7 @@ export const ENCYCLOPEDIA_CATEGORIES: EncyclopediaCategory[] = [
     primaryRoute: '/quran',
     subtopics: [
       { slug: 'surah-fatihah-tafsir', titleBn: 'সূরা আল-ফাতিহা — তুলনামূলক তাফসির', titleEn: 'Surah Al-Fatihah — Comparative Tafsir', status: 'monograph', route: '/library/surah-fatihah-tafsir' },
+      { slug: 'quran-tajweed-basics', titleBn: 'তাজবীদের মৌলিক নিয়ম', titleEn: 'Tajweed: Essential Rules', status: 'monograph', route: '/library/quran-tajweed-basics' },
       { slug: 'quran-explorer', titleBn: '১১৪ সূরা ও ৩০ পারা সূচি (শব্দে শব্দে)', titleEn: '114 Surahs & 30 Juz Explorer', status: 'guide', route: '/quran' },
       { slug: 'quran-guide', titleBn: 'আয়াতুল কুরসি, তিলাওয়াত ও আদব', titleEn: 'Ayatul Kursi & Quran Adab', status: 'guide', route: '/quran/guide' },
       { slug: 'surah-baqarah-tafsir', titleBn: 'সূরা আল-বাকারা পূর্ণ তাফসির সংকলন', titleEn: 'Surah Al-Baqarah Tafsir Monograph', status: 'planned', route: '/quran/2' },
@@ -105,6 +107,7 @@ export const ENCYCLOPEDIA_CATEGORIES: EncyclopediaCategory[] = [
     summaryEn: 'Sayyidul Istighfar, Durood Ibrahim, morning/evening adhkar, and etiquette of dua.',
     primaryRoute: '/dua',
     subtopics: [
+      { slug: 'dua-adab-qabul', titleBn: 'দোয়ার আদব ও কবুলের শর্ত', titleEn: 'Etiquette of Dua & Acceptance', status: 'monograph', route: '/library/dua-adab-qabul' },
       { slug: 'sayyidul-istighfar-adhkar', titleBn: 'সাইয়্যিদুল ইস্তিগফার ও সকাল-সন্ধ্যার জিকির', titleEn: 'Sayyidul Istighfar & Daily Adhkar', status: 'monograph', route: '/library/sayyidul-istighfar-adhkar' },
       { slug: 'dua-collection', titleBn: 'বিষয়ভিত্তিক দোয়া ও দরুদ সংকলন', titleEn: 'Categorized Dua & Durood Library', status: 'guide', route: '/dua' },
     ],

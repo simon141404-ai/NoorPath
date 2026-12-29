@@ -58,6 +58,19 @@ export function renderHistoryPage(lang: Language): { html: string; mount: (el: H
                   ${(lang === 'bn' ? era.keyEventsBn : era.keyEventsEn).map((ev) => `<li>${escapeHtml(ev)}</li>`).join('')}
                 </ul>
                 ${
+                  (lang === 'bn' ? era.sectionsBn : era.sectionsEn)?.length
+                    ? `<details class="group rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)]/60">
+                        <summary class="cursor-pointer list-none px-4 py-2.5 text-xs font-bold text-[var(--np-primary)] flex items-center justify-between">
+                          <span>${t(lang, 'বিস্তারিত ইতিহাস পড়ুন', 'Read the full narrative')}</span>
+                          <span class="text-[var(--np-text-muted)] group-open:rotate-180 transition-transform" aria-hidden="true">▾</span>
+                        </summary>
+                        <div class="px-4 pb-4 space-y-3 text-sm leading-relaxed text-[var(--np-text-secondary)]">
+                          ${(lang === 'bn' ? era.sectionsBn! : era.sectionsEn!).map((para) => `<p>${escapeHtml(para)}</p>`).join('')}
+                        </div>
+                      </details>`
+                    : ''
+                }
+                ${
                   era.disputeNoteBn
                     ? `<div class="rounded-lg border border-[#D97706]/35 bg-[#FEF3C7]/45 dark:bg-[#78350F]/25 px-3.5 py-2 text-xs text-[var(--np-text)]">
                         <strong class="text-[#B45309] dark:text-[#FBBF24]">${t(lang, 'ঐতিহাসিক সতর্কতা ও আদব:', 'Historical Note:')}</strong> ${escapeHtml(era.disputeNoteBn)}

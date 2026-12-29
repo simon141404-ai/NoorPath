@@ -1,3 +1,6 @@
+import { DEEP_DUAS } from './duaDeepData';
+import { DEEP_DUAS_2 } from './duaDeepData2';
+import { DEEP_DUAS_3 } from './duaDeepData3';
 import { EXTRA_DUA_CATEGORIES, EXTRA_DUAS } from './duaExtraData';
 import type { DuaCategory, DuaItem, HadithCollectionMeta, HadithItem } from '../types';
 
@@ -14,7 +17,7 @@ const CORE_DUA_CATEGORIES: DuaCategory[] = [
   { slug: 'daily', titleBn: 'দৈনন্দিন অন্যান্য দোয়া', titleEn: 'Daily Supplications', descriptionBn: 'ঘর থেকে বের হওয়া, পিতা-মাতা ও জ্ঞান বৃদ্ধির দোয়া।', descriptionEn: 'Everyday supplications for home, parents, and knowledge.' },
 ];
 
-const CORE_DUAS: DuaItem[] = [
+export const CORE_DUAS: DuaItem[] = [
   // Morning
   {
     id: 'dua-morning-1',
@@ -560,10 +563,18 @@ function dedupeKey(arabic: string): string {
 const CORE_DUA_KEYS = new Set(CORE_DUAS.map((d) => dedupeKey(d.arabic)));
 
 /** Extra duas are merged only when the same Arabic text is not already curated above. */
-export const DUAS: DuaItem[] = [
+// Curated bundles come first so their audio/ Quran references win over duplicates.
+const ALL_DUA_CANDIDATES: DuaItem[] = [
   ...CORE_DUAS,
   ...EXTRA_DUAS.filter((d) => !CORE_DUA_KEYS.has(dedupeKey(d.arabic))),
+  ...DEEP_DUAS,
+  ...DEEP_DUAS_2,
+  ...DEEP_DUAS_3,
 ];
+
+export const DUAS: DuaItem[] = ALL_DUA_CANDIDATES.filter(
+  (dua, index, list) => list.findIndex((item) => item.id === dua.id) === index
+);
 
 export const DAILY_HADITH = HADITH_ITEMS[0];
 export const DAILY_DUA = DUAS.find((d) => d.id === 'dua-daily-2') ?? DUAS[0];

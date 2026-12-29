@@ -3,15 +3,29 @@ import { PROPHETS_PART_2 } from '../data/prophetsPart2';
 import { SAHABA_PROFILES } from '../data/sahabaData';
 import { SAHABIYAT_PROFILES } from '../data/sahabiyatData';
 import { SCHOLARS_PROFILES } from '../data/scholarsData';
+import { EXTRA_BIOGRAPHIES } from '../data/extraBiographies';
+import { BIO_DEEP_SECTIONS } from '../data/biographyDeepDives';
 import type { BiographyProfile, BiographyRole } from '../types';
 
-export const ALL_BIOGRAPHIES: BiographyProfile[] = [
+const BASE_BIOGRAPHIES: BiographyProfile[] = [
   ...PROPHETS_PART_1,
   ...PROPHETS_PART_2,
   ...SAHABA_PROFILES,
   ...SAHABIYAT_PROFILES,
   ...SCHOLARS_PROFILES,
+  ...EXTRA_BIOGRAPHIES,
 ];
+
+/** Hand-written deep-dive sections are appended to the generated profile sections. */
+export const ALL_BIOGRAPHIES: BiographyProfile[] = BASE_BIOGRAPHIES.map((profile) => {
+  const deep = BIO_DEEP_SECTIONS[profile.slug];
+  if (!deep) return profile;
+  return {
+    ...profile,
+    sections: [...profile.sections, ...deep],
+    hasLimitedInfo: false,
+  };
+});
 
 export type BiographyFilter = 'all' | 'prophets' | 'sahaba' | 'sahabiyat' | 'scholars';
 

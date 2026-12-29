@@ -21,7 +21,7 @@ test('ENCYCLOPEDIA_CATEGORIES covers all 12 numbered pillars', () => {
 });
 
 test('Every bundled monograph satisfies all 8 mandatory scholarly sections', () => {
-  assert.equal(BUNDLED_ENCYCLOPEDIA_ARTICLES.length, 13);
+  assert.ok(BUNDLED_ENCYCLOPEDIA_ARTICLES.length >= 16, 'expected at least 16 monographs');
   for (const art of BUNDLED_ENCYCLOPEDIA_ARTICLES) {
     assert.ok(art.definitionBn.trim().length > 20, `${art.slug}: missing definitionBn`);
     assert.ok(art.importanceBn.trim().length > 20, `${art.slug}: missing importanceBn`);
