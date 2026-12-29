@@ -15,6 +15,7 @@ import { todayISO } from '../core/calculations';
 import { showToast } from '../components/toast';
 import type { Language } from '../types';
 import { adminState, PAGE_SIZE, resetListState, SECTION_STATUS, selectAllPage, toggleSelected } from './state';
+import { adminIcon, sectionIcon } from './icons';
 import {
   areaCls,
   bnNum,
@@ -165,7 +166,25 @@ export function renderContentList(lang: Language): string {
           </span>
         </div>`;
 
+  const sectionTitles: Record<string, [string, string]> = {
+    all: ['সব কনটেন্ট', 'All content'],
+    published: ['প্রকাশিত লেখা', 'Published'],
+    drafts: ['খসড়া', 'Drafts'],
+    scheduled: ['শিডিউলড পোস্ট', 'Scheduled'],
+    pending: ['পর্যালোচনায়', 'In review'],
+    archived: ['আর্কাইভ', 'Archived'],
+    trash: ['ট্র্যাশ', 'Trash'],
+  };
+  const [titleBn, titleEn] = sectionTitles[adminState.section] ?? sectionTitles.all;
+
   return `<div class="space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="inline-flex items-center gap-2 text-base font-bold text-[var(--np-text)]">
+        <span class="h-7 w-7 rounded-lg bg-[var(--np-primary-soft)] text-[var(--np-primary)] inline-flex items-center justify-center">${sectionIcon(adminState.section, 16)}</span>
+        ${t(lang, titleBn, titleEn)}
+      </h2>
+      <span class="text-[11px] text-[var(--np-text-muted)] tabular-nums">${bnNum(list.length, lang === 'bn' ? 'bn' : 'en')} ${t(lang, 'টি লেখা', 'posts')}</span>
+    </div>
     <div class="flex flex-col sm:flex-row gap-2">
       <input data-list-search value="${escapeHtml(adminState.search)}" placeholder="${t(lang, 'শিরোনাম, লেখক, ট্যাগ বা মূল লেখা দিয়ে খুঁজুন…', 'Search title, author, tag or body…')}" class="${inputCls} sm:flex-1" />
       <select data-list-category class="${inputCls} sm:w-40">
@@ -236,7 +255,10 @@ export function renderEditor(lang: Language): string {
 
   return `<form id="cms-editor-form" class="space-y-4" data-post-id="${escapeHtml(post?.id ?? '')}">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-base font-bold text-[var(--np-text)]">${post ? t(lang, 'প্রবন্ধ সম্পাদনা', 'Edit post') : t(lang, 'নতুন কনটেন্ট', 'New content')}</h2>
+      <h2 class="inline-flex items-center gap-2 text-base font-bold text-[var(--np-text)]">
+        <span class="h-7 w-7 rounded-lg bg-[var(--np-primary-soft)] text-[var(--np-primary)] inline-flex items-center justify-center">${adminIcon('pen', 16)}</span>
+        ${post ? t(lang, 'প্রবন্ধ সম্পাদনা', 'Edit post') : t(lang, 'নতুন কনটেন্ট', 'New content')}
+      </h2>
       <span class="text-[11px] text-[var(--np-text-muted)] tabular-nums" data-word-count>${bnNum(words, lang === 'bn' ? 'bn' : 'en')} ${t(lang, 'শব্দ', 'words')}</span>
     </div>
 

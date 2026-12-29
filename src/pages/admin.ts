@@ -33,6 +33,7 @@ import { adminState, type AdminSection } from '../admin/state';
 import { mountContent, renderContentList, renderEditor, startEditing } from '../admin/content';
 import { mountLibrary, renderAuthors, renderCategories, renderImport, renderPoems, renderSeries, renderTags } from '../admin/library';
 import { mountInsights, renderAnalytics, renderCalendar, renderComments, renderMessages, renderOverview } from '../admin/insights';
+import { adminIcon, sectionIcon } from '../admin/icons';
 import { copyToClipboard, showToast } from '../components/toast';
 import { navigate } from '../core/router';
 import type { CalcMethodId, Language } from '../types';
@@ -604,10 +605,10 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <input id="cms-global-search" type="search" value="${escapeHtml(adminState.search)}" placeholder="${t(lang, 'লেখা, লেখক বা ট্যাগ খুঁজুন…', 'Search posts, authors or tags…')}" class="hidden sm:block h-9 w-44 lg:w-56 px-2.5 rounded-lg bg-[var(--np-bg)] border border-[var(--np-border-strong)] text-xs" />
-          <button type="button" data-cms-nav="import" class="hidden md:inline-flex px-3 py-2 rounded-lg border border-[var(--np-border-strong)] text-xs font-medium whitespace-nowrap">${t(lang, 'বাল্ক ইমপোর্ট', 'Bulk import')}</button>
-          <button type="button" data-quick-new-post class="px-3 py-2 rounded-lg np-btn-primary text-xs font-semibold whitespace-nowrap">+ ${t(lang, 'নতুন কনটেন্ট', 'New content')}</button>
-          <a href="/" class="hidden sm:inline-flex px-3 py-2 rounded-lg border border-[var(--np-border-strong)] text-xs font-medium whitespace-nowrap">${t(lang, 'সাইট দেখুন', 'View site')}</a>
-          <button type="button" id="admin-logout-btn" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--np-danger-soft)] text-[var(--np-danger)] hover:opacity-90 whitespace-nowrap">${t(lang, 'লগআউট', 'Logout')}</button>
+          <button type="button" data-cms-nav="import" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--np-border-strong)] text-xs font-medium whitespace-nowrap">${adminIcon('upload', 14)} ${t(lang, 'বাল্ক ইমপোর্ট', 'Bulk import')}</button>
+          <button type="button" data-quick-new-post class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg np-btn-primary text-xs font-semibold whitespace-nowrap">${adminIcon('plus', 14)} ${t(lang, 'নতুন কনটেন্ট', 'New content')}</button>
+          <a href="/" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--np-border-strong)] text-xs font-medium whitespace-nowrap">${adminIcon('external', 14)} ${t(lang, 'সাইট দেখুন', 'View site')}</a>
+          <button type="button" id="admin-logout-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--np-danger-soft)] text-[var(--np-danger)] hover:opacity-90 whitespace-nowrap">${adminIcon('logout', 14)} ${t(lang, 'লগআউট', 'Logout')}</button>
         </div>
       </header>
 
@@ -630,7 +631,10 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
                             : 'text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)]'
                         }"
                       >
-                        <span class="truncate">${item.label}</span>
+                        <span class="flex items-center gap-2 min-w-0">
+                          <span class="shrink-0 opacity-90">${sectionIcon(item.id)}</span>
+                          <span class="truncate">${item.label}</span>
+                        </span>
                         ${typeof item.count === 'number' ? `<span class="text-[10px] tabular-nums opacity-70 shrink-0">${localizeNumber(item.count, lang)}</span>` : ''}
                       </button>`
                     )

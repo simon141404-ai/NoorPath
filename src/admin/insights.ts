@@ -16,6 +16,7 @@ import type { Language } from '../types';
 import { adminState, CONTENT_SECTIONS } from './state';
 import { areaCls, bnNum, btnDanger, btnGhost, btnPrimary, emptyState, field, inputCls, panel, panelTitle, statusPill } from './ui';
 import { CMS_STATUS_LABELS } from '../core/cmsStore';
+import { adminIcon, sectionIcon } from './icons';
 
 const n = (value: number, lang: Language) => bnNum(value, lang === 'bn' ? 'bn' : 'en');
 
@@ -50,9 +51,12 @@ export function renderOverview(lang: Language): string {
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
       ${kpis
         .map(
-          (kpi) => `<button type="button" data-goto="${kpi.go}" class="text-left rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)] p-3.5 hover:border-[var(--np-primary)]/50 hover:bg-[var(--np-surface-soft)]/60 transition-colors">
-            <span class="block text-[11px] text-[var(--np-text-muted)]">${kpi.label}</span>
-            <span class="block mt-1 text-2xl font-bold tabular-nums text-[var(--np-text)]">${n(kpi.value, lang)}</span>
+          (kpi) => `<button type="button" data-goto="${kpi.go}" class="text-left rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)] p-3.5 hover:border-[var(--np-primary)]/50 hover:bg-[var(--np-surface-soft)]/60 transition-colors flex items-start justify-between gap-2">
+            <span class="min-w-0">
+              <span class="block text-[11px] text-[var(--np-text-muted)] truncate">${kpi.label}</span>
+              <span class="block mt-1 text-2xl font-bold tabular-nums text-[var(--np-text)]">${n(kpi.value, lang)}</span>
+            </span>
+            <span class="h-7 w-7 shrink-0 rounded-lg bg-[var(--np-primary-soft)] text-[var(--np-primary)] inline-flex items-center justify-center">${sectionIcon(kpi.go, 15)}</span>
           </button>`
         )
         .join('')}
@@ -60,7 +64,7 @@ export function renderOverview(lang: Language): string {
 
     <div class="grid gap-4 lg:grid-cols-3">
       ${panel(
-        `${panelTitle(t(lang, 'কুইক ড্রাফট', 'Quick draft'))}
+        `${panelTitle(`<span class="inline-flex items-center gap-1.5">${adminIcon('pen')}${t(lang, 'কুইক ড্রাফট', 'Quick draft')}</span>`)}
         <form id="cms-quick-draft" class="space-y-2">
           ${field(t(lang, 'শিরোনাম', 'Title'), `<input name="title" placeholder="${t(lang, 'নতুন লেখার শিরোনাম', 'Draft title')}" class="${inputCls}" />`)}
           ${field(t(lang, 'নোট', 'Note'), `<textarea name="note" rows="3" placeholder="${t(lang, 'মূল ভাবনা লিখে রাখুন…', 'Jot the idea down…')}" class="${areaCls}"></textarea>`)}
@@ -68,7 +72,7 @@ export function renderOverview(lang: Language): string {
         </form>`
       )}
       ${panel(
-        `${panelTitle(t(lang, 'সাইট পরিসংখ্যান', 'Editorial health'))}
+        `${panelTitle(`<span class="inline-flex items-center gap-1.5">${adminIcon('chart')}${t(lang, 'সাইট পরিসংখ্যান', 'Editorial health')}</span>`)}
         <ul class="space-y-2 text-xs">
           <li class="flex items-center justify-between"><span class="text-[var(--np-text-muted)]">${t(lang, 'মোট পাঠ (views)', 'Total views')}</span><span class="font-semibold tabular-nums">${n(totalViews, lang)}</span></li>
           <li class="flex items-center justify-between"><span class="text-[var(--np-text-muted)]">${t(lang, 'গড় পাঠ / লেখা', 'Average views')}</span><span class="font-semibold tabular-nums">${n(avgViews, lang)}</span></li>
@@ -79,7 +83,7 @@ export function renderOverview(lang: Language): string {
         </ul>`
       )}
       ${panel(
-        `${panelTitle(t(lang, 'সাম্প্রতিক কার্যক্রম', 'Activity log'))}
+        `${panelTitle(`<span class="inline-flex items-center gap-1.5">${adminIcon('clock')}${t(lang, 'সাম্প্রতিক কার্যক্রম', 'Activity log')}</span>`)}
         <ul class="space-y-1.5 text-[11px] text-[var(--np-text-secondary)] max-h-52 overflow-y-auto">
           ${cms.activityLog
             .slice(0, 10)
@@ -91,7 +95,7 @@ export function renderOverview(lang: Language): string {
 
     <div class="grid gap-4 lg:grid-cols-3">
       ${panel(
-        `${panelTitle(t(lang, 'সর্বশেষ সম্পাদিত ও প্রকাশিত', 'Recently edited'))}
+        `${panelTitle(`<span class="inline-flex items-center gap-1.5">${adminIcon('file')}${t(lang, 'সর্বশেষ সম্পাদিত ও প্রকাশিত', 'Recently edited')}</span>`)}
         <div class="space-y-2">
           ${active
             .slice(0, 5)
@@ -108,7 +112,7 @@ export function renderOverview(lang: Language): string {
         </div>`
       )}
       ${panel(
-        `${panelTitle(t(lang, 'সর্বাধিক পঠিত', 'Most read'))}
+        `${panelTitle(`<span class="inline-flex items-center gap-1.5">${adminIcon('star')}${t(lang, 'সর্বাধিক পঠিত', 'Most read')}</span>`)}
         <div class="space-y-2">
           ${[...active]
             .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
@@ -124,7 +128,7 @@ export function renderOverview(lang: Language): string {
       )}
       ${panel(
         `${panelTitle(
-          t(lang, 'সাম্প্রতিক মন্তব্য', 'Recent comments'),
+          `<span class="inline-flex items-center gap-1.5">${adminIcon('message')}${t(lang, 'সাম্প্রতিক মন্তব্য', 'Recent comments')}</span>`,
           `<button type="button" data-goto="comments" class="text-[10px] font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'সব দেখুন', 'View all')}</button>`
         )}
         ${
