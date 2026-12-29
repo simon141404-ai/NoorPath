@@ -226,23 +226,22 @@ function renderPreviewCard(lang: Language): string {
       t(lang, 'লাইভ প্রিভিউ', 'Live preview'),
       `<span class="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--np-success)]"><span class="h-1.5 w-1.5 rounded-full bg-[var(--np-success)]"></span>${t(lang, 'সাথে সাথে আপডেট', 'updates live')}</span>`
     )}
-    <div class="rounded-xl border border-[var(--np-border)] overflow-hidden bg-[var(--np-surface)]" data-preview-card>
-      <div id="edp-cover-wrap" class="hidden">
-        <img id="edp-cover" alt="" class="w-full h-28 object-cover" />
+    <div class="rounded-xl border border-[var(--np-border)] overflow-hidden bg-[var(--np-surface)] sm:flex" data-preview-card>
+      <div id="edp-cover-wrap" class="hidden sm:w-52 lg:w-64 shrink-0">
+        <img id="edp-cover" alt="" class="w-full h-32 sm:h-full object-cover" />
       </div>
-      <div class="p-3 space-y-2">
+      <div class="p-3 sm:p-4 space-y-2 flex-1 min-w-0">
         <div class="flex items-center gap-1.5">
           <span id="edp-category" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--np-primary-soft)] text-[var(--np-primary)]">—</span>
           <span id="edp-status"></span>
         </div>
-        <h3 id="edp-title" class="text-sm font-bold leading-snug text-[var(--np-text)]"></h3>
-        <p id="edp-summary" class="text-[11px] leading-relaxed text-[var(--np-text-secondary)]"></p>
-        <div id="edp-body" class="np-preview-body text-[11px] leading-relaxed text-[var(--np-text-secondary)] max-h-44 overflow-hidden space-y-1.5"></div>
+        <h3 id="edp-title" class="text-base font-bold leading-snug text-[var(--np-text)]"></h3>
+        <p id="edp-summary" class="text-xs leading-relaxed text-[var(--np-text-secondary)]"></p>
+        <div id="edp-body" class="np-preview-body text-xs leading-relaxed text-[var(--np-text-secondary)] max-h-56 overflow-hidden space-y-1.5"></div>
         <div id="edp-tags" class="flex flex-wrap gap-1"></div>
         <p id="edp-meta" class="text-[10px] text-[var(--np-text-muted)] border-t border-[var(--np-border)] pt-2"></p>
       </div>
-    </div>`,
-    'lg:sticky lg:top-20'
+    </div>`
   )}`;
 }
 
@@ -355,7 +354,6 @@ export function renderEditor(lang: Language): string {
       </div>
 
       <div class="space-y-4">
-        ${renderPreviewCard(lang)}
         ${panel(
           `<div class="space-y-3">
             ${field(
@@ -392,6 +390,8 @@ export function renderEditor(lang: Language): string {
         )}
       </div>
     </div>
+
+    ${renderPreviewCard(lang)}
   </form>`;
 }
 
