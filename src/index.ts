@@ -176,8 +176,8 @@ function renderApp() {
   const lang = getState().prefs.language;
   const isOffline = !navigator.onLine;
   const page = resolvePage(currentRoute);
-  applyRouteMeta(currentRoute, lang);
   const isDedicatedAdmin = currentRoute.segments[0] === 'admin' && isAdminSessionActive();
+  applyRouteMeta(currentRoute, lang, isAdminSessionActive());
 
   if (isDedicatedAdmin) {
     root.innerHTML = `<div id="np-main" class="min-h-screen bg-[var(--np-bg)] text-[var(--np-text)]">${page.html}</div>`;

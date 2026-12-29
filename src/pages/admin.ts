@@ -34,7 +34,6 @@ import { QURAN_META } from '../data/quranData';
 import { brandEmblem, icons } from '../components/icons';
 import { copyToClipboard, showToast } from '../components/toast';
 import { navigate } from '../core/router';
-import { openAdminLoginModal } from '../components/adminLoginModal';
 import type { CalcMethodId, Language } from '../types';
 
 type CmsSection = 'overview' | 'posts' | 'daily' | 'layout' | 'media' | 'tafsir' | 'users' | 'settings';
@@ -74,8 +73,7 @@ function downloadJsonBackup(filename: string, content: string) {
 
 export function renderAdminPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   if (!isAdminSessionActive()) {
-    // The CMS never renders a sign-in form of its own: the hidden modal owns that.
-    openAdminLoginModal();
+    // Typing /admin must not reveal a sign-in form; the hidden triggers own that.
     return {
       html: `<div class="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
         <h1 class="text-3xl font-bold">${t(lang, 'পাতাটি পাওয়া যায়নি', 'Page Not Found')}</h1>
