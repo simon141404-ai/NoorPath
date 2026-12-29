@@ -89,6 +89,8 @@ export interface CmsUserEntry {
   email: string;
   displayName: string;
   provider: 'Google' | 'Gmail OTP';
+  /** Public registrations are recorded as plain users and never gain CMS rights. */
+  role: 'user';
   joinedAt: string;
 }
 
@@ -582,7 +584,13 @@ export function recordSignedInUser(email: string, displayName: string, provider:
     cmsConfig = {
       ...cmsConfig,
       users: [
-        { email: cleanEmail, displayName: displayName || cleanEmail.split('@')[0], provider, joinedAt: todayISO() },
+        {
+          email: cleanEmail,
+          displayName: displayName || cleanEmail.split('@')[0],
+          provider,
+          role: 'user',
+          joinedAt: todayISO(),
+        },
         ...cmsConfig.users,
       ],
     };

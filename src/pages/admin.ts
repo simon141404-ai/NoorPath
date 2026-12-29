@@ -852,6 +852,15 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         navigate('/');
       });
 
+      // A live admin session is required for the whole lifetime of the dashboard.
+      const sessionGuard = window.setInterval(() => {
+        if (!isAdminSessionActive()) {
+          window.clearInterval(sessionGuard);
+          showToast(t(lang, 'সেশনের মেয়াদ শেষ। আবার প্রবেশ করুন।', 'Session expired. Please sign in again.'));
+          navigate('/');
+        }
+      }, 30000);
+
       const searchInput = el.querySelector('#cms-post-search') as HTMLInputElement | null;
       searchInput?.addEventListener('input', () => {
         postSearch = searchInput.value;
@@ -1360,7 +1369,9 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
         }
       });
 
-      return () => {};
+      return () => {
+        window.clearInterval(sessionGuard);
+      };
     },
   };
 }
