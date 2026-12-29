@@ -97,7 +97,9 @@ export function setTtsRate(rate: number) {
   emit();
 }
 
-let lastText: { title: string; text: string } | null = null;
+let lastText: { title: string; text: string; lang?: string } | null = null;
+/** Optional BCP-47 prefix ('bn', 'en', ...) that overrides the saved voice for one narration. */
+let langHint: string | null = null;
 let chunks: string[] = [];
 let utteranceToken = 0;
 
@@ -139,14 +141,14 @@ function speakCurrentChunk() {
   }
   const token = utteranceToken;
   const utterance = new SpeechSynthesisUtterance(chunk);
+  const nativeVoices = window.speechSynthesis.getVoices();
+  const hinted = langHint ? nativeVoices.find((v) => v.lang.toLowerCase().startsWith(langHint as string)) : undefined;
   const voice = state.voices.find((v) => v.id === state.voiceId);
-  if (voice) {
-    const native = window.speechSynthesis.getVoices().find((v) => v.voiceURI === voice.id);
-    if (native) utterance.voice = native;
-    utterance.lang = voice.lang;
-  } else {
-    utterance.lang = 'bn-BD';
-  }
+  const native = hinted ?? (voice ? nativeVoices.find((v) => v.voiceURI === voice.id) : undefined);
+  if (native) utterance.voice = native;
+  if (native) utterance.lang = native.lang;
+  else if (voice) utterance.lang = voice.lang;
+  else utterance.lang = langHint === 'en' ? 'en-US' : 'bn-BD';
   utterance.rate = state.rate;
   utterance.onstart = () => {
     if (token !== utteranceToken) return;
@@ -171,9 +173,10 @@ function speakCurrentChunk() {
   window.speechSynthesis.speak(utterance);
 }
 
-export function speak(title: string, text: string) {
+export function speak(title: string, text: string, hint?: string) {
   if (!state.supported || !text.trim()) return;
-  lastText = { title, text };
+  langHint = hint ?? null;
+  lastText = { title, text, lang: hint };
   utteranceToken += 1;
   window.speechSynthesis.cancel();
   chunks = chunkText(text);
@@ -198,7 +201,7 @@ export function skipTtsChunk(delta: number) {
 
 export function restartTts() {
   if (!lastText) return;
-  speak(lastText.title, lastText.text);
+  speak(lastText.title, lastText.text, lastText.lang);
 }
 
 export function pauseTts() {

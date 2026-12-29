@@ -2,6 +2,8 @@ import { icons } from '../components/icons';
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
 import { isBookmarked, recordVisit, toggleBookmark } from '../core/store';
+import { speak, stopTts, getTtsState } from '../core/tts';
+import { ASMA_AMAL_BN, ASMA_FAZILAT_BN, ASMA_FAZILAT_EN, ASMA_FAZILAT_SOURCE_BN, ASMA_FAZILAT_SOURCE_EN } from '../data/asmaAmalData';
 import { ASMAUL_HUSNA, type AsmaulHusnaItem } from '../data/asmaulHusnaData';
 import type { Language } from '../types';
 
@@ -50,6 +52,12 @@ export function renderNamesPage(lang: Language): {
           <strong id="names-count" class="ml-1.5 text-[var(--np-primary)] tabular-nums">${localizeNumber(ASMAUL_HUSNA.length, lang)}</strong>
         </div>
       </header>
+
+      <section class="rounded-2xl border border-[var(--np-gold)]/45 bg-[var(--np-gold-soft)]/25 p-4 sm:p-5 space-y-1.5">
+        <h2 class="text-sm font-bold text-[var(--np-gold)] inline-flex items-center gap-1.5">${icons.star} ${t(lang, 'নামগুলোর ফজিলত', 'Virtue of the names')}</h2>
+        <p class="text-sm text-[var(--np-text)] leading-relaxed">${escapeHtml(lang === 'bn' ? ASMA_FAZILAT_BN : ASMA_FAZILAT_EN)}</p>
+        <p class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'সূত্র', 'Source')}: ${escapeHtml(lang === 'bn' ? ASMA_FAZILAT_SOURCE_BN : ASMA_FAZILAT_SOURCE_EN)}</p>
+      </section>
 
       <div class="flex flex-col lg:flex-row lg:items-center gap-3">
         <div class="flex flex-wrap gap-2">
@@ -118,7 +126,13 @@ export function renderNamesPage(lang: Language): {
                 <p class="text-sm text-[var(--np-gold)] font-medium mt-0.5">${escapeHtml(lang === 'bn' ? item.meaningBn : item.meaningEn)}</p>
               </div>
               <p class="text-xs text-[var(--np-text-secondary)] mt-3 leading-relaxed ${isExpanded ? '' : 'line-clamp-2'}">${escapeHtml(item.descBn)}</p>
+              ${isExpanded ? `<p class="text-xs text-[var(--np-primary)] mt-2 leading-relaxed"><strong>${t(lang, 'আমল', 'Practice')}:</strong> ${escapeHtml(ASMA_AMAL_BN[item.number] ?? '')}</p>` : ''}
             </button>
+            <div class="flex justify-end mt-2">
+              <button type="button" data-speak-name="${item.number}" class="min-h-[30px] px-2.5 rounded-lg border border-[var(--np-border)] text-[11px] font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] inline-flex items-center gap-1">
+                ${icons.volume} ${t(lang, 'শুনুন', 'Listen')}
+              </button>
+            </div>
           </article>
         `;
       })
@@ -129,6 +143,22 @@ export function renderNamesPage(lang: Language): {
         const num = Number(btn.dataset.expandName);
         expandedNum = expandedNum === num ? null : num;
         renderGrid(container);
+      });
+    });
+
+    grid.querySelectorAll<HTMLButtonElement>('[data-speak-name]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (getTtsState().speaking) {
+          stopTts();
+          return;
+        }
+        const item = ASMAUL_HUSNA.find((n) => n.number === Number(btn.dataset.speakName));
+        if (!item) return;
+        const text = [item.arabic, lang === 'bn' ? item.bn : item.en, lang === 'bn' ? item.meaningBn : item.meaningEn, item.descBn, ASMA_AMAL_BN[item.number] ?? '']
+          .filter(Boolean)
+          .join('. ');
+        speak(lang === 'bn' ? item.bn : item.en, text, lang);
       });
     });
 

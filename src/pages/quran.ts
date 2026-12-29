@@ -2,6 +2,7 @@ import { openAyahCardModal } from '../components/ayahCardModal';
 import { icons } from '../components/icons';
 import { setJuzExplorerFilterHandler } from '../components/juzModal';
 import { openTafsirModal } from '../components/tafsirModal';
+import { getAyahFazilat } from '../data/ayahFazilatData';
 import { copyToClipboard, showToast } from '../components/toast';
 import { getAudioState, playAyah, RECITERS, setReciter, subscribeAudio, togglePlayPause } from '../core/audioPlayer';
 import { mountReaderChrome, renderAudioPanel, renderReaderToolbar, type ReaderConfig } from '../components/readerChrome';
@@ -1133,6 +1134,15 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
                 }
                 ${a.transliterationBn ? `<p class="text-sm text-[var(--np-text-muted)] italic">${escapeHtml(a.transliterationBn)}</p>` : ''}
                 ${renderAyahTranslation(a)}
+                ${(() => {
+                  const faz = getAyahFazilat(surah.meta.number, a.numberInSurah);
+                  if (!faz) return '';
+                  return `<details class="rounded-xl border border-[var(--np-gold)]/45 bg-[var(--np-gold-soft)]/25 px-3.5 py-2.5">
+                    <summary class="cursor-pointer text-xs font-bold text-[var(--np-gold)] inline-flex items-center gap-1.5">${icons.star} ${t(lang, 'এই আয়াতের ফজিলত', 'Virtue of this verse')}</summary>
+                    <p class="mt-2 text-sm text-[var(--np-text)] leading-relaxed">${escapeHtml(lang === 'bn' ? faz.textBn : faz.textEn)}</p>
+                    <p class="mt-1 text-[11px] text-[var(--np-text-muted)]">${t(lang, 'সূত্র', 'Source')}: ${escapeHtml(lang === 'bn' ? faz.sourceBn : faz.sourceEn)}</p>
+                  </details>`;
+                })()}
 
                 <!-- Inline Personal Note Panel -->
                 ${

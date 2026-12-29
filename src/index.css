@@ -458,3 +458,30 @@ body.np-focus-mode [data-rdr-body] h3 {
 .np-hadith-text {
   font-family: 'Plus Jakarta Sans', 'Hind Siliguri', 'Noto Sans Bengali', 'Noto Naskh Arabic', 'Amiri', serif;
 }
+
+/* ---- Animated brand emblem ---- */
+@keyframes np-logo-rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes np-logo-breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.72; transform: scale(0.94); } }
+@keyframes np-logo-twinkle { 0%, 100% { opacity: 1; r: 1.7; } 50% { opacity: 0.35; r: 1.15; } }
+@keyframes np-logo-intro { from { opacity: 0; transform: scale(0.6) rotate(-25deg); } to { opacity: 1; transform: scale(1) rotate(0deg); } }
+
+.np-logo-motion { overflow: visible; animation: np-logo-intro 620ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.np-logo-ring-a, .np-logo-ring-b { transform-origin: 24px 24px; }
+.np-logo-ring-a { animation: np-logo-rotate 26s linear infinite; }
+.np-logo-ring-b { animation: np-logo-rotate 19s linear infinite reverse; }
+.np-logo-crescent { transform-origin: 24px 24px; animation: np-logo-breathe 4.5s ease-in-out infinite; }
+.np-logo-dot { animation: np-logo-twinkle 2.8s ease-in-out infinite; }
+
+[data-brand-logo]:hover .np-logo-ring-a,
+[data-brand-logo]:focus-visible .np-logo-ring-a { animation-duration: 4.5s; }
+[data-brand-logo]:hover .np-logo-ring-b,
+[data-brand-logo]:focus-visible .np-logo-ring-b { animation-duration: 3.2s; }
+[data-brand-logo]:hover .np-logo-crescent { animation-duration: 1.6s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .np-logo-motion,
+  .np-logo-ring-a,
+  .np-logo-ring-b,
+  .np-logo-crescent,
+  .np-logo-dot { animation: none !important; }
+}

@@ -1,6 +1,6 @@
 import { BANGLADESH_CITIES, BRAND } from '../constants';
 import { getActiveReciter, getAudioState, nextAyah, prevAyah, seekAudioRatio, setRepeatTimes, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
-import { calculatePrayerTimes, formatDuration, getNextPrayer, localizeNumber } from '../core/calculations';
+import { calculatePrayerTimes, formatDuration, getNextPrayer, gregorianToHijri, localizeNumber } from '../core/calculations';
 import { getAuthState } from '../core/auth';
 import { getCmsConfig } from '../core/cmsStore';
 import { escapeHtml, t } from '../core/i18n';
@@ -10,11 +10,12 @@ import { getState, updatePrefs } from '../core/store';
 import { QURAN_META } from '../data/quranData';
 import type { AppPreferences, Language } from '../types';
 import { openAuthModal } from './authModal';
-import { brandEmblem, icons } from './icons';
+import { brandEmblem, brandEmblemAnimated, icons } from './icons';
 import { openAdminLoginModal, registerAdminSecretTap } from './adminLoginModal';
 import { applyReaderScaleFromInput, choosePreset, isReaderPanelOpen, renderReaderTrigger, setReaderPanelOpen } from './readerPanel';
 import { openJuzModal } from './juzModal';
 import { closeSearchModal, openSearchModal } from './searchModal';
+import { getTtsState, speak, stopTts, subscribeTts } from '../core/tts';
 
 /** Re-runs the shell render without touching the router state. */
 function renderReaderPanelNow() {
@@ -83,6 +84,46 @@ function getLivePrayerContext(lang: Language) {
   return { city, schedule, next };
 }
 
+
+/** Text of the current page that is worth reading aloud (skips controls, nav and icons). */
+function pageNarrationText(): string {
+  const main = document.querySelector('main');
+  if (!main) return '';
+  const clone = main.cloneNode(true) as HTMLElement;
+  clone
+    .querySelectorAll('script,style,nav,button,select,input,textarea,svg,[aria-hidden="true"],[data-no-read]')
+    .forEach((node) => node.remove());
+  return (clone.innerText || clone.textContent || '').replace(/\n{3,}/g, '\n\n').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+function syncListenButtons(speaking: boolean) {
+  document.querySelectorAll<HTMLElement>('[data-listen-btn]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', speaking ? 'true' : 'false');
+    btn.classList.toggle('text-[var(--np-primary)]', speaking);
+  });
+}
+
+let listenSubscribed = false;
+
+/** Reads the visible page aloud in the current UI language, or stops an active narration. */
+export function togglePageNarration() {
+  const lang = getState().prefs.language;
+  if (getTtsState().speaking) {
+    stopTts();
+    syncListenButtons(false);
+    return;
+  }
+  const text = pageNarrationText();
+  if (!text) return;
+  const heading = (document.querySelector('main h1')?.textContent ?? document.title).trim();
+  speak(heading || t(lang, 'নূরপথ', 'NoorPath'), text, lang);
+  if (!listenSubscribed) {
+    listenSubscribed = true;
+    subscribeTts(() => syncListenButtons(getTtsState().speaking));
+  }
+  syncListenButtons(true);
+}
+
 export function renderHeader(currentPath: string, lang: Language): string {
   const cmsLayout = getCmsConfig().layout;
   const navItems = cmsLayout.navItems;
@@ -106,7 +147,7 @@ export function renderHeader(currentPath: string, lang: Language): string {
             ${icons.menu}
           </button>
           <a href="/" data-brand-logo class="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-[var(--np-text)] hover:opacity-90 transition-opacity" aria-label="${escapeHtml(brandLabel)}">
-            ${safeLogo ? `<img src="${escapeHtml(safeLogo)}" alt="" class="h-7 w-7 rounded-md object-cover shrink-0" />` : brandEmblem(28)}
+            ${safeLogo ? `<img src="${escapeHtml(safeLogo)}" alt="" class="h-7 w-7 rounded-md object-cover shrink-0" />` : brandEmblemAnimated(30)}
             <span class="text-lg font-bold tracking-tight">${escapeHtml(brandLabel)}</span>
           </a>
         </div>
@@ -137,6 +178,18 @@ export function renderHeader(currentPath: string, lang: Language): string {
                 </button>`
               : ''
           }
+          <button
+            type="button"
+            data-action="listen-page"
+            data-listen-btn
+            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1 rounded-lg text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] transition-colors"
+            aria-label="${t(lang, 'এই পেজ শুনুন', 'Listen to this page')}"
+            aria-pressed="false"
+            title="${t(lang, 'এই পেজ পড়ে শোনান', 'Read this page aloud')}"
+          >
+            ${icons.volume}
+            <span class="hidden xl:inline text-xs font-semibold">${t(lang, 'শুনুন', 'Listen')}</span>
+          </button>
           ${
             cmsLayout.showLang
               ? `<button
@@ -179,6 +232,7 @@ export function renderSidebar(currentPath: string, lang: Language): string {
   const cmsLayout = getCmsConfig().layout;
   const vis = cmsLayout.sidebarToolsVisible;
   const { city, next } = getLivePrayerContext(lang);
+  const now = new Date();
   const savedCount = state.bookmarks.length;
 
   const toolItems = [
@@ -188,6 +242,8 @@ export function renderSidebar(currentPath: string, lang: Language): string {
     vis.calendar && { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
     vis.qibla !== false && { href: '/qibla', icon: icons.compass, label: t(lang, 'কিবলা কম্পাস', 'Qibla Compass') },
     vis.dua && { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
+    vis.ramadan && { href: '/dua/ramadan', icon: icons.moon, label: t(lang, 'রমজান ও ইফতারের দোয়া', 'Ramadan & Iftar Duas') },
+    vis.qurbani && { href: '/qurbani', icon: icons.calendar, label: t(lang, 'কুরবানি ও আকিকা', 'Qurbani & Aqiqah') },
     vis.names && { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
     vis.plan30 && { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
   ].filter(Boolean) as Array<{ href: string; icon: string; label: string }>;
@@ -221,7 +277,7 @@ export function renderSidebar(currentPath: string, lang: Language): string {
         <!-- Mobile Drawer Header -->
         <div class="flex lg:hidden items-center justify-between pb-2.5 border-b border-[var(--np-border)]">
           <a href="/" data-sidebar-nav class="flex items-center gap-2 font-bold text-base text-[var(--np-text)]">
-            ${brandEmblem(24)}
+            ${brandEmblemAnimated(26)}
             <span>${t(lang, BRAND.nameBn, BRAND.nameEn)}</span>
           </a>
           <button
@@ -250,6 +306,11 @@ export function renderSidebar(currentPath: string, lang: Language): string {
           </div>
           <div id="sidebar-countdown" class="mt-0.5 text-xl font-bold tabular-nums text-[#EED9A4]">
             ${formatDuration(next.remainingSeconds, lang)}
+          </div>
+          <div class="mt-2 pt-2 border-t border-white/20 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10.5px] leading-tight opacity-90">
+            <span id="sidebar-clock" class="tabular-nums font-semibold text-xs">--:--:--</span>
+            <span id="sidebar-date-g" class="text-right truncate">${escapeHtml(gregorianLabel(now, lang))}</span>
+            <span id="sidebar-date-h" class="col-span-2 truncate">${escapeHtml(hijriLabel(now, lang))}</span>
           </div>
         </a>
 
@@ -313,6 +374,25 @@ export function renderSidebar(currentPath: string, lang: Language): string {
   `;
 }
 
+function gregorianLabel(date: Date, lang: Language): string {
+  return date.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function hijriLabel(date: Date, lang: Language): string {
+  const h = gregorianToHijri(date);
+  return lang === 'bn'
+    ? `${localizeNumber(h.day, lang)} ${h.monthNameBn} ${localizeNumber(h.year, lang)} হিজরি`
+    : `${h.day} ${h.monthNameEn} ${h.year} AH`;
+}
+
+function clockLabel(date: Date, lang: Language): string {
+  return date.toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-GB', { hour12: false });
+}
+
 export function startSidebarCountdown() {
   if (sidebarTimer !== null) {
     window.clearInterval(sidebarTimer);
@@ -328,6 +408,13 @@ export function startSidebarCountdown() {
     cdEl.textContent = formatDuration(next.remainingSeconds, lang);
     if (nameEl) nameEl.textContent = lang === 'bn' ? next.nameBn : next.nameEn;
     if (timeEl) timeEl.textContent = next.time;
+    const now = new Date();
+    const clockEl = document.getElementById('sidebar-clock');
+    const gEl = document.getElementById('sidebar-date-g');
+    const hEl = document.getElementById('sidebar-date-h');
+    if (clockEl) clockEl.textContent = clockLabel(now, lang);
+    if (gEl) gEl.textContent = gregorianLabel(now, lang);
+    if (hEl) hEl.textContent = hijriLabel(now, lang);
   }, 1000);
 }
 
@@ -495,6 +582,11 @@ export function bindShellActions(root: HTMLElement) {
     if (target.closest('[data-action="open-search"]')) {
       closeSidebarIfOpen();
       openSearchModal();
+      return;
+    }
+
+    if (target.closest('[data-action="listen-page"]')) {
+      togglePageNarration();
       return;
     }
 

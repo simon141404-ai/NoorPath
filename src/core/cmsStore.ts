@@ -198,6 +198,8 @@ export interface CmsSidebarVisibility {
   zakat: boolean;
   calendar: boolean;
   dua: boolean;
+  ramadan: boolean;
+  qurbani: boolean;
   names: boolean;
   plan30: boolean;
 }
@@ -380,6 +382,8 @@ export function createDefaultCmsConfig(): CmsConfig {
         zakat: true,
         calendar: true,
         dua: true,
+        ramadan: true,
+        qurbani: true,
         names: true,
         plan30: true,
       },

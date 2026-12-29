@@ -12,6 +12,8 @@ import {
   searchDuas,
 } from '../core/duaService';
 import { printAsPdf } from '../core/readerTools';
+import { getTtsState, speak, stopTts } from '../core/tts';
+import { DUA_CATEGORY_FAZILAT } from '../data/duaFazilatData';
 import { DUROOD_COLLECTION, SAYYIDUL_ISTIGHFAR, VERIFIED_QURAN_AMAL } from '../data/duaExtendedData';
 import { DUA_CATEGORIES, DUAS } from '../data/duaHadithData';
 import type { DuaItem, Language } from '../types';
@@ -25,6 +27,19 @@ function duaBookmarkButton(dua: DuaItem, lang: Language, compact = false): strin
   const saved = isBookmarked('dua', dua.id);
   return `<button type="button" data-bm-dua="${dua.id}" class="min-h-[36px] px-3 rounded-lg border inline-flex items-center gap-1.5 text-xs font-medium transition-colors ${saved ? 'bg-[var(--np-primary-soft)] border-[var(--np-primary)] text-[var(--np-primary)]' : 'border-[var(--np-border)] text-[var(--np-text-secondary)] hover:bg-[var(--np-surface-soft)]'}">
     ${icons.bookmark(saved)} <span class="${compact ? 'hidden sm:inline' : ''}">${saved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'সংরক্ষণ', 'Save')}</span>
+  </button>`;
+}
+
+/** Everything a listener needs to hear: title, pronunciation, meaning and occasion. */
+function duaSpeakText(dua: DuaItem, lang: Language): string {
+  return [lang === 'bn' ? dua.titleBn : dua.titleEn, dua.transliterationBn, lang === 'bn' ? dua.meaningBn : dua.meaningEn, dua.whenBn ?? '']
+    .filter((part) => part && part.trim().length > 0)
+    .join('. ');
+}
+
+function duaListenButton(dua: DuaItem, lang: Language, withLabel = false): string {
+  return `<button type="button" data-speak-dua="${escapeHtml(dua.id)}" class="min-h-[36px] px-3 rounded-lg border border-[var(--np-border)] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)] transition-colors" aria-label="${t(lang, 'দোয়াটি শুনুন', 'Listen to this dua')}">
+    ${icons.volume}${withLabel ? `<span>${t(lang, 'শুনুন', 'Listen')}</span>` : ''}
   </button>`;
 }
 
@@ -42,6 +57,7 @@ function duaCard(dua: DuaItem, lang: Language): string {
         </div>
         <div class="flex items-center gap-1.5">
           ${audio ? `<a href="${audio}" target="_blank" rel="noopener" class="h-9 w-9 rounded-lg border border-[var(--np-border)] inline-flex items-center justify-center text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]" aria-label="${t(lang, 'অডিও শুনুন', 'Play audio')}">${icons.play}</a>` : ''}
+          ${duaListenButton(dua, lang)}
           ${duaBookmarkButton(dua, lang, true)}
         </div>
       </div>
@@ -96,6 +112,19 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
           ).join('')}
         </div>
       </header>
+
+      ${
+        activeCat && DUA_CATEGORY_FAZILAT[activeCat.slug]
+          ? (() => {
+              const fz = DUA_CATEGORY_FAZILAT[activeCat.slug];
+              return `<section class="rounded-2xl border border-[var(--np-gold)]/40 bg-[var(--np-primary-soft)]/40 p-4 sm:p-5 space-y-1.5">
+                <h2 class="text-sm font-bold text-[var(--np-primary)] inline-flex items-center gap-1.5">${icons.star} ${t(lang, 'এই দোয়াগুলোর ফজিলত', 'Virtue of these supplications')}</h2>
+                <p class="text-sm text-[var(--np-text)] leading-relaxed">${escapeHtml(lang === 'bn' ? fz.bn : fz.en)}</p>
+                <p class="text-[11px] text-[var(--np-text-muted)]">${t(lang, 'সূত্র', 'Source')}: ${escapeHtml(lang === 'bn' ? fz.sourceBn : fz.sourceEn)}</p>
+              </section>`;
+            })()
+          : ''
+      }
 
       ${
         !activeCat
@@ -225,6 +254,17 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
           rerenderList();
           return;
         }
+        const speakBtn = target?.closest('[data-speak-dua]') as HTMLElement | null;
+        if (speakBtn) {
+          if (getTtsState().speaking) {
+            stopTts();
+            return;
+          }
+          const dua = getDuaById(speakBtn.dataset.speakDua ?? '');
+          if (!dua) return;
+          speak(lang === 'bn' ? dua.titleBn : dua.titleEn, duaSpeakText(dua, lang), lang);
+          return;
+        }
         const bm = target?.closest('[data-bm-dua]') as HTMLElement | null;
         if (bm) {
           const dua = getDuaById(bm.dataset.bmDua ?? '');
@@ -301,6 +341,7 @@ function renderDuaDetailPage(duaId: string, lang: Language): { html: string; mou
           <span class="h-9 w-px bg-[var(--np-border)]"></span>
           <button type="button" data-dua-font="inc" class="h-9 w-8 text-base font-bold text-[var(--np-text-secondary)]" aria-label="${t(lang, 'ফন্ট বড়', 'Increase font')}">A+</button>
         </div>
+        ${duaListenButton(dua, lang, true)}
         ${duaBookmarkButton(dua, lang)}
         <button type="button" data-dua-copy="arabic" class="h-9 px-3 rounded-lg border border-[var(--np-border)] text-xs font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)]">${t(lang, 'আরবি কপি', 'Copy Arabic')}</button>
         <button type="button" data-dua-copy="meaning" class="h-9 px-3 rounded-lg border border-[var(--np-border)] text-xs font-semibold text-[var(--np-text-secondary)] hover:border-[var(--np-primary)]">${t(lang, 'অর্থ কপি', 'Copy meaning')}</button>
@@ -426,6 +467,14 @@ function renderDuaDetailPage(duaId: string, lang: Language): { html: string; mou
         }
         if (target?.closest('[data-dua-print]')) {
           printAsPdf(dua.titleBn, printBody, dua.reference);
+          return;
+        }
+        if (target?.closest('[data-speak-dua]')) {
+          if (getTtsState().speaking) {
+            stopTts();
+            return;
+          }
+          speak(lang === 'bn' ? dua.titleBn : dua.titleEn, duaSpeakText(dua, lang), lang);
           return;
         }
         const bm = target?.closest('[data-bm-dua]') as HTMLElement | null;

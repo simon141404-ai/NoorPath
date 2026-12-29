@@ -7,6 +7,22 @@ export function brandEmblem(size = 28): string {
   </svg>`;
 }
 
+/** Same emblem as `brandEmblem` but with motion: counter-rotating rings, pulsing crescent, twinkling star. */
+export function brandEmblemAnimated(size = 28): string {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true" class="np-logo-motion">
+    <g class="np-logo-ring-a">
+      <rect x="11" y="11" width="26" height="26" rx="2.5" stroke="currentColor" stroke-width="2.2" class="text-[var(--np-gold)]"/>
+    </g>
+    <g class="np-logo-ring-b">
+      <rect x="11" y="11" width="26" height="26" rx="2.5" transform="rotate(45 24 24)" stroke="currentColor" stroke-width="2.2" class="text-[var(--np-gold)]"/>
+    </g>
+    <g class="np-logo-crescent">
+      <path d="M27.5 16.5 A8.2 8.2 0 1 0 27.5 31.5 A6.2 6.2 0 1 1 27.5 16.5 Z" fill="currentColor" class="text-[var(--np-primary)]"/>
+    </g>
+    <circle class="np-logo-dot" cx="29.5" cy="24" r="1.7" fill="currentColor" class="text-[var(--np-gold)]"/>
+  </svg>`;
+}
+
 export function starDivider(): string {
   return `<div class="flex items-center gap-3 my-6" aria-hidden="true">
     <div class="flex-1 np-geometric-rule"></div>
