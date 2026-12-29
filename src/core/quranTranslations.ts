@@ -35,13 +35,22 @@ export const TRANSLATION_OPTIONS: TranslationOption[] = [
 const LANG_KEY = 'noorpath_quran_translation_lang_v1';
 const CACHE_PREFIX = 'noorpath_quran_tr_v1:';
 
+/** localStorage is unavailable during SSR and in node tests. */
+const storage = (() => {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+})();
+
 type Listener = () => void;
 const listeners = new Set<Listener>();
 const memory = new Map<string, Record<number, string>>();
 const loading = new Set<string>();
 
 let activeLang = (() => {
-  const stored = localStorage.getItem(LANG_KEY);
+  const stored = storage?.getItem(LANG_KEY);
   return TRANSLATION_OPTIONS.some((o) => o.code === stored) ? (stored as string) : 'bn';
 })();
 
@@ -67,7 +76,7 @@ export function getChapterTranslation(surah: number, code = activeLang): Record<
   const inMemory = memory.get(key);
   if (inMemory) return inMemory;
   try {
-    const raw = localStorage.getItem(cacheKey(surah, code));
+    const raw = storage?.getItem(cacheKey(surah, code));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Record<number, string>;
     memory.set(key, parsed);
@@ -105,7 +114,7 @@ export async function loadChapterTranslation(surah: number, code = activeLang): 
     });
     memory.set(key, map);
     try {
-      localStorage.setItem(cacheKey(surah, code), JSON.stringify(map));
+      storage?.setItem(cacheKey(surah, code), JSON.stringify(map));
     } catch {
       // Quota exceeded — keep the in-memory copy only.
     }
@@ -121,7 +130,7 @@ export async function loadChapterTranslation(surah: number, code = activeLang): 
 export function setTranslationLang(code: string) {
   if (!TRANSLATION_OPTIONS.some((o) => o.code === code)) return;
   activeLang = code;
-  localStorage.setItem(LANG_KEY, code);
+  storage?.setItem(LANG_KEY, code);
   emit();
 }
 

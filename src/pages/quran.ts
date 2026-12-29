@@ -884,7 +884,7 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
     const translated = trMap?.[a.numberInSurah];
     if (translated) {
       return `<p dir="${trOption.rtl ? 'rtl' : 'ltr'}" class="text-base text-[var(--np-text)] leading-relaxed ${
-        trOption.rtl ? 'text-right' : ''
+        trOption.rtl ? 'text-right np-rtl-script' : ''
       }">${escapeHtml(translated)}</p>
         <p class="text-[10px] font-semibold uppercase tracking-wide text-[var(--np-text-muted)]">${escapeHtml(
           lang === 'bn' ? trOption.labelBn : trOption.labelEn
@@ -1209,7 +1209,11 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       <select data-quran-tr-lang class="h-7 max-w-[130px] bg-transparent text-xs font-semibold text-[var(--np-text)] outline-none" aria-label="${t(lang, 'কুরআন অনুবাদের ভাষা', 'Quran translation language')}">
         ${TRANSLATION_OPTIONS.map(
           (opt) =>
-            `<option value="${opt.code}" ${opt.code === translationLang ? 'selected' : ''}>${escapeHtml(lang === 'bn' ? opt.labelBn : opt.labelEn)} — ${escapeHtml(opt.nativeLabel)}</option>`
+            `<option value="${opt.code}" ${opt.code === translationLang ? 'selected' : ''}>${escapeHtml(
+              (lang === 'bn' ? opt.labelBn : opt.labelEn) === opt.nativeLabel
+                ? opt.nativeLabel
+                : `${lang === 'bn' ? opt.labelBn : opt.labelEn} — ${opt.nativeLabel}`
+            )}</option>`
         ).join('')}
       </select>
     </label>`;

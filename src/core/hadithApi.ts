@@ -3,6 +3,8 @@
  * (https://github.com/fawazahmed0/hadith-api, public domain / CC0).
  * Fetched per section so the app never ships multi-megabyte bundles.
  */
+import { HADITH_SECTION_TITLES_BN } from '../data/hadithSectionTitlesBn';
+
 const BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions';
 
 export type HadithLangCode = 'ben' | 'eng' | 'ara' | 'urd' | 'tur' | 'ind' | 'rus' | 'fra' | 'tam';
@@ -187,8 +189,9 @@ export async function fetchSections(slug: string, lang: HadithLangCode, _signal?
   if (!byLang) return [];
   const names = byLang[lang] ?? byLang.eng ?? byLang.ben ?? null;
   if (!names) return [];
+  const bnTitles = lang === 'ben' ? HADITH_SECTION_TITLES_BN[slug] : undefined;
   return Object.entries(names)
-    .map(([num, name]) => ({ number: Number(num), name }))
+    .map(([num, name]) => ({ number: Number(num), name: bnTitles?.[Number(num)] ?? name }))
     .sort((a, b) => a.number - b.number);
 }
 
