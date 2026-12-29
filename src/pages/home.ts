@@ -137,7 +137,8 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     { key: 'dhikrDone', label: t(lang, 'দৈনিক জিকির', 'Daily Dhikr') },
   ];
 
-  const heroPrimaryHref = isSafeUrl(cmsLayout.heroPrimaryHref) ? cmsLayout.heroPrimaryHref : `/quran/${state.prefs.lastReadSurah}`;
+  const resumeAyah = state.prefs.lastReadAyah > 1 ? `#ayah-${state.prefs.lastReadAyah}` : '';
+  const heroPrimaryHref = isSafeUrl(cmsLayout.heroPrimaryHref) ? cmsLayout.heroPrimaryHref : `/quran/${state.prefs.lastReadSurah}${resumeAyah}`;
   const heroSecondaryHref = isSafeUrl(cmsLayout.heroSecondaryHref) ? cmsLayout.heroSecondaryHref : '/namaz';
   const heroBgMarkup =
     cmsLayout.heroBgStyle === 'emerald'

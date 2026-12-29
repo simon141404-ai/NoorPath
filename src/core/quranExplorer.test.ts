@@ -106,3 +106,28 @@ test('filterAndSortSurahs supports Bengali digits, Arabic, revelation place, Juz
   assert.equal(juz18.length, 1);
   assert.equal(juz18[0].meta.number, 18);
 });
+
+test('search tolerates Bengali/English spelling variants and "সূরা" prefixes', () => {
+  const find = (search: string) =>
+    filterAndSortSurahs({ search, revelation: 'all', juzFilter: 0, sort: 'number_asc', cachedSet: new Set() });
+
+  for (const term of ['ইয়াসিন', 'ইয়াসীন', 'ইয়াছিন', 'সূরা ইয়াসিন', 'সূরা ৩৬', 'yasin', 'yaseen', 'Ya-Sin']) {
+    const result = find(term);
+    assert.equal(result.length, 1, `expected exactly Surah 36 for "${term}"`);
+    assert.equal(result[0].number, 36, `wrong Surah for "${term}"`);
+  }
+
+  assert.deepEqual(find('ফাতেহা').map((s) => s.number)[0], 1);
+  assert.deepEqual(find('কাহফ').map((s) => s.number), [18]);
+
+  // Exact matches keep priority: "নাস" must not fall back to fuzzy matches elsewhere.
+  assert.deepEqual(find('নাস').map((s) => s.number), [110, 114]);
+  assert.deepEqual(find('নিসা').map((s) => s.number), [4]);
+});
+
+test('Juz search treats a bare number as that Juz only', () => {
+  assert.deepEqual(filterJuzBreakdowns('৫', 0).map((j) => j.meta.number), [5]);
+  assert.deepEqual(filterJuzBreakdowns('5', 0).map((j) => j.meta.number), [5]);
+  assert.deepEqual(filterJuzBreakdowns('পারা ৫', 0).map((j) => j.meta.number), [5]);
+  assert.deepEqual(filterJuzBreakdowns('কাহফ', 0).map((j) => j.meta.number), [15, 16]);
+});

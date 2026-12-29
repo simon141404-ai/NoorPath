@@ -349,3 +349,13 @@ body.np-focus-mode .np-reader-toolbar { position: sticky; top: 0; }
   color: var(--np-text-secondary);
 }
 .np-preview-body a { color: var(--np-primary); text-decoration: underline; }
+
+/* Target ayah highlighted after a #ayah-N deep link */
+.np-ayah-flash {
+  animation: np-ayah-flash 2.4s ease-out 1;
+  border-radius: 0.75rem;
+}
+@keyframes np-ayah-flash {
+  0%, 35% { background-color: var(--np-primary-soft); box-shadow: inset 3px 0 0 var(--np-primary); }
+  100% { background-color: transparent; box-shadow: inset 3px 0 0 transparent; }
+}

@@ -45,6 +45,86 @@ export function normalizeDigits(input: string): string {
 
 const SURAH_MAP = new Map<number, SurahMeta>(ALL_114_SURAHS.map((s) => [s.number, s]));
 
+const SEARCH_PREFIX = /^(?:সূরা|সুরা|surah|sura|surat|juz|juza|para|পারা)\s*[:.\-]?\s*/i;
+
+const REVELATION_KEYWORDS: Record<string, 'meccan' | 'medinan'> = {
+  makki: 'meccan',
+  makkah: 'meccan',
+  mecca: 'meccan',
+  'মাক্কী': 'meccan',
+  'মক্কা': 'meccan',
+  madani: 'medinan',
+  madinah: 'medinan',
+  medina: 'medinan',
+  'মাদানী': 'medinan',
+  'মদিনা': 'medinan',
+};
+
+/** Drops a leading "সূরা / surah / juz" style word so "সূরা ইয়াসিন" still finds Yasin. */
+export function stripSearchPrefix(query: string): string {
+  const stripped = query.trim().replace(SEARCH_PREFIX, '').trim();
+  return stripped || query.trim();
+}
+
+/**
+ * Folds spelling variants so "ইয়াসিন" / "ইয়াসীন", "ফাতিহা" / "ফাতেহা" and
+ * "yasin" / "yaseen" resolve to the same key. Only used as a fallback so exact
+ * matches keep priority.
+ */
+export function foldSearchText(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]/g, '')
+    .replace(/[\u0981-\u0983\u09bc-\u09cd\u09d7\u09e2\u09e3]/g, '')
+    .replace(/ছ/g, 'স')
+    .replace(/[’'`´\-–—_.:;,()[\]/]/g, '')
+    .replace(/\s+/g, '')
+    .replace(/e|i/g, 'e')
+    .replace(/o|u/g, 'o')
+    .replace(/(.)\1+/g, '$1');
+}
+
+function strictSurahMatch(s: SurahMeta, query: string): boolean {
+  const q = query.toLowerCase();
+  return (
+    s.nameEn.toLowerCase().includes(q) ||
+    s.nameEn.toLowerCase().replace(/['’-]/g, '').includes(q.replace(/['’-]/g, '')) ||
+    s.nameBn.includes(q) ||
+    s.meaningEn.toLowerCase().includes(q) ||
+    s.meaningBn.includes(q) ||
+    s.nameArabic.includes(q)
+  );
+}
+
+function foldedSurahMatch(s: SurahMeta, query: string): boolean {
+  const q = foldSearchText(query);
+  if (!q) return false;
+  return [s.nameBn, s.nameEn, s.meaningBn, s.meaningEn, s.nameArabic].some((field) => foldSearchText(field).includes(q));
+}
+
+/**
+ * Filters Surahs by a free-text or numeric query. Exact matches win; spelling-folded
+ * matches are used only when the exact pass finds nothing.
+ */
+export function matchSurahsByQuery(list: EnrichedSurah[], query: string): EnrichedSurah[] {
+  const stripped = stripSearchPrefix(query);
+  if (!stripped) return list;
+  const digits = normalizeDigits(stripped).replace(/\D/g, '');
+  if (digits) {
+    const byNumber = list.filter((s) => String(s.number).startsWith(digits));
+    if (byNumber.length > 0) return byNumber;
+  }
+  const strict = list.filter((s) => strictSurahMatch(s, stripped));
+  if (strict.length > 0) return strict;
+  return list.filter((s) => foldedSurahMatch(s, stripped));
+}
+
+export function surahMatchesQuery(s: SurahMeta, query: string): boolean {
+  return matchSurahsByQuery([s as EnrichedSurah], query).length > 0;
+}
+
 /**
  * Compute exact Surah:Ayah segments for every one of the 30 Juz using canonical Hafs start boundaries.
  */
@@ -150,43 +230,31 @@ export interface SurahFilterOptions {
 }
 
 export function filterAndSortSurahs(opts: SurahFilterOptions): EnrichedSurah[] {
-  const rawQ = opts.search.trim().toLowerCase();
-  const normQ = normalizeDigits(rawQ);
-  const asNum = /^\d+$/.test(normQ) ? Number(normQ) : NaN;
+  const keywordRevelation = REVELATION_KEYWORDS[stripSearchPrefix(opts.search).toLowerCase()] ?? null;
 
-  const filtered = ENRICHED_SURAHS.filter((s) => {
-    const isOffline = s.hasBundledText || opts.cachedSet.has(s.number);
-    if (opts.revelation === 'offline' && !isOffline) return false;
-    if (opts.revelation === 'meccan' && s.revelationType !== 'meccan') return false;
-    if (opts.revelation === 'medinan' && s.revelationType !== 'medinan') return false;
+  const candidates = ENRICHED_SURAHS.filter((s) => {
+    if (keywordRevelation) {
+      if (s.revelationType !== keywordRevelation) return false;
+    } else {
+      const isOffline = s.hasBundledText || opts.cachedSet.has(s.number);
+      if (opts.revelation === 'offline' && !isOffline) return false;
+      if (opts.revelation === 'meccan' && s.revelationType !== 'meccan') return false;
+      if (opts.revelation === 'medinan' && s.revelationType !== 'medinan') return false;
+    }
     if (opts.juzFilter > 0 && !s.juzList.includes(opts.juzFilter)) return false;
-
-    if (!rawQ) return true;
-    if (!Number.isNaN(asNum) && (s.number === asNum || s.juzList.includes(asNum))) return true;
-    if (rawQ === 'makki' || rawQ === 'makkah' || rawQ === 'mecca' || rawQ === 'মাক্কী' || rawQ === 'মক্কা') {
-      return s.revelationType === 'meccan';
-    }
-    if (rawQ === 'madani' || rawQ === 'madinah' || rawQ === 'medina' || rawQ === 'মাদানী' || rawQ === 'মদিনা') {
-      return s.revelationType === 'medinan';
-    }
-    return (
-      s.nameEn.toLowerCase().includes(rawQ) ||
-      s.nameEn.toLowerCase().replace(/['’-]/g, '').includes(rawQ.replace(/['’-]/g, '')) ||
-      s.nameBn.includes(rawQ) ||
-      s.meaningEn.toLowerCase().includes(rawQ) ||
-      s.meaningBn.includes(rawQ) ||
-      s.nameArabic.includes(rawQ)
-    );
+    return true;
   });
 
-  return filtered.sort((a, b) => {
+  const matched = keywordRevelation ? candidates : matchSurahsByQuery(candidates, opts.search);
+
+  return matched.sort((a, b) => {
     switch (opts.sort) {
       case 'number_desc':
         return b.number - a.number;
       case 'ayah_asc':
         return a.ayahCount - b.ayahCount || a.number - b.number;
       case 'ayah_desc':
-        return b.ayahCount - a.ayahCount || a.number - b.number;
+        return b.ayahCount - a.ayahCount || b.number - a.number;
       case 'alpha':
         return a.nameEn.localeCompare(b.nameEn);
       case 'number_asc':
@@ -197,30 +265,37 @@ export function filterAndSortSurahs(opts: SurahFilterOptions): EnrichedSurah[] {
 }
 
 export function filterJuzBreakdowns(search: string, juzFilter: number): JuzBreakdown[] {
-  const rawQ = search.trim().toLowerCase();
-  const normQ = normalizeDigits(rawQ);
-  const asNum = /^\d+$/.test(normQ) ? Number(normQ) : NaN;
+  const base = JUZ_BREAKDOWNS.filter((jb) => juzFilter === 0 || jb.meta.number === juzFilter);
+  const stripped = stripSearchPrefix(search);
+  if (!stripped) return base;
 
-  return JUZ_BREAKDOWNS.filter((jb) => {
-    if (juzFilter > 0 && jb.meta.number !== juzFilter) return false;
-    if (!rawQ) return true;
-    if (!Number.isNaN(asNum) && jb.meta.number === asNum) return true;
-    if (
-      jb.meta.nameEn.toLowerCase().includes(rawQ) ||
-      jb.meta.nameBn.includes(rawQ) ||
-      jb.meta.nameArabic.includes(rawQ)
-    ) {
-      return true;
-    }
-    return jb.segments.some((seg) => {
-      const s = SURAH_MAP.get(seg.surahNumber);
-      if (!s) return false;
-      return (
-        (!Number.isNaN(asNum) && s.number === asNum) ||
-        s.nameEn.toLowerCase().includes(rawQ) ||
-        s.nameBn.includes(rawQ) ||
-        s.nameArabic.includes(rawQ)
-      );
-    });
+  const digits = normalizeDigits(stripped).replace(/\D/g, '');
+  if (digits && /^\d+$/.test(normalizeDigits(stripped).trim())) {
+    // A bare number selects that Juz only, never every Juz containing that Surah.
+    const exact = base.filter((jb) => jb.meta.number === Number(digits));
+    if (exact.length > 0) return exact;
+  }
+
+  const strict = base.filter((jb) => juzMatchesStrict(jb, stripped));
+  if (strict.length > 0) return strict;
+  const foldedQuery = foldSearchText(stripped);
+  return base.filter((jb) => juzMatchesFolded(jb, foldedQuery));
+}
+
+function juzMatchesStrict(jb: JuzBreakdown, query: string): boolean {
+  const q = query.toLowerCase();
+  if (jb.meta.nameEn.toLowerCase().includes(q) || jb.meta.nameBn.includes(q) || jb.meta.nameArabic.includes(q)) return true;
+  return jb.segments.some((seg) => {
+    const s = SURAH_MAP.get(seg.surahNumber);
+    return s ? strictSurahMatch(s, query) : false;
+  });
+}
+
+function juzMatchesFolded(jb: JuzBreakdown, foldedQuery: string): boolean {
+  if (!foldedQuery) return false;
+  if ([jb.meta.nameBn, jb.meta.nameEn, jb.meta.nameArabic].some((name) => foldSearchText(name).includes(foldedQuery))) return true;
+  return jb.segments.some((seg) => {
+    const s = SURAH_MAP.get(seg.surahNumber);
+    return s ? foldedSurahMatch(s, foldedQuery) : false;
   });
 }

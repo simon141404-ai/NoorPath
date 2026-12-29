@@ -15,6 +15,7 @@ import {
   filterJuzBreakdowns,
   getQuranCorpusStats,
   JUZ_BREAKDOWNS,
+  matchSurahsByQuery,
   type EnrichedSurah,
   type JuzBreakdown,
   type RevelationFilter,
@@ -292,6 +293,8 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
   const state = getState();
   const stats = getQuranCorpusStats();
   const lastMeta = QURAN_META.find((s) => s.number === state.prefs.lastReadSurah) ?? QURAN_META[0];
+  const resumeAyah = state.prefs.lastReadSurah === lastMeta.number ? Math.max(1, state.prefs.lastReadAyah) : 1;
+  const resumeHref = `/quran/${lastMeta.number}${resumeAyah > 1 ? `#ayah-${resumeAyah}` : ''}`;
   const cachedNums = new Set(getCachedSurahNumbers());
   const offlineCount = QURAN_META.filter((s) => s.hasBundledText || cachedNums.has(s.number)).length;
   const activeReciterId = getAudioState().reciterId;
@@ -329,8 +332,10 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
             ${icons.book}
             <span>${t(lang, 'পারা ন্যাভিগেটর (৩০)', 'Juz Navigator (30)')}</span>
           </button>
-          <a href="/quran/${lastMeta.number}" class="np-btn-primary px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap">
-            ${t(lang, 'পড়া চালিয়ে যান', 'Continue')}: ${lang === 'bn' ? lastMeta.nameBn : lastMeta.nameEn}
+          <a href="${resumeHref}" class="np-btn-primary px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap">
+            ${t(lang, 'পড়া চালিয়ে যান', 'Continue')}: ${lang === 'bn' ? lastMeta.nameBn : lastMeta.nameEn}${
+              resumeAyah > 1 ? ` · ${t(lang, 'আয়াত', 'Ayah')} ${localizeNumber(resumeAyah, lang)}` : ''
+            }
           </a>
         </div>
       </header>
@@ -618,23 +623,8 @@ const openNoteKeys = new Set<string>();
 let readerSurahFilter = '';
 let mobileSurahPickerOpen = false;
 
-function matchesSurahQuery(s: EnrichedSurah, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const bnDigits = q.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
-  return (
-    String(s.number) === bnDigits ||
-    String(s.number).includes(bnDigits) ||
-    s.nameBn.toLowerCase().includes(q) ||
-    s.nameEn.toLowerCase().includes(q) ||
-    s.nameArabic.includes(q) ||
-    s.meaningBn.toLowerCase().includes(q) ||
-    s.meaningEn.toLowerCase().includes(q)
-  );
-}
-
 function renderSurahListItems(activeNum: number, query: string, lang: Language): string {
-  const list = ENRICHED_SURAHS.filter((s) => matchesSurahQuery(s, query));
+  const list = matchSurahsByQuery(ENRICHED_SURAHS, query);
   if (list.length === 0) {
     return `<p class="px-3 py-6 text-center text-xs text-[var(--np-text-muted)]">${t(lang, 'কোনো সূরা পাওয়া যায়নি।', 'No matching Surah.')}</p>`;
   }
@@ -801,7 +791,7 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
             const isPlayingThis = audio.surahNumber === surah.meta.number && audio.ayahNumber === a.numberInSurah && audio.playing;
 
             return `
-              <section class="py-6 space-y-4" data-ayah-section="${a.numberInSurah}">
+              <section id="ayah-${a.numberInSurah}" class="py-6 space-y-4 scroll-mt-40" data-ayah-section="${a.numberInSurah}">
                 <!-- Header & Enhanced 7-Action Bar -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <span class="text-xs font-semibold text-[var(--np-text-muted)] tabular-nums shrink-0">
@@ -965,7 +955,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
   const wbwLang = state.prefs.wbwLang;
 
   recordVisit(`/quran/${safeNum}`, `সূরা ${meta.nameBn}`, `Surah ${meta.nameEn}`);
-  recordLastRead(safeNum, 1);
+  const savedAyah = state.prefs.lastReadSurah === safeNum ? Math.max(1, state.prefs.lastReadAyah) : 1;
+  recordLastRead(safeNum, savedAyah);
 
   const readerConfig: ReaderConfig = {
     offlineKey: `surah-${safeNum}`,
@@ -1166,6 +1157,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           wbwError,
           notice: currentNotice,
         });
+        applyDeepLink();
       };
 
       const ensureWbwLoaded = async () => {
@@ -1208,11 +1200,64 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       const activeLink = el.querySelector(`#reader-surah-list a[data-surah-nav="${safeNum}"]`) as HTMLElement | null;
       activeLink?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
 
+      // Deep link support: /quran/2#ayah-255 or /quran/2?ayah=255
+      const deepLinkAyah = (): number => {
+        const fromHash = /^#ayah-(\d+)$/.exec(window.location.hash)?.[1];
+        const fromQuery = new URLSearchParams(window.location.search).get('ayah');
+        const parsed = Number(fromHash ?? fromQuery ?? '');
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : NaN;
+      };
+      let deepLinkApplied = false;
+      const applyDeepLink = () => {
+        if (deepLinkApplied) return;
+        const ayahNum = deepLinkAyah();
+        if (!Number.isFinite(ayahNum)) {
+          deepLinkApplied = true;
+          return;
+        }
+        const target = el.querySelector(`[data-ayah-section="${ayahNum}"]`) as HTMLElement | null;
+        if (!target) return;
+        deepLinkApplied = true;
+        const scrollToTarget = () => {
+          const offset = 170; // sticky site header + reader toolbar
+          const top = target.getBoundingClientRect().top + window.scrollY - offset;
+          window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior });
+        };
+        requestAnimationFrame(() => {
+          scrollToTarget();
+          target.classList.add('np-ayah-flash');
+          window.setTimeout(() => target.classList.remove('np-ayah-flash'), 2400);
+          // Fonts/word-by-word tiles can shift layout right after mount.
+          window.setTimeout(scrollToTarget, 350);
+        });
+      };
+
+      // Remember the ayah the reader is actually on, so "Continue" resumes in place.
+      let scrollTimer = 0;
+      const onScroll = () => {
+        if (scrollTimer) return;
+        scrollTimer = window.setTimeout(() => {
+          scrollTimer = 0;
+          const sections = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
+          if (sections.length === 0) return;
+          let current = Number(sections[0].dataset.ayahSection) || 1;
+          for (const section of sections) {
+            if (section.getBoundingClientRect().top <= 140) current = Number(section.dataset.ayahSection) || current;
+            else break;
+          }
+          recordLastRead(safeNum, current);
+        }, 400);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+
       // Automatically fetch uncached Surahs from the 114 list with smooth skeleton
       if (!currentSurah) {
         void fetchSurahNow();
-      } else if ((getState().prefs.wordByWord || getExpandedSet(safeNum).size > 0) && !currentWbw) {
-        void ensureWbwLoaded();
+      } else {
+        applyDeepLink();
+        if ((getState().prefs.wordByWord || getExpandedSet(safeNum).size > 0) && !currentWbw) {
+          void ensureWbwLoaded();
+        }
       }
 
       const updateSurahLists = () => {
@@ -1409,6 +1454,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         disposed = true;
         cleanupReader();
         unsubAudio();
+        if (scrollTimer) window.clearTimeout(scrollTimer);
+        window.removeEventListener('scroll', onScroll);
         el.removeEventListener('input', onInput);
         el.removeEventListener('click', onClick);
       };
