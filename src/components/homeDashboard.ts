@@ -5,13 +5,13 @@ type PrayerSchedule = ReturnType<typeof calculatePrayerTimes>;
 import { escapeHtml, t } from '../core/i18n';
 import { getState, updatePrefs } from '../core/store';
 import { getBundledSurah } from '../data/quranData';
+import { pickRotatingItem } from '../core/dailyRotation';
 import { openContentCardModal } from './ayahCardModal';
 import type { Language } from '../types';
 import { icons } from './icons';
 import { copyToClipboard, showToast } from './toast';
 
 const TRACKER_KEY = 'noorpath_salah_week_v1';
-const AYAH_INDEX_KEY = 'noorpath_ayah_of_day_index_v1';
 
 const PRAYER_ROWS: Array<{ id: 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'; bn: string; en: string }> = [
   { id: 'fajr', bn: 'ফজর', en: 'Fajr' },
@@ -402,9 +402,10 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
     if (clockEl) {
       const cityClock = cityNow(now, cityOf().timezoneOffsetHours);
       const hours24 = cityClock.getHours();
-      const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
-      const suffix = hours24 < 12 ? 'AM' : 'PM';
-      const time = `${pad2(hours12)}:${pad2(cityClock.getMinutes())}:${pad2(cityClock.getSeconds())} ${suffix}`;
+      const use12 = getState().prefs.timeFormat !== '24h';
+      const hours = use12 ? (hours24 % 12 === 0 ? 12 : hours24 % 12) : hours24;
+      const suffix = use12 ? (hours24 < 12 ? ' AM' : ' PM') : '';
+      const time = `${pad2(hours)}:${pad2(cityClock.getMinutes())}:${pad2(cityClock.getSeconds())}${suffix}`;
       clockEl.textContent = localizeNumber(time, lang);
     }
 
@@ -542,20 +543,15 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
   let currentVerse: DailyAyah | null = null;
 
   if (verses.length > 0) {
-    const today = isoDate(new Date());
-    const stored = readJson<{ date?: string; index?: number }>(AYAH_INDEX_KEY, {});
-    let index = stored.date === today && Number.isInteger(stored.index) ? (stored.index as number) : -1;
-    if (index < 0 || index >= verses.length) {
-      index = Math.floor(Math.random() * verses.length);
-      if (verses.length > 1 && index === stored.index) index = (index + 1) % verses.length;
-      writeJson(AYAH_INDEX_KEY, { date: today, index });
-    }
-    currentVerse = verses[index];
-    if (arabicEl) arabicEl.textContent = currentVerse.arabic;
-    if (bnEl) bnEl.textContent = lang === 'bn' ? currentVerse.bn : currentVerse.en;
+    // Rotates on every homepage visit; the last three picks are skipped so a refresh or a
+    // Home click always brings a different ayah.
+    const verse = pickRotatingItem('ayah', verses, (item) => `${item.surah}:${item.ayah}`) ?? verses[0];
+    currentVerse = verse;
+    if (arabicEl) arabicEl.textContent = verse.arabic;
+    if (bnEl) bnEl.textContent = lang === 'bn' ? verse.bn : verse.en;
     if (refEl) {
-      const surahName = lang === 'bn' ? currentVerse.surahNameBn : currentVerse.surahNameEn;
-      refEl.textContent = `${surahName} · ${localizeNumber(currentVerse.ayah, lang)}`;
+      const surahName = lang === 'bn' ? verse.surahNameBn : verse.surahNameEn;
+      refEl.textContent = `${surahName} · ${localizeNumber(verse.ayah, lang)}`;
     }
     if (linkEl) linkEl.setAttribute('href', `/quran/${currentVerse.surah}#ayah-${currentVerse.ayah}`);
   }

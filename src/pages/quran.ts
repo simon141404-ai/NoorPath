@@ -36,7 +36,7 @@ import {
   type RevelationFilter,
   type SurahSortMode,
 } from '../core/quranExplorer';
-import { addReadingSeconds, getAyahNote, getState, getSurahProgress, isBookmarked, recordLastRead, recordVisit, saveAyahNote, toggleBookmark, toggleWorshipItem, updatePrefs } from '../core/store';
+import { addReadingSeconds, getAyahNote, getQuranOverallPercent, getReadAyahCount, getState, getSurahProgress, hasStartedQuran, isBookmarked, QURAN_TOTAL_AYAHS, recordLastRead, recordVisit, saveAyahNote, toggleBookmark, toggleWorshipItem, updatePrefs } from '../core/store';
 import { getBundledSurah, JUZ_INDEX, QURAN_META } from '../data/quranData';
 import type { AyahWord, BundledSurah, Language, SurahWbwMap, WbwDisplayLang } from '../types';
 
@@ -351,6 +351,9 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
   const offlineCount = QURAN_META.filter((s) => s.hasBundledText || cachedNums.has(s.number)).length;
   const wbwNums = getWbwSurahSet();
   const lastPercent = surahProgressPercent(lastMeta.number, resumeAyah);
+  const quranOverallPercent = getQuranOverallPercent();
+  const quranReadAyahs = getReadAyahCount();
+  const quranStarted = hasStartedQuran();
   const khatmDone = state.prefs.khatmJuzDone ?? [];
   const khatmPercent = Math.round((khatmDone.length / KHATM_TOTAL_JUZ) * 100);
   const khatmDay = khatmDayIndex(state.prefs.khatmStartISO);
@@ -402,6 +405,28 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
           </a>
         </div>
       </header>
+
+      <!-- Real reading progress, read straight from localStorage -->
+      <section class="np-surface rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3" aria-label="${t(lang, 'আপনার পাঠ অগ্রগতি', 'Your reading progress')}">
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-xs font-bold text-[var(--np-text)]">${t(lang, 'পাঠ অগ্রগতি', 'Reading progress')}</span>
+          <span class="text-[11px] font-semibold text-[var(--np-primary)] tabular-nums">${localizeNumber(quranOverallPercent, lang)}% ${t(lang, 'সম্পূর্ণ', 'complete')}</span>
+        </div>
+        <div class="flex-1 h-2 rounded-full bg-[var(--np-surface-muted)] overflow-hidden" role="progressbar" aria-valuenow="${quranOverallPercent}" aria-valuemin="0" aria-valuemax="100">
+          <div class="h-full bg-[var(--np-primary)] transition-all duration-300" style="width:${quranOverallPercent}%"></div>
+        </div>
+        <span class="text-[11px] text-[var(--np-text-muted)] tabular-nums shrink-0">
+          ${
+            quranStarted
+              ? t(
+                  lang,
+                  `${localizeNumber(quranReadAyahs, lang)} / ${localizeNumber(QURAN_TOTAL_AYAHS, lang)} আয়াত পড়া হয়েছে`,
+                  `${quranReadAyahs} of ${QURAN_TOTAL_AYAHS} ayahs read`
+                )
+              : t(lang, 'এখনো শুরু করা হয়নি — সূরা আল-ফাতিহা দিয়ে শুরু করুন', 'Not started yet — begin with Surah Al-Fatihah')
+          }
+        </span>
+      </section>
 
       <!-- Clean Corpus Summary Row -->
       <section class="np-surface rounded-xl px-4 py-3 grid grid-cols-2 sm:grid-cols-5 gap-3 text-center sm:text-left" aria-label="${t(lang, 'কুরআন পরিসংখ্যান', 'Quran corpus summary')}">

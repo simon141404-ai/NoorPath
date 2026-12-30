@@ -314,6 +314,22 @@ export function renderSidebar(currentPath: string, lang: Language): string {
           </button>
         </div>
 
+        <!-- Settings pill: entry point for every preference -->
+        <a
+          href="/settings"
+          data-sidebar-nav
+          aria-current="${currentPath === '/settings' ? 'page' : 'false'}"
+          class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold border transition-colors ${
+            currentPath === '/settings'
+              ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border-[var(--np-primary)]'
+              : 'bg-[var(--np-surface-soft)] text-[var(--np-text)] border-[var(--np-border)] hover:border-[var(--np-primary)] hover:text-[var(--np-primary)]'
+          }"
+        >
+          ${icons.sliders}
+          <span>${t(lang, 'সেটিংস', 'Settings')}</span>
+          <span class="ml-auto opacity-70">${icons.chevronRight}</span>
+        </a>
+
         <!-- Top Widget: Quick Tasbih & Qibla -->
         <div
           id="np-sidebar-tasbih"

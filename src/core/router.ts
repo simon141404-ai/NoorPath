@@ -20,6 +20,13 @@ export function parseRoute(href?: string): RouteMatch {
   };
 }
 
+let navigationId = 0;
+
+/** Increments on every route change, so per-visit caches can tell renders apart from visits. */
+export function getNavigationId() {
+  return navigationId;
+}
+
 export function navigate(to: string, replace = false) {
   if (typeof window === 'undefined') return;
   const target = to.startsWith('/') ? to : `/${to}`;
@@ -30,6 +37,7 @@ export function navigate(to: string, replace = false) {
   }
   window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   const match = parseRoute(target);
+  navigationId += 1;
   listeners.forEach((fn) => fn(match));
 }
 
@@ -48,6 +56,7 @@ export function initRouter() {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
     const match = parseRoute();
+    navigationId += 1;
     listeners.forEach((fn) => fn(match));
   });
 

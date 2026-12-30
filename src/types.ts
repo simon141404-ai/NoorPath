@@ -1,4 +1,6 @@
 export type Language = 'bn' | 'en';
+export type TimeFormat = '12h' | '24h';
+export type AdhanVoiceId = 'sample-1' | 'sample-2' | 'sample-3';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ReaderFontId = 'hind' | 'noto-sans' | 'noto-serif' | 'tiro';
 export type ReaderLeading = 1.5 | 1.75 | 2.1;
@@ -287,6 +289,18 @@ export interface AppPreferences {
   tasbihPresetId: string;
   lastReadSurah: number;
   lastReadAyah: number;
+  /** Furthest ayah reached per surah (surah number as string key), used for real progress. */
+  quranReadAyahs: Record<string, number>;
+  /** False until the reader opens the Quran for the first time. */
+  quranStarted: boolean;
+  /** 12- or 24-hour clock for every prayer time and clock in the app. */
+  timeFormat: TimeFormat;
+  /** Shows the excused-day (ওজর) tracker in the worship card. */
+  sistersMode: boolean;
+  /** ISO dates the user marked as excused, skipped by the worship streak. */
+  excusedDays: string[];
+  /** Adhan notification sample id. */
+  adhanVoice: AdhanVoiceId;
   /** Per-surah reading percentage (1–100) keyed by surah number as a string. */
   surahProgress: Record<string, number>;
   /** Total seconds spent reading Quran, accumulated across sessions. */

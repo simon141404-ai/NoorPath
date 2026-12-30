@@ -17,12 +17,15 @@ import {
   getWorshipStreakDays,
   isBookmarked,
   toggleBookmark,
+  toggleExcusedDay,
   toggleWorshipItem,
 } from '../core/store';
 import { getOverallQuizStats } from '../data/course/courseQuizzes';
 import { ALL_BIOGRAPHIES } from '../core/biographiesService';
 import { getAllArticles } from '../core/encyclopediaService';
-import { DAILY_DUA, DAILY_HADITH, DUAS, HADITH_ITEMS } from '../data/duaHadithData';
+import { DAILY_DUA, DAILY_HADITH, DUAS, HADITH_COLLECTIONS, HADITH_ITEMS } from '../data/duaHadithData';
+import { pickRotatingItem } from '../core/dailyRotation';
+import { getQuranOverallPercent, hasStartedQuran } from '../core/store';
 import { QURAN_META } from '../data/quranData';
 import { HISTORY_ERAS } from '../data/islamicHistoryData';
 import { getBanglaDate } from '../data/islamicCalendarData';
@@ -56,6 +59,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
   const hijri = gregorianToHijri(now);
   const bangla = getBanglaDate(now);
   const progress = countWorshipProgress(state.worshipLog);
+  const excusedToday = (state.prefs.excusedDays ?? []).includes(state.worshipLog.dateISO);
   const streakDays = getWorshipStreakDays(state.worshipHistory, state.worshipLog, now);
   const courseOverall = getOverallCourseProgress(state.courseCompletedIds);
   const quizStats = getOverallQuizStats(state.courseQuizScores);
@@ -77,8 +81,12 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
   const cmsLayout = cms.layout;
   // The seeded CMS cards still hold the static defaults; rotate local content daily until an
   // admin actually edits the card, at which point their text wins.
-  const seededHadith = cms.dailyCards.hadith.arabic.trim() === DAILY_HADITH.arabic.trim();
-  const seededDua = cms.dailyCards.dua.arabic.trim() === DAILY_DUA.arabic.trim();
+  // A card is still "seeded" when its text is one of our own bundled entries; anything else is
+  // an admin-authored override and wins over the rotation.
+  const cmsHadithArabic = cms.dailyCards.hadith.arabic.trim();
+  const cmsDuaArabic = cms.dailyCards.dua.arabic.trim();
+  const seededHadith = HADITH_ITEMS.some((item) => item.arabic.trim() === cmsHadithArabic);
+  const seededDua = DUAS.some((item) => item.arabic.trim() === cmsDuaArabic);
   const hadithCard = cms.dailyCards.hadith;
   const duaCard = cms.dailyCards.dua;
   const publishedPosts = cms.posts.filter((p) => p.status === 'published');
@@ -87,19 +95,28 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
       ? publishedPosts
       : publishedPosts.filter((p) => p.category === selectedArticleCat);
 
-  const dayOfYear = Math.floor(
-    (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000
-  );
-  const fallbackDua = DUAS[dayOfYear % DUAS.length] ?? DAILY_DUA;
-  const dailyHadith = HADITH_ITEMS[dayOfYear % HADITH_ITEMS.length] ?? DAILY_HADITH;
+  // Each visit rotates all three daily cards independently; the rotation memory lives in
+  // localStorage so a refresh, a Home click, or a new session never repeats the last picks.
+  const fallbackDua = pickRotatingItem('dua', DUAS, (dua) => dua.id) ?? DAILY_DUA;
+  const dailyHadith = pickRotatingItem('hadith', HADITH_ITEMS, (hadith) => hadith.id) ?? DAILY_HADITH;
   const hadithSubtitle =
     lang === 'bn' ? `${dailyHadith.bookBn} · ${dailyHadith.gradingBn}` : `${dailyHadith.bookEn} · ${dailyHadith.gradingEn}`;
+  const hadithCollection = HADITH_COLLECTIONS.find((c) => c.slug === dailyHadith.collection);
+  const hadithNumberIsNumeric = /^\d+$/.test(dailyHadith.hadithNumber ?? '');
+  const hadithReference =
+    lang === 'bn'
+      ? [
+          hadithCollection?.titleBn ?? dailyHadith.bookBn,
+          hadithNumberIsNumeric ? `হাদিস ${localizeNumber(dailyHadith.hadithNumber, lang)}` : dailyHadith.bookBn,
+          dailyHadith.gradingBn,
+        ].join(' · ')
+      : dailyHadith.verifiedReference;
   const dailyHadithText = seededHadith
     ? {
         arabic: dailyHadith.arabic,
         transliteration: '',
         translation: dailyHadith.translationBn,
-        reference: lang === 'bn' ? `${dailyHadith.bookBn} · ${dailyHadith.gradingBn}` : dailyHadith.verifiedReference,
+        reference: hadithReference,
       }
     : hadithCard;
   const dailyDuaText = seededDua
@@ -116,7 +133,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     return { iso, dayLabel, completed: p.completed, total: p.total, percent: p.percent, isToday: i === 6 };
   });
 
-  const hadithSaved = isBookmarked('hadith', DAILY_HADITH.id);
+  const hadithSaved = isBookmarked('hadith', dailyHadith.id);
   const duaSaved = isBookmarked('dua', fallbackDua.id);
   const isRamadan = hijri.month === 9;
 
@@ -151,11 +168,17 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
 
   const lastReadMeta = QURAN_META.find((m) => m.number === state.prefs.lastReadSurah) ?? QURAN_META[0];
   const lastReadAyahNo = Math.max(1, state.prefs.lastReadAyah);
-  const lastReadLabel =
-    lang === 'bn'
+  const readingStarted = hasStartedQuran();
+  const overallPercent = getQuranOverallPercent();
+  const lastReadLabel = !readingStarted
+    ? t(lang, 'এখনো শুরু করা হয়নি', 'Not started yet')
+    : lang === 'bn'
       ? `${lastReadMeta.nameBn} • আয়াত ${localizeNumber(lastReadAyahNo, lang)}`
       : `${lastReadMeta.nameEn} • Ayah ${lastReadAyahNo}`;
-  const lastReadHref = `/quran/${lastReadMeta.number}${lastReadAyahNo > 1 ? `#ayah-${lastReadAyahNo}` : ''}`;
+  const lastReadHref = readingStarted
+    ? `/quran/${lastReadMeta.number}${lastReadAyahNo > 1 ? `#ayah-${lastReadAyahNo}` : ''}`
+    : '/quran/1#ayah-1';
+  const overallLabel = `${localizeNumber(overallPercent, lang)}% ${t(lang, 'সম্পূর্ণ', 'complete')}`;
 
   const resumeAyah = state.prefs.lastReadAyah > 1 ? `#ayah-${state.prefs.lastReadAyah}` : '';
   const heroPrimaryHref = isSafeUrl(cmsLayout.heroPrimaryHref) ? cmsLayout.heroPrimaryHref : `/quran/${state.prefs.lastReadSurah}${resumeAyah}`;
@@ -231,12 +254,18 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             <div class="relative mt-3 rounded-xl bg-black/20 border border-white/10 p-3">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#EED9A4]">${t(lang, 'সর্বশেষ পঠিত', 'Last read')}</span>
-                <span class="text-[10px] text-[#C7D2CC]">${localizeNumber(lastReadMeta.number, lang)}/${localizeNumber(114, lang)}</span>
+                <span class="text-[10px] text-[#C7D2CC] tabular-nums" data-hero-progress-label>${escapeHtml(overallLabel)}</span>
               </div>
-              <p class="mt-1 text-sm font-semibold truncate">${escapeHtml(lastReadLabel)}</p>
-              <a href="${escapeHtml(lastReadHref)}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#EED9A4] hover:text-[#FFE9B8] transition-colors">
-                ${t(lang, 'পড়া চালিয়ে যান', 'Continue reading')} →
-              </a>
+              <p class="mt-1 text-sm font-semibold truncate" data-hero-last-read>${escapeHtml(lastReadLabel)}</p>
+              <div class="mt-2 h-1 w-full rounded-full bg-white/15 overflow-hidden" role="progressbar" aria-valuenow="${overallPercent}" aria-valuemin="0" aria-valuemax="100" aria-label="${t(lang, 'কুরআন পাঠের অগ্রগতি', 'Quran reading progress')}">
+                <div class="h-full bg-[#EED9A4] transition-all duration-300" style="width:${overallPercent}%" data-hero-progress-bar></div>
+              </div>
+              <div class="mt-2 flex items-center justify-between gap-2">
+                <a href="${escapeHtml(lastReadHref)}" class="inline-flex items-center gap-1 text-xs font-semibold text-[#EED9A4] hover:text-[#FFE9B8] transition-colors" data-hero-continue>
+                  ${readingStarted ? t(lang, 'পড়া চালিয়ে যান', 'Continue reading') : t(lang, 'পড়া শুরু করুন', 'Start reading')} →
+                </a>
+                <span class="text-[10px] text-[#C7D2CC] tabular-nums">${localizeNumber(lastReadMeta.number, lang)}/${localizeNumber(114, lang)}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -302,6 +331,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                   </button>
                 </div>
               </div>
+              <div class="np-daily-fade">
               <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] mt-4 text-right" dir="rtl" lang="ar">${escapeHtml(dailyHadithText.arabic)}</p>
               ${dailyHadithText.transliteration ? `<p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(dailyHadithText.transliteration)}</p>` : ''}
               <p class="mt-2 text-base text-[var(--np-text)] leading-relaxed">
@@ -310,6 +340,10 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
               <p class="mt-2 text-xs text-[var(--np-text-muted)]">
                 ${t(lang, 'মান', 'Grading')}: ${lang === 'bn' ? dailyHadith.gradingBn : dailyHadith.gradingEn}
               </p>
+              <p class="mt-1 text-[11px] text-[var(--np-text-muted)]">
+                ${t(lang, 'সূত্র', 'Source')}: ${escapeHtml(dailyHadith.verifiedReference)}
+              </p>
+              </div>
             </div>
             <div class="pt-4 border-t border-[var(--np-border)]">
               <a href="/hadith/bukhari" class="inline-flex items-center gap-1 text-sm font-medium text-[var(--np-primary)] hover:underline">
@@ -356,7 +390,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                   </button>
                 </div>
               </div>
-              <div class="mt-4 grid gap-4 lg:grid-cols-2 lg:gap-8 items-start">
+              <div class="mt-4 grid gap-4 lg:grid-cols-2 lg:gap-8 items-start np-daily-fade">
                 <div>
                   <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] text-right leading-[2]" dir="rtl" lang="ar">${escapeHtml(dailyDuaText.arabic)}</p>
                   ${dailyDuaText.transliteration ? `<p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(dailyDuaText.transliteration)}</p>` : ''}
@@ -576,6 +610,22 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
               <div class="text-xs text-[var(--np-text-muted)]">${localizeNumber(progress.completed, lang)}/${localizeNumber(progress.total, lang)}</div>
             </div>
           </div>
+          ${
+            state.prefs.sistersMode
+              ? `<div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface-soft)] px-3 py-2">
+                  <span class="text-xs text-[var(--np-text-secondary)]">
+                    ${t(lang, 'ওজর (মাসিক) ট্র্যাকার — এই দিনটি ধারাবাহিকতা থেকে বাদ যাবে।', 'Excused-day tracker — this day is skipped in your streak.')}
+                  </span>
+                  <button type="button" data-toggle-excused class="min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    excusedToday
+                      ? 'bg-[var(--np-primary)] text-[var(--np-primary-text)] border-[var(--np-primary)]'
+                      : 'border-[var(--np-border-strong)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)]'
+                  }">
+                    ${excusedToday ? t(lang, 'ওজর হিসেবে চিহ্নিত', 'Marked as excused') : t(lang, 'ওজর হিসেবে চিহ্নিত করুন', 'Mark as excused')}
+                  </button>
+                </div>`
+              : ''
+          }
           <div class="mt-4 h-2.5 w-full rounded-full bg-[var(--np-surface-muted)] overflow-hidden" role="progressbar" aria-valuenow="${progress.percent}" aria-valuemin="0" aria-valuemax="100">
             <div class="h-full bg-[var(--np-primary)] transition-all duration-300" style="width:${progress.percent}%"></div>
           </div>
@@ -694,6 +744,12 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
         const target = e.target as HTMLElement | null;
         if (!target) return;
 
+        const excusedBtn = target.closest('[data-toggle-excused]') as HTMLElement | null;
+        if (excusedBtn) {
+          toggleExcusedDay(getState().worshipLog.dateISO);
+          return;
+        }
+
         const catBtn = target.closest('[data-article-cat]') as HTMLElement | null;
         if (catBtn?.dataset.articleCat) {
           selectedArticleCat = catBtn.dataset.articleCat as 'all' | CmsPostCategory;
@@ -719,7 +775,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
               titleBn: dailyHadith.bookBn,
               titleEn: dailyHadith.bookEn,
               subtitle: dailyHadithText.translation,
-              route: `/hadith/${DAILY_HADITH.collection}`,
+              route: `/hadith/${dailyHadith.collection}`,
             });
             showToast(added ? t(curLang, 'হাদিস সংরক্ষিত হয়েছে', 'Hadith saved to bookmarks') : t(curLang, 'বুকমার্ক থেকে সরানো হয়েছে', 'Removed from bookmarks'));
           } else if (which === 'daily-dua') {

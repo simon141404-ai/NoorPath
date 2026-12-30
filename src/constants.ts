@@ -36,6 +36,8 @@ export const BANGLADESH_CITIES: CityPreset[] = [
   { id: 'rangpur', nameBn: 'রংপুর', nameEn: 'Rangpur', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 25.7439, lng: 89.2752, timezoneOffsetHours: 6 },
   { id: 'mymensingh', nameBn: 'ময়মনসিংহ', nameEn: 'Mymensingh', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 24.7471, lng: 90.4203, timezoneOffsetHours: 6 },
   { id: 'cox-bazar', nameBn: 'কক্সবাজার', nameEn: 'Cox’s Bazar', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 21.4272, lng: 92.0058, timezoneOffsetHours: 6 },
+  { id: 'gazipur', nameBn: 'গাজীপুর', nameEn: 'Gazipur', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 23.9999, lng: 90.4203, timezoneOffsetHours: 6 },
+  { id: 'cumilla', nameBn: 'কুমিল্লা', nameEn: 'Cumilla', countryBn: 'বাংলাদেশ', countryEn: 'Bangladesh', lat: 23.4607, lng: 91.1809, timezoneOffsetHours: 6 },
   { id: 'london', nameBn: 'লন্ডন', nameEn: 'London', countryBn: 'যুক্তরাজ্য', countryEn: 'United Kingdom', lat: 51.5072, lng: -0.1276, timezoneOffsetHours: 0 },
   { id: 'makkah', nameBn: 'মক্কা', nameEn: 'Makkah', countryBn: 'সৌদি আরব', countryEn: 'Saudi Arabia', lat: 21.3891, lng: 39.8579, timezoneOffsetHours: 3 },
 ];

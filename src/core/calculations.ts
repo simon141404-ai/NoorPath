@@ -50,12 +50,24 @@ export function localizeNumber(value: number | string, lang: Language): string {
   return s.replace(/\d/g, (d) => map[Number(d)]);
 }
 
-export function formatTimeFromMinutes(totalMinutes: number, lang: Language, hour12 = true): string {
+let preferHour12 = true;
+
+/** Global 12/24-hour preference, applied to every formatted time in the app. */
+export function setHour12Format(value: boolean) {
+  preferHour12 = value;
+}
+
+export function getHour12Format(): boolean {
+  return preferHour12;
+}
+
+export function formatTimeFromMinutes(totalMinutes: number, lang: Language, hour12?: boolean): string {
+  const use12 = hour12 ?? preferHour12;
   const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
   let h = Math.floor(normalized / 60);
   const m = normalized % 60;
   const mm = String(m).padStart(2, '0');
-  if (!hour12) {
+  if (!use12) {
     return localizeNumber(`${String(h).padStart(2, '0')}:${mm}`, lang);
   }
   const suffix = h >= 12 ? (lang === 'bn' ? 'PM' : 'PM') : (lang === 'bn' ? 'AM' : 'AM');

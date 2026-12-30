@@ -12,7 +12,8 @@ import type {
   EncyclopediaArticle,
   EncyclopediaCategory,
 } from '../types';
-import { todayISO } from './calculations';
+import { setHour12Format, todayISO } from './calculations';
+import { QURAN_META } from '../data/quranData';
 import { buildThemeTokens, getPreset, prefersDarkScheme, resolvePresetId } from './themes';
 
 const STORAGE_KEY = 'noorpath_app_state_v1';
@@ -101,6 +102,8 @@ export function createDefaultPrefs(): AppPreferences {
     tasbihPresetId: 'subhanallah',
     lastReadSurah: 1,
     lastReadAyah: 1,
+    quranReadAyahs: {},
+    quranStarted: false,
     surahProgress: {},
     readingSeconds: 0,
     lastTafsirId: 'abu-bakr-zakaria',
@@ -110,6 +113,10 @@ export function createDefaultPrefs(): AppPreferences {
     printWithWbw: false,
     khatmStartISO: null,
     khatmJuzDone: [],
+    timeFormat: '12h',
+    sistersMode: false,
+    excusedDays: [],
+    adhanVoice: 'sample-1',
   };
 }
 
@@ -423,6 +430,7 @@ export function applyReaderVisuals(prefs: AppPreferences) {
 
   html.dataset.themePreset = preset.id;
   html.dataset.readerFont = readerFont;
+  setHour12Format(prefs.timeFormat !== '24h');
   html.style.setProperty('--np-reader-scale', String(readerScale / 100));
   html.style.setProperty('--np-reading-leading', String(readerLeading));
   html.style.fontSize = `${((16 * readerScale) / 100).toFixed(2)}px`;
@@ -506,11 +514,22 @@ export function recordLastRead(surah: number, ayah = 1, totalAyahs = 0) {
   const key = String(surah);
   const prevPct = state.prefs.surahProgress?.[key] ?? 0;
   const sameAyah = state.prefs.lastReadSurah === surah && state.prefs.lastReadAyah === ayah;
-  if (sameAyah && (pct === null || prevPct === pct)) return;
+  const readAyahs = { ...(state.prefs.quranReadAyahs ?? {}) };
+  readAyahs[key] = Math.max(readAyahs[key] ?? 0, ayah);
+  // Readers upgrading from the older progress format still need quranStarted / quranReadAyahs.
+  const needsBackfill = !state.prefs.quranStarted || readAyahs[key] !== state.prefs.quranReadAyahs?.[key];
+  if (sameAyah && (pct === null || prevPct === pct) && !needsBackfill) return;
   const nextProgress = pct === null ? state.prefs.surahProgress ?? {} : { ...(state.prefs.surahProgress ?? {}), [key]: pct };
   state = {
     ...state,
-    prefs: { ...state.prefs, lastReadSurah: surah, lastReadAyah: ayah, surahProgress: nextProgress },
+    prefs: {
+      ...state.prefs,
+      lastReadSurah: surah,
+      lastReadAyah: ayah,
+      surahProgress: nextProgress,
+      quranReadAyahs: readAyahs,
+      quranStarted: true,
+    },
   };
   if (typeof localStorage !== 'undefined') {
     try {
@@ -524,6 +543,50 @@ export function recordLastRead(surah: number, ayah = 1, totalAyahs = 0) {
 /** Reading percentage (1–100) recorded for a surah, or 0 when never opened. */
 export function getSurahProgress(surah: number): number {
   return state.prefs.surahProgress?.[String(surah)] ?? 0;
+}
+
+/** Total ayahs in the Quran — the denominator of the overall completion figure. */
+export const QURAN_TOTAL_AYAHS = 6236;
+
+/** True once the reader has opened the Quran at least once on this device. */
+export function hasStartedQuran(): boolean {
+  return (
+    Boolean(state.prefs.quranStarted) ||
+    Object.keys(state.prefs.quranReadAyahs ?? {}).length > 0 ||
+    Object.keys(state.prefs.surahProgress ?? {}).length > 0 ||
+    state.prefs.lastReadAyah > 1
+  );
+}
+
+/** Unique ayahs read so far, counted per surah up to the furthest ayah reached. */
+export function getReadAyahCount(): number {
+  const read = state.prefs.quranReadAyahs ?? {};
+  let total = 0;
+  for (const meta of QURAN_META) {
+    const reached = Math.min(read[String(meta.number)] ?? 0, meta.ayahCount);
+    if (reached > 0) total += reached;
+  }
+  return Math.min(total, QURAN_TOTAL_AYAHS);
+}
+
+/** Overall Quran completion, 0–100. Never rounds real progress down to a flat 0%. */
+export function getQuranOverallPercent(): number {
+  const count = getReadAyahCount();
+  if (count <= 0) return 0;
+  const pct = Math.round((count / QURAN_TOTAL_AYAHS) * 100);
+  return Math.min(100, Math.max(1, pct));
+}
+
+/** Furthest ayah reached in a surah, used for "১৪% সম্পূর্ণ" style labels. */
+export function getSurahReadAyahs(surah: number): number {
+  return state.prefs.quranReadAyahs?.[String(surah)] ?? 0;
+}
+
+/** Marks an ISO date as an excused (ওজর) day so the worship streak skips it. */
+export function toggleExcusedDay(iso: string) {
+  const current = state.prefs.excusedDays ?? [];
+  const next = current.includes(iso) ? current.filter((d) => d !== iso) : [...current, iso];
+  updatePrefs({ excusedDays: next });
 }
 
 /** Adds elapsed reading time to the running total shown in progress cards. */
@@ -627,6 +690,10 @@ export function getWorshipStreakDays(history: Record<string, DailyWorshipLog>, c
     const d = new Date(referenceDate);
     d.setDate(d.getDate() - offset);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if ((state.prefs.excusedDays ?? []).includes(iso)) {
+      // Excused (ওজর) days neither break nor extend the streak.
+      continue;
+    }
     const entry = combined[iso];
     const doneCount = entry ? countWorshipProgress(entry).completed : 0;
     if (doneCount >= 1) {
