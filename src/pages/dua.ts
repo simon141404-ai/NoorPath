@@ -12,6 +12,7 @@ import {
   searchDuas,
 } from '../core/duaService';
 import { printAsPdf } from '../core/readerTools';
+import { renderHisnBrowser } from './duaHisn';
 import { getTtsState, speak, stopTts } from '../core/tts';
 import { DUA_CATEGORY_FAZILAT } from '../data/duaFazilatData';
 import { DUROOD_COLLECTION, SAYYIDUL_ISTIGHFAR, VERIFIED_QURAN_AMAL } from '../data/duaExtendedData';
@@ -97,7 +98,7 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
           <p class="text-xs font-medium text-[var(--np-gold)]">${t(lang, 'আরবি, বাংলা উচ্চারণ, অর্থ ও সূত্রসহ', 'Arabic, pronunciation, meaning & source')}</p>
           <h1 class="text-3xl font-bold mt-1">${activeCat ? escapeHtml(lang === 'bn' ? activeCat.titleBn : activeCat.titleEn) : t(lang, 'দোয়া ও যিকির সংকলন', 'Dua & Zikr Library')}</h1>
           <p class="text-sm text-[var(--np-text-secondary)] mt-2 max-w-2xl">
-            ${activeCat ? escapeHtml(lang === 'bn' ? activeCat.descriptionBn : activeCat.descriptionEn) : t(lang, `মোট ${DUAS.length}টি যাচাইকৃত মাসনুন দোয়া ও যিকির—বাংলা উচ্চারণ, অর্থ, ব্যবহারের সময় ও হাদিসের সূত্রসহ।`, `${DUAS.length} verified masnun supplications with Bengali pronunciation, meaning, occasion and hadith source.`)}
+            ${activeCat ? escapeHtml(lang === 'bn' ? activeCat.descriptionBn : activeCat.descriptionEn) : t(lang, `মোট ${DUAS.length}টি যাচাইকৃত মাসনুন দোয়া ও যিকির—বাংলা উচ্চারণ, অর্থ, ব্যবহারের সময় ও হাদিসের সূত্রসহ। নিচে হিসনুল মুসলিমের সম্পূর্ণ ${267}টি দোয়াও আছে।`, `${DUAS.length} verified masnun supplications with Bengali pronunciation, meaning, occasion and hadith source, plus all ${267} supplications of Hisnul Muslim below.`)}
           </p>
         </div>
 
@@ -112,6 +113,21 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
           ).join('')}
         </div>
       </header>
+
+      ${
+        !activeCat && !duaQuery.trim()
+          ? `<a href="#np-hisn" class="np-surface rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 hover:border-[var(--np-primary)] transition-colors">
+              <span class="flex items-start gap-3 min-w-0">
+                <span class="mt-0.5 text-[var(--np-gold)] shrink-0">${icons.book}</span>
+                <span class="min-w-0">
+                  <span class="block text-sm font-bold text-[var(--np-text)]">${t(lang, 'হিসনুল মুসলিম — সম্পূর্ণ ২৬৭টি দোয়া', 'Hisnul Muslim — all 267 supplications')}</span>
+                  <span class="block text-xs text-[var(--np-text-secondary)] mt-0.5">${t(lang, '১৩২ অধ্যায়ে সাজানো পূর্ণ সংকলন — অধ্যায়ভিত্তিক ব্রাউজ ও সার্চসহ।', 'The complete 132-chapter collection, browsable and searchable.')}</span>
+                </span>
+              </span>
+              <span class="text-[var(--np-primary)] shrink-0">${icons.chevronRight}</span>
+            </a>`
+          : ''
+      }
 
       ${
         activeCat && DUA_CATEGORY_FAZILAT[activeCat.slug]
@@ -212,6 +228,8 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
             : results.map((d) => duaCard(d, lang)).join('')
         }
       </div>
+
+      ${!activeCat && !duaQuery.trim() ? `<div id="dua-hisn-slot"></div>` : ''}
     </div>
   `;
 
@@ -283,10 +301,20 @@ function renderDuaHubPage(categorySlug: string | undefined, lang: Language): { h
 
       input?.addEventListener('input', onInput);
       el.addEventListener('click', onClick);
+
+      const hisnSlot = el.querySelector('#dua-hisn-slot') as HTMLElement | null;
+      let cleanupHisn: (() => void) | null = null;
+      if (hisnSlot) {
+        const hisn = renderHisnBrowser(lang);
+        hisnSlot.innerHTML = hisn.html;
+        cleanupHisn = hisn.mount(hisnSlot);
+      }
+
       return () => {
         if (timer) window.clearTimeout(timer);
         input?.removeEventListener('input', onInput);
         el.removeEventListener('click', onClick);
+        cleanupHisn?.();
       };
     },
   };
