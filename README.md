@@ -40,6 +40,13 @@ A Bengali-first Islamic web platform: Quran reader, hadith, biography (সীর
 - Wudu / ghusl / tayammum guides, namaz step-by-step guides, janazah and qurbani guides
 - Duas (daily, Ramadan, iftar), 99 names of Allah, 30-day productive-life plan
 
+### Mosque finder (`/mosques`)
+- Full-height split layout: searchable, filterable mosque list on the left, live map on the right
+- Cards carry the name, street, distance from the map centre, Jumu'ah status, and Directions / Call / Map actions
+- Filters: all mosques, those with a Jumu'ah time, those with a phone number; search matches name and street
+- A curated list of well-known Dhaka mosques paints instantly, then OpenStreetMap results (Overpass) merge in by proximity; if the live request fails the built-in list stays on screen instead of an empty page
+- Map is a dependency-free OpenStreetMap raster viewer (pan, wheel/`+`/`−` zoom, gold pins, `© OpenStreetMap` attribution) — no WebGL, so it renders in every browser and embedded preview
+
 ### Platform
 - PWA: offline caching, installable, offline reader for saved articles
 - Bookmarks, reading history, theme + font-size preferences (localStorage)

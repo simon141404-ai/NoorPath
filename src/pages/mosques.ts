@@ -1,17 +1,26 @@
-import 'maplibre-gl/dist/maplibre-gl.css';
 import { localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
 import { getState } from '../core/store';
 import type { Language } from '../types';
 import { icons } from '../components/icons';
 import { showToast } from '../components/toast';
-import { fetchMosques, MosqueAbortError, type Mosque } from '../core/mosqueApi';
+import { DHAKA_MOSQUE_SEED } from '../data/mosqueSeed';
+import { fetchMosques, haversineKm, MosqueAbortError, type Mosque } from '../core/mosqueApi';
+import { createMosqueMap, type MosqueMap } from '../components/mosqueMap';
 
 export type { Mosque };
 
-const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const MAP_STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/positron';
 const DHAKA: [number, number] = [90.4074, 23.7104];
+const SEED_MERGE_KM = 0.12;
+const MAX_MAP_PINS = 80;
+
+type MosqueRow = Mosque & { source: 'osm' | 'seed' };
+
+const GENERIC_NAMES = new Set(['মসজিদ', 'mosque', 'masjid', 'jame mosque', 'jame masjid']);
+
+function isGenericListing(mosque: Mosque): boolean {
+  return GENERIC_NAMES.has(mosque.name.trim().toLowerCase()) && !mosque.address;
+}
 
 function formatKm(km: number, lang: Language): string {
   const value = km < 10 ? km.toFixed(1) : String(Math.round(km));
@@ -22,49 +31,78 @@ function directionsUrl(mosque: Mosque): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}`;
 }
 
+function seedRows(origin: [number, number], lang: Language): MosqueRow[] {
+  return DHAKA_MOSQUE_SEED.map((seed) => ({
+    id: seed.id,
+    lat: seed.lat,
+    lng: seed.lng,
+    name: lang === 'bn' ? seed.nameBn : seed.nameEn,
+    address: lang === 'bn' ? seed.addressBn : seed.addressEn,
+    jummah: false,
+    distanceKm: haversineKm(origin[1], origin[0], seed.lat, seed.lng),
+    source: 'seed',
+  }));
+}
+
 export function renderMosquesPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   const html = `
-    <div class="space-y-5">
-      <header class="space-y-1.5">
-        <h1 class="text-2xl sm:text-3xl font-bold text-[var(--np-text)]">${t(lang, 'মসজিদসমূহ', 'Mosques')}</h1>
-        <p class="text-sm text-[var(--np-text-secondary)]">
-          ${t(lang, 'আপনার কাছাকাছি মসজিদ খুঁজুন, দিকনির্দেশনা নিন ও যোগাযোগ করুন।', 'Find mosques near you, get directions and contact details.')}
-        </p>
-      </header>
+    <div class="np-mosques">
+      <aside class="np-mosques__panel">
+        <div class="px-5 pt-5 pb-3">
+          <h1 class="text-[26px] sm:text-[30px] font-bold leading-tight text-[var(--np-text)]">${t(lang, 'মসজিদসমূহ', 'Mosques')}</h1>
+          <p id="np-mosque-count" class="mt-1 text-[13px] text-[var(--np-text-secondary)]">${t(lang, 'ঢাকার কাছে মসজিদ খোঁজা হচ্ছে…', 'Looking for mosques near Dhaka…')}</p>
+        </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-5 items-start">
-        <section class="np-surface rounded-2xl p-4 sm:p-5 space-y-3 order-2 lg:order-1" aria-label="${t(lang, 'মসজিদের তালিকা', 'Mosque list')}">
-          <div>
-            <p id="np-mosque-count" class="text-xs font-semibold text-[var(--np-text-secondary)]">${t(lang, 'মসজিদ খোঁজা হচ্ছে…', 'Searching mosques…')}</p>
-            <p id="np-mosque-status" class="hidden mt-1 text-[11px] leading-snug text-[var(--np-text-muted)]"></p>
-          </div>
-          <label class="block">
+        <div class="px-5">
+          <label class="flex items-center gap-2 h-11 rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)] px-3">
+            <span class="text-[var(--np-text-muted)] shrink-0">${icons.search}</span>
             <span class="sr-only">${t(lang, 'মসজিদ খুঁজুন', 'Search mosques')}</span>
-            <input id="np-mosque-search" type="search" autocomplete="off" placeholder="${t(lang, 'মসজিদ বা রাস্তার নাম দিয়ে খুঁজুন...', 'Search by mosque or street name...')}" class="w-full rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] px-3 py-2 text-sm text-[var(--np-text)] placeholder:text-[var(--np-text-muted)] focus:outline-none focus:border-[var(--np-primary)]" />
+            <input
+              id="np-mosque-search"
+              type="search"
+              autocomplete="off"
+              placeholder="${t(lang, 'নাম বা রাস্তা দিয়ে মসজিদ খুঁজুন', 'Search mosques by name or street')}"
+              class="w-full bg-transparent text-sm text-[var(--np-text)] placeholder:text-[var(--np-text-muted)] focus:outline-none"
+            />
           </label>
-          <div class="flex flex-wrap gap-2" role="group" aria-label="${t(lang, 'ফিল্টার', 'Filters')}">
-            <button type="button" data-mosque-filter="all" class="np-chip np-chip--active px-3 py-1.5 rounded-full text-[11px] font-semibold border border-[var(--np-border)]">${t(lang, 'সবগুলো', 'All')}</button>
-            <button type="button" data-mosque-filter="jummah" class="np-chip px-3 py-1.5 rounded-full text-[11px] font-semibold border border-[var(--np-border)]">${t(lang, 'জুমার নামাজ আছে', 'Has Jummah')}</button>
-            <button type="button" data-mosque-filter="phone" class="np-chip px-3 py-1.5 rounded-full text-[11px] font-semibold border border-[var(--np-border)]">${t(lang, 'ফোন নম্বর আছে', 'Has phone')}</button>
-          </div>
-          <div id="np-mosque-list" class="space-y-2.5 max-h-[26rem] lg:max-h-[34rem] overflow-y-auto pr-1" aria-live="polite"></div>
-          <button type="button" id="np-mosque-retry" class="hidden w-full np-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold">${t(lang, 'আবার চেষ্টা করুন', 'Try again')}</button>
-        </section>
+        </div>
 
-        <section class="order-1 lg:order-2 space-y-3" aria-label="${t(lang, 'মসজিদের ম্যাপ', 'Mosque map')}">
-          <div class="relative rounded-2xl overflow-hidden border border-[var(--np-border)] bg-[var(--np-surface-soft)] h-[320px] sm:h-[420px] lg:h-[38rem]">
-            <div id="np-mosque-map" class="absolute inset-0"></div>
-            <div class="absolute top-3 left-3 flex flex-col gap-2 z-10">
-              <button type="button" id="np-mosque-locate" class="np-btn-primary px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shadow-md">
-                ${icons.compass} <span>${t(lang, 'আমার লোকেশন', 'My location')}</span>
-              </button>
-              <button type="button" id="np-mosque-search-area" class="np-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shadow-md">
-                ${icons.search} <span>${t(lang, 'এই এলাকায় খুঁজুন', 'Search this area')}</span>
-              </button>
-            </div>
-          </div>
-        </section>
-      </div>
+        <div class="px-5 pt-3 flex flex-wrap gap-2" role="group" aria-label="${t(lang, 'ফিল্টার', 'Filters')}">
+          <button type="button" data-mosque-filter="all" class="np-mosque-chip np-mosque-chip--active">
+            ${icons.mosque}<span>${t(lang, 'সব', 'All')}</span>
+          </button>
+          <button type="button" data-mosque-filter="jummah" class="np-mosque-chip">
+            ${icons.clock}<span>${t(lang, 'জুমার সময় আছে', "Has Jumu'ah time")}</span>
+          </button>
+          <button type="button" data-mosque-filter="phone" class="np-mosque-chip">
+            ${icons.phone}<span>${t(lang, 'ফোন আছে', 'Has phone')}</span>
+          </button>
+        </div>
+
+        <p id="np-mosque-status" class="hidden px-5 pt-2 text-[11px] leading-snug text-[var(--np-text-muted)]"></p>
+
+        <div id="np-mosque-list" class="np-mosques__scroll px-5 py-4 space-y-3" aria-live="polite"></div>
+
+        <div class="px-5 pb-5">
+          <button type="button" id="np-mosque-retry" class="hidden w-full np-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold">
+            ${t(lang, 'লাইভ তালিকা আবার আনুন', 'Retry the live list')}
+          </button>
+        </div>
+      </aside>
+
+      <section class="np-mosques__map" aria-label="${t(lang, 'মসজিদের ম্যাপ', 'Mosque map')}">
+        <div id="np-mosque-map" class="absolute inset-0"></div>
+        <div class="absolute top-3 left-3 z-10">
+          <button type="button" id="np-mosque-search-area" class="np-mosque-mapbtn">
+            ${icons.search}<span>${t(lang, 'এই এলাকায় খুঁজুন', 'Search this area')}</span>
+          </button>
+        </div>
+        <div class="absolute bottom-6 right-3 z-10 flex flex-col gap-2">
+          <button type="button" id="np-mosque-locate" class="np-mosque-mapbtn np-mosque-mapbtn--round" aria-label="${t(lang, 'আমার লোকেশন', 'My location')}">
+            ${icons.target}
+          </button>
+        </div>
+      </section>
     </div>
   `;
 
@@ -72,15 +110,14 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
     html,
     mount(el: HTMLElement) {
       let disposed = false;
-      let map: import('maplibre-gl').Map | null = null;
-      let markers: import('maplibre-gl').Marker[] = [];
-      let mosques: Mosque[] = [];
+      let map: MosqueMap | null = null;
+      let liveMosques: Mosque[] = [];
+      let rows: MosqueRow[] = [];
       let origin: [number, number] = [...DHAKA] as [number, number];
       let activeFilter: 'all' | 'jummah' | 'phone' = 'all';
       let searchTerm = '';
       let selectedId: string | null = null;
       let abort: AbortController | null = null;
-      let popup: import('maplibre-gl').Popup | null = null;
 
       const listEl = el.querySelector('#np-mosque-list') as HTMLElement | null;
       const countEl = el.querySelector('#np-mosque-count') as HTMLElement | null;
@@ -95,211 +132,156 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         statusEl.classList.toggle('hidden', !message);
       };
 
-      const visibleMosques = () => {
+      const rebuildRows = () => {
+        const merged: MosqueRow[] = seedRows(origin, lang);
+        for (const mosque of liveMosques) {
+          // OSM has plenty of nameless "Mosque" nodes and duplicate mappings; neither
+          // helps a reader looking for a place to pray.
+          if (isGenericListing(mosque)) continue;
+          const duplicate = merged.some(
+            (row) =>
+              haversineKm(row.lat, row.lng, mosque.lat, mosque.lng) < SEED_MERGE_KM ||
+              (row.name.trim() === mosque.name.trim() &&
+                haversineKm(row.lat, row.lng, mosque.lat, mosque.lng) < 0.25)
+          );
+          if (!duplicate) merged.push({ ...mosque, source: 'osm' });
+        }
+        rows = merged.sort((a, b) => a.distanceKm - b.distanceKm);
+      };
+
+      const visibleRows = () => {
         const term = searchTerm.trim().toLowerCase();
-        return mosques.filter((m) => {
-          if (activeFilter === 'jummah' && !m.jummah) return false;
-          if (activeFilter === 'phone' && !m.phone) return false;
+        return rows.filter((row) => {
+          if (activeFilter === 'jummah' && !row.jummah) return false;
+          if (activeFilter === 'phone' && !row.phone) return false;
           if (!term) return true;
-          return `${m.name} ${m.address}`.toLowerCase().includes(term);
+          return `${row.name} ${row.address}`.toLowerCase().includes(term);
         });
+      };
+
+      const cardHtml = (row: MosqueRow) => {
+        const selected = row.id === selectedId;
+        return `<article data-mosque-card="${escapeHtml(row.id)}" class="np-mosque-card${selected ? ' np-mosque-card--active' : ''}">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h3 class="text-[15px] font-bold leading-snug text-[var(--np-text)]">${escapeHtml(row.name)}</h3>
+              ${row.address ? `<p class="mt-0.5 text-[12.5px] leading-snug text-[var(--np-text-muted)]">${escapeHtml(row.address)}</p>` : ''}
+            </div>
+            <span class="np-mosque-distance">${escapeHtml(formatKm(row.distanceKm, lang))}</span>
+          </div>
+          <div class="mt-2 flex items-center gap-1.5 text-[11.5px]">
+            <span class="font-semibold text-[var(--np-text-secondary)]">${t(lang, 'জুমা', "Jumu'ah")}</span>
+            <span class="text-[var(--np-text-muted)]">${t(lang, 'এখনো যোগ হয়নি', 'Not added yet')}</span>
+          </div>
+          <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <a href="${escapeHtml(directionsUrl(row))}" target="_blank" rel="noopener noreferrer" class="np-mosque-action">${icons.navigation}<span>${t(lang, 'দিকনির্দেশনা', 'Directions')}</span></a>
+            ${row.phone ? `<a href="tel:${escapeHtml(row.phone)}" class="np-mosque-action">${icons.phone}<span>${t(lang, 'কল', 'Call')}</span></a>` : ''}
+            <button type="button" data-mosque-show="${escapeHtml(row.id)}" class="np-mosque-action">${icons.map}<span>${t(lang, 'ম্যাপ', 'Map')}</span></button>
+            ${
+              row.source === 'seed'
+                ? `<span class="ml-auto text-[10.5px] text-[var(--np-text-muted)]">${t(lang, 'তালিকা অযাচাইকৃত', 'Unconfirmed listing')}</span>`
+                : ''
+            }
+          </div>
+        </article>`;
       };
 
       const renderList = () => {
         if (!listEl) return;
-        const items = visibleMosques();
+        const items = visibleRows();
         if (countEl) {
           countEl.textContent = t(
             lang,
-            `কাছাকাছি ${localizeNumber(items.length, lang)}টি মসজিদ পাওয়া গেছে`,
-            `${items.length} mosques found nearby`
+            `ঢাকার কাছে · ${localizeNumber(items.length, lang)}টি মসজিদ`,
+            `Near Dhaka · ${items.length} mosques`
           );
         }
         if (items.length === 0) {
-          listEl.innerHTML = `<p class="text-xs text-[var(--np-text-muted)] py-6 text-center">${t(lang, 'কোনো মসজিদ পাওয়া যায়নি। অন্য এলাকায় খুঁজে দেখুন।', 'No mosques found. Try searching another area.')}</p>`;
+          listEl.innerHTML = `<p class="py-8 text-center text-xs text-[var(--np-text-muted)]">${t(
+            lang,
+            'কোনো মসজিদ পাওয়া যায়নি। অন্য নাম বা এলাকা দিয়ে খুঁজে দেখুন।',
+            'No mosques found. Try another name or area.'
+          )}</p>`;
           return;
         }
-        listEl.innerHTML = items
-          .map(
-            (m) => `<article data-mosque-card="${escapeHtml(m.id)}" class="rounded-xl border p-3 space-y-2 transition-colors ${
-              m.id === selectedId ? 'border-[var(--np-primary)] bg-[var(--np-primary-soft)]' : 'border-[var(--np-border)] bg-[var(--np-surface)]'
-            }">
-              <div class="flex items-start justify-between gap-2">
-                <h3 class="text-sm font-bold text-[var(--np-text)] leading-snug">${escapeHtml(m.name)}</h3>
-                <span class="shrink-0 rounded-full bg-[var(--np-surface-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--np-text-secondary)]">${escapeHtml(formatKm(m.distanceKm, lang))}</span>
-              </div>
-              ${m.address ? `<p class="text-[11px] text-[var(--np-text-muted)]">${escapeHtml(m.address)}</p>` : ''}
-              <div class="flex flex-wrap gap-1.5 pt-0.5">
-                <a href="${escapeHtml(directionsUrl(m))}" target="_blank" rel="noopener noreferrer" class="np-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">${t(lang, 'দিকনির্দেশনা', 'Directions')}</a>
-                <button type="button" data-mosque-show="${escapeHtml(m.id)}" class="np-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">${t(lang, 'ম্যাপে দেখুন', 'Show on map')}</button>
-                ${m.phone ? `<a href="tel:${escapeHtml(m.phone)}" class="np-btn-secondary px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">${t(lang, 'কল করুন', 'Call')}</a>` : ''}
-              </div>
-            </article>`
-          )
-          .join('');
+        listEl.innerHTML = items.map(cardHtml).join('');
       };
 
-      const paintMarkers = async () => {
+      const paintMarkers = () => {
         if (!map) return;
-        const ml = await import('maplibre-gl');
-        markers.forEach((m) => m.remove());
-        markers = [];
-        for (const m of visibleMosques()) {
-          const markerEl = document.createElement('button');
-          markerEl.type = 'button';
-          markerEl.className = `np-mosque-pin${m.id === selectedId ? ' np-mosque-pin--active' : ''}`;
-          markerEl.setAttribute('aria-label', m.name);
-          markerEl.innerHTML = '<span class="np-mosque-pin__dot"></span>';
-          const marker = new ml.Marker({ element: markerEl, anchor: 'bottom' })
-            .setLngLat([m.lng, m.lat])
-            .addTo(map);
-          markerEl.addEventListener('click', (event) => {
-            event.stopPropagation();
-            selectMosque(m.id, true);
-          });
-          markers.push(marker);
-        }
+        // Hundreds of pins collapse into an unreadable blob; the nearest ones carry the map.
+        map.setPoints(
+          visibleRows()
+            .slice(0, MAX_MAP_PINS)
+            .map((row) => ({ id: row.id, lat: row.lat, lng: row.lng, label: row.name }))
+        );
+        map.setSelected(selectedId);
       };
 
       const selectMosque = (id: string, fly: boolean) => {
         selectedId = id;
         renderList();
-        void paintMarkers();
-        const mosque = mosques.find((m) => m.id === id);
-        if (!mosque || !map) return;
-        void (async () => {
-          const ml = await import('maplibre-gl');
-          popup?.remove();
-          popup = new ml.Popup({ closeButton: true, offset: 18, maxWidth: '260px' })
-            .setLngLat([mosque.lng, mosque.lat])
-            .setHTML(
-              `<div class="np-mosque-popup"><strong>${escapeHtml(mosque.name)}</strong><div class="np-mosque-popup__meta">${escapeHtml(
-                formatKm(mosque.distanceKm, lang)
-              )}</div><a href="${escapeHtml(directionsUrl(mosque))}" target="_blank" rel="noopener noreferrer">${t(
-                lang,
-                'দিকনির্দেশনা',
-                'Directions'
-              )}</a></div>`
-            )
-            .addTo(map as import('maplibre-gl').Map);
-          if (fly) map?.flyTo({ center: [mosque.lng, mosque.lat], zoom: Math.max(map.getZoom(), 15), speed: 1.4 });
-        })();
+        paintMarkers();
+        const row = rows.find((item) => item.id === id);
+        if (!row || !map) return;
+        if (fly) map.flyTo(row.lat, row.lng, Math.max(15, 15));
       };
 
-      const setLoading = (loading: boolean) => {
-        if (!listEl) return;
-        listEl.setAttribute('aria-busy', loading ? 'true' : 'false');
-        if (!loading) return;
-        listEl.innerHTML = Array.from({ length: 5 })
-          .map(
-            () =>
-              `<div class="rounded-xl border border-[var(--np-border)] p-3 space-y-2 animate-pulse"><div class="h-3 w-2/3 rounded bg-[var(--np-surface-soft)]"></div><div class="h-2.5 w-1/2 rounded bg-[var(--np-surface-soft)]"></div></div>`
-          )
-          .join('');
-        if (countEl) countEl.textContent = t(lang, 'মসজিদ খোঁজা হচ্ছে…', 'Searching mosques…');
-      };
-
-      const showLoadError = (error: unknown) => {
-        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-        const timedOut = error instanceof Error && error.message === 'timeout';
-        const message = offline
-          ? t(lang, 'ইন্টারনেট সংযোগ নেই। সংযোগ ফিরে এলে আবার চেষ্টা করুন।', 'You are offline. Reconnect and try again.')
-          : timedOut
-            ? t(
-                lang,
-                'সার্ভার সময়মতো সাড়া দেয়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
-                'The server did not respond in time. Please try again shortly.'
-              )
-            : t(
-                lang,
-                'মসজিদের তথ্য আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
-                'Could not load mosques. Check your connection and try again.'
-              );
-        mosques = [];
-        if (listEl) {
-          listEl.innerHTML = `<p class="text-xs text-[var(--np-text-muted)] py-6 text-center">${escapeHtml(message)}</p>`;
-        }
-        if (countEl) countEl.textContent = t(lang, 'তথ্য আনা যায়নি', 'Could not load data');
-        if (retryEl) retryEl.classList.remove('hidden');
+      const renderAll = () => {
+        rebuildRows();
+        renderList();
+        paintMarkers();
       };
 
       let requestSeq = 0;
-      let inFlightKey: string | null = null;
 
-      const load = async (center: [number, number], options: { force?: boolean } = {}) => {
-        const key = `${center[0].toFixed(3)},${center[1].toFixed(3)}`;
-        if (!options.force && inFlightKey === key) return;
-
+      const loadLive = async (center: [number, number], options: { force?: boolean } = {}) => {
         const seq = ++requestSeq;
         abort?.abort();
         const controller = new AbortController();
         abort = controller;
-        inFlightKey = key;
 
-        setLoading(true);
         if (retryEl) retryEl.classList.add('hidden');
-        const slowTimer = window.setTimeout(() => {
-          if (disposed || seq !== requestSeq) return;
-          if (countEl) {
-            countEl.textContent = t(
-              lang,
-              'সার্ভার ধীরগতির — আবার চেষ্টা চলছে…',
-              'Server is slow — still retrying…'
-            );
-          }
-          if (retryEl) retryEl.classList.remove('hidden');
-        }, 12000);
+        if (options.force) setStatus(t(lang, 'লাইভ তালিকা আনা হচ্ছে…', 'Fetching the live list…'));
 
         try {
           const found = await fetchMosques(center, { signal: controller.signal });
           if (disposed || seq !== requestSeq) return;
-          mosques = found;
+          liveMosques = found;
           origin = center;
-          selectedId = null;
-          renderList();
-          await paintMarkers();
+          renderAll();
+          setStatus(
+            found.length > 0
+              ? t(
+                  lang,
+                  `ওপেনস্ট্রিটম্যাপ থেকে ${localizeNumber(found.length, lang)}টি মসজিদ যুক্ত হয়েছে।`,
+                  `${found.length} mosques added from OpenStreetMap.`
+                )
+              : t(lang, 'এই এলাকায় নতুন মসজিদ পাওয়া যায়নি।', 'No additional mosques found in this area.')
+          );
         } catch (error) {
           if (disposed || seq !== requestSeq) return;
           if (error instanceof MosqueAbortError) return;
-          showLoadError(error);
-        } finally {
-          window.clearTimeout(slowTimer);
-          if (!disposed && seq === requestSeq) {
-            listEl?.setAttribute('aria-busy', 'false');
-            if (inFlightKey === key) inFlightKey = null;
-          }
+          // The curated list stays on screen; only the live layer is missing.
+          setStatus(
+            t(
+              lang,
+              'লাইভ তালিকা এখন পাওয়া যাচ্ছে না — সংরক্ষিত তালিকা দেখানো হচ্ছে।',
+              'The live list is unavailable right now — showing the built-in list.'
+            )
+          );
+          if (retryEl) retryEl.classList.remove('hidden');
         }
       };
 
-      const initMap = async () => {
+      const initMap = () => {
         if (!mapEl) return;
-        const ml = await import('maplibre-gl');
-        if (disposed) return;
-        const instance = new ml.Map({
-          container: mapEl,
-          style: MAP_STYLE_URL,
+        map = createMosqueMap(mapEl, {
           center: origin,
           zoom: 13,
-          attributionControl: { compact: true },
+          onSelect: (id) => selectMosque(id, true),
         });
-        map = instance;
-        // Data can arrive before the map exists; paint now instead of waiting for the
-        // style 'load' event, which never fires when the tile style is unreachable.
-        void paintMarkers();
-        instance.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
-        instance.on('error', (event) => {
-          const message = String((event as unknown as { error?: { message?: string } }).error?.message ?? '');
-          if (message && !message.includes('AbortError')) {
-            try {
-              instance.setStyle(MAP_STYLE_FALLBACK);
-            } catch {
-              // Ignore style swap failures; the map keeps its last working style.
-            }
-          }
-        });
-        instance.on('load', () => {
-          if (!disposed) void paintMarkers();
-        });
+        paintMarkers();
       };
 
       const locate = () => {
@@ -311,28 +293,20 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
               'Geolocation is not supported here — showing Dhaka mosques.'
             )
           );
-          void load(DHAKA, { force: true });
+          void loadLive(DHAKA, { force: true });
           return;
         }
         setStatus(t(lang, 'লোকেশন খোঁজা হচ্ছে…', 'Getting your location…'));
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             const center: [number, number] = [pos.coords.longitude, pos.coords.latitude];
-            setStatus(null);
-            map?.flyTo({ center, zoom: 14 });
-            void load(center, { force: true });
+            map?.flyTo(center[1], center[0], 14);
+            void loadLive(center, { force: true });
           },
           () => {
-            setStatus(
-              t(
-                lang,
-                'লোকেশন পাওয়া যায়নি বা অনুমতি দেওয়া হয়নি — ঢাকার মসজিদ দেখানো হচ্ছে।',
-                'Location unavailable or denied — showing Dhaka mosques.'
-              )
-            );
             showToast(t(lang, 'লোকেশন পাওয়া যায়নি — ঢাকা দেখানো হচ্ছে', 'Location unavailable — showing Dhaka'));
-            map?.flyTo({ center: DHAKA, zoom: 13 });
-            void load(DHAKA, { force: true });
+            map?.flyTo(DHAKA[1], DHAKA[0], 13);
+            void loadLive(DHAKA, { force: true });
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
         );
@@ -343,7 +317,8 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         if (!wrap || wrap.querySelector('#np-mosque-map-error')) return;
         const note = document.createElement('div');
         note.id = 'np-mosque-map-error';
-        note.className = 'absolute inset-x-3 bottom-3 z-10 rounded-lg bg-[var(--np-surface)]/95 border border-[var(--np-border)] px-3 py-2 text-[11px] font-medium text-[var(--np-text-secondary)]';
+        note.className =
+          'absolute inset-x-3 bottom-3 z-10 rounded-lg bg-[var(--np-surface)]/95 border border-[var(--np-border)] px-3 py-2 text-[11px] font-medium text-[var(--np-text-secondary)]';
         note.textContent = t(
           lang,
           'ম্যাপ লোড করা যায়নি — তালিকা থেকে মসজিদ দেখুন ও দিকনির্দেশনা নিন।',
@@ -352,14 +327,14 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         wrap.appendChild(note);
       };
 
-      void (async () => {
-        try {
-          await initMap();
-        } catch {
-          showMapError();
-        }
-      })();
-      void load(origin);
+      // The curated list paints first so the page is never empty, then the live layer merges in.
+      renderAll();
+      try {
+        initMap();
+      } catch {
+        showMapError();
+      }
+      void loadLive(origin);
 
       const onClick = (event: Event) => {
         const target = event.target as HTMLElement | null;
@@ -371,17 +346,17 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         }
         const card = target.closest('[data-mosque-card]') as HTMLElement | null;
         if (card?.dataset.mosqueCard) {
-          selectMosque(card.dataset.mosqueCard, false);
+          selectMosque(card.dataset.mosqueCard, true);
           return;
         }
         const filterBtn = target.closest('[data-mosque-filter]') as HTMLElement | null;
         if (filterBtn?.dataset.mosqueFilter) {
           activeFilter = filterBtn.dataset.mosqueFilter as 'all' | 'jummah' | 'phone';
           el.querySelectorAll('[data-mosque-filter]').forEach((btn) => {
-            btn.classList.toggle('np-chip--active', btn === filterBtn);
+            btn.classList.toggle('np-mosque-chip--active', btn === filterBtn);
           });
           renderList();
-          void paintMarkers();
+          paintMarkers();
         }
       };
       el.addEventListener('click', onClick);
@@ -389,7 +364,7 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       const onSearch = () => {
         searchTerm = searchEl?.value ?? '';
         renderList();
-        void paintMarkers();
+        paintMarkers();
       };
       searchEl?.addEventListener('input', onSearch);
 
@@ -400,21 +375,18 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       const areaBtn = el.querySelector('#np-mosque-search-area');
       const areaHandler = () => {
         if (!map) {
-          void load(origin, { force: true });
+          void loadLive(origin, { force: true });
           return;
         }
-        const center = map.getCenter();
-        void load([center.lng, center.lat], { force: true });
+        void loadLive(map.getCenter(), { force: true });
       };
       areaBtn?.addEventListener('click', areaHandler);
 
       const retryHandler = () => {
-        setStatus(null);
         if (map) {
-          const center = map.getCenter();
-          void load([center.lng, center.lat], { force: true });
+          void loadLive(map.getCenter(), { force: true });
         } else {
-          void load(origin, { force: true });
+          void loadLive(origin, { force: true });
         }
       };
       retryEl?.addEventListener('click', retryHandler);
@@ -427,10 +399,7 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         locateBtn?.removeEventListener('click', locateHandler);
         areaBtn?.removeEventListener('click', areaHandler);
         retryEl?.removeEventListener('click', retryHandler);
-        popup?.remove();
-        markers.forEach((m) => m.remove());
-        markers = [];
-        map?.remove();
+        map?.destroy();
         map = null;
       };
     },

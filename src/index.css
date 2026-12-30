@@ -806,10 +806,6 @@ body.np-focus-mode [data-rdr-body] h3 {
   text-decoration: underline;
 }
 
-.maplibregl-popup-content {
-  border-radius: 10px !important;
-  padding: 10px 12px !important;
-}
 
 /* ---- Ayah card designer ---- */
 .np-seg {
@@ -989,4 +985,272 @@ body.np-focus-mode [data-rdr-body] h3 {
   .np-daily-fade {
     animation: none;
   }
+}
+
+/* Mosques: full-height list + map split, modelled on the getsunnah.com/mosques layout. */
+.np-mosques {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-bottom: 1rem;
+}
+
+.np-mosques__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--np-bg);
+}
+
+.np-mosques__scroll {
+  min-height: 0;
+  max-height: 32rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.np-mosques__map {
+  position: relative;
+  height: 22rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--np-border);
+  background: var(--np-surface-soft);
+}
+
+@media (min-width: 1024px) {
+  .np-mosques {
+    flex-direction: row;
+    align-items: stretch;
+    height: calc(100dvh - 5.5rem);
+    min-height: 34rem;
+    gap: 0;
+    padding-bottom: 0;
+    border-top: 1px solid var(--np-border);
+  }
+
+  .np-mosques__panel {
+    width: 25rem;
+    flex: 0 0 auto;
+    border-right: 1px solid var(--np-border);
+  }
+
+  .np-mosques__scroll {
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
+  .np-mosques__map {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+.np-mosque-card {
+  border: 1px solid var(--np-border);
+  border-radius: 0.875rem;
+  background: var(--np-surface);
+  padding: 0.875rem 1rem;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.np-mosque-card:hover {
+  border-color: var(--np-primary);
+  box-shadow: var(--np-shadow-sm);
+}
+
+.np-mosque-card--active {
+  border-color: var(--np-primary);
+  background: var(--np-primary-soft);
+}
+
+.np-mosque-distance {
+  flex: 0 0 auto;
+  border-radius: 9999px;
+  background: var(--np-surface-soft);
+  color: var(--np-text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.3rem 0.5rem;
+  white-space: nowrap;
+}
+
+.np-mosque-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid var(--np-border);
+  background: var(--np-surface);
+  color: var(--np-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.np-mosque-chip svg {
+  width: 15px;
+  height: 15px;
+}
+
+.np-mosque-chip:hover {
+  border-color: var(--np-primary);
+  color: var(--np-primary);
+}
+
+.np-mosque-chip--active {
+  background: var(--np-primary);
+  border-color: var(--np-primary);
+  color: var(--np-primary-text);
+}
+
+.np-mosque-chip--active:hover {
+  color: var(--np-primary-text);
+}
+
+.np-mosque-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.9rem;
+  padding: 0 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid var(--np-border);
+  background: var(--np-surface);
+  color: var(--np-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.np-mosque-action:hover {
+  border-color: var(--np-primary);
+  color: var(--np-primary);
+}
+
+.np-mosque-mapbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--np-border);
+  background: var(--np-surface);
+  color: var(--np-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: var(--np-shadow-sm);
+}
+
+.np-mosque-mapbtn--round {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+  border-radius: 9999px;
+}
+
+.np-mosque-mapbtn:hover {
+  border-color: var(--np-primary);
+  color: var(--np-primary);
+}
+
+/* WebGL-free raster map used by the mosque finder. */
+.np-tilemap {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background: #e9e5d8;
+}
+
+.np-tilemap--dragging,
+.np-tilemap--dragging {
+  cursor: grabbing;
+}
+
+.np-tilemap__tiles img {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.np-tilemap__pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.np-tilemap__pins .np-mosque-pin {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  pointer-events: auto;
+}
+
+.np-tilemap__zoom {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--np-border);
+  background: var(--np-surface);
+  box-shadow: var(--np-shadow-sm);
+  z-index: 2;
+}
+
+.np-tilemap__zoom button {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--np-text-secondary);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.np-tilemap__zoom button + button {
+  border-top: 1px solid var(--np-border);
+}
+
+.np-tilemap__zoom button:hover {
+  color: var(--np-primary);
+  background: var(--np-surface-soft);
+}
+
+.np-tilemap__attr {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.35rem;
+  z-index: 2;
+  font-size: 10px;
+  color: var(--np-text-muted);
+  background: rgb(255 255 255 / 0.72);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.3rem;
 }
