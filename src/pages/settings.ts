@@ -6,11 +6,14 @@ import { DEFAULT_DARK_PRESET, DEFAULT_LIGHT_PRESET, getPreset } from '../core/th
 import { t } from '../core/i18n';
 import { localizeNumber } from '../core/calculations';
 import { clearQuranOfflineCache, getCachedSurahNumbers } from '../core/quranAdapter';
+import { decodeProgressCode, encodeProgressCode } from '../core/progressCode';
 import {
   exportUserDataJSON,
   getQuranOverallPercent,
   getReadAyahCount,
+  getReadingProgressSnapshot,
   getState,
+  mergeReadingProgress,
   resetAllLocalData,
   updatePrefs,
 } from '../core/store';
@@ -109,7 +112,29 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
                 ),
                 `<button type="button" id="btn-export-data" class="np-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold">${t(lang, 'এক্সপোর্ট', 'Export')}</button>
                  <button type="button" id="btn-reset-data" class="px-3 py-2 rounded-lg border border-[var(--np-danger)]/40 text-[var(--np-danger)] text-xs font-semibold hover:bg-[var(--np-danger-soft)]">${t(lang, 'রিসেট', 'Reset')}</button>`
-              )
+              ) +
+              `
+              <div class="py-3.5">
+                <p class="text-sm font-semibold text-[var(--np-text)]">${t(lang, 'অন্য ফোনে অগ্রগতি নিন', 'Carry progress to another phone')}</p>
+                <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(
+                  lang,
+                  'কোড কপি করে নতুন ফোনে পেস্ট করুন — সাইন ইন লাগবে না।',
+                  'Copy the code here and paste it on the new phone — no sign-in needed.'
+                )}</p>
+                <div class="mt-2.5 flex flex-wrap gap-2">
+                  <button type="button" data-progress-code-make class="np-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold">${t(lang, 'কোড তৈরি করুন', 'Create code')}</button>
+                  <button type="button" data-progress-code-copy class="np-btn-secondary px-3 py-2 rounded-lg text-xs font-semibold hidden">${t(lang, 'কপি', 'Copy')}</button>
+                </div>
+                <textarea data-progress-code-out readonly rows="3"
+                  class="hidden mt-2 w-full rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border)] px-3 py-2 text-xs font-mono text-[var(--np-text)] break-all"></textarea>
+                <div class="mt-2.5 flex flex-col sm:flex-row gap-2">
+                  <input data-progress-code-in type="text" autocomplete="off" spellcheck="false"
+                    placeholder="${t(lang, 'এখানে কোড পেস্ট করুন', 'Paste a code here')}"
+                    class="h-10 flex-1 px-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-xs font-mono text-[var(--np-text)]" />
+                  <button type="button" data-progress-code-apply class="np-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold shrink-0">${t(lang, 'রিস্টোর করুন', 'Restore')}</button>
+                </div>
+                <p data-progress-code-status class="text-xs mt-2 text-[var(--np-text-muted)]"></p>
+              </div>`
           )}
 
           ${card(
@@ -381,6 +406,45 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
         }
         resetAllLocalData();
         if (fb) fb.textContent = t(lang, 'সব স্থানীয় ডেটা মুছে ফেলা হয়েছে।', 'All local data cleared.');
+      });
+
+      const codeOut = el.querySelector('[data-progress-code-out]') as HTMLTextAreaElement | null;
+      const codeIn = el.querySelector('[data-progress-code-in]') as HTMLInputElement | null;
+      const codeCopy = el.querySelector('[data-progress-code-copy]') as HTMLButtonElement | null;
+      const codeStatus = el.querySelector('[data-progress-code-status]') as HTMLElement | null;
+      const say = (message: string) => {
+        if (codeStatus) codeStatus.textContent = message;
+      };
+
+      el.querySelector('[data-progress-code-make]')?.addEventListener('click', () => {
+        if (!codeOut) return;
+        codeOut.value = encodeProgressCode(getReadingProgressSnapshot());
+        codeOut.classList.remove('hidden');
+        codeCopy?.classList.remove('hidden');
+        codeOut.focus();
+        codeOut.select();
+        say(t(lang, 'কোড তৈরি হয়েছে — কপি করে নতুন ফোনে পেস্ট করুন।', 'Code ready — copy it to the other phone.'));
+      });
+
+      codeCopy?.addEventListener('click', () => {
+        if (!codeOut?.value) return;
+        void navigator.clipboard
+          ?.writeText(codeOut.value)
+          .then(() => say(t(lang, 'কপি হয়েছে।', 'Copied.')))
+          .catch(() => say(t(lang, 'কপি করা যায়নি — কোডটি হাতে সিলেক্ট করে কপি করুন।', 'Copy failed — select the code manually.')));
+      });
+
+      el.querySelector('[data-progress-code-apply]')?.addEventListener('click', () => {
+        const snapshot = decodeProgressCode(codeIn?.value ?? '');
+        if (!snapshot) {
+          say(t(lang, 'কোডটি ঠিক নয় — আবার চেষ্টা করুন।', 'That code is not valid — please try again.'));
+          return;
+        }
+        mergeReadingProgress(snapshot);
+        say(t(lang, 'অগ্রগতি ফিরে এসেছে।', 'Progress restored.'));
+        showToast(t(lang, 'অগ্রগতি সফলভাবে ফিরে এসেছে।', 'Progress restored successfully.'));
+        if (codeIn) codeIn.value = '';
+        window.setTimeout(() => window.location.reload(), 900);
       });
 
       el.querySelector('#btn-clear-quran-cache')?.addEventListener('click', () => {
