@@ -257,6 +257,7 @@ export function loadState(): AppState {
       ayahNotes: parsed.ayahNotes && typeof parsed.ayahNotes === 'object' ? parsed.ayahNotes : {},
     };
     migrateLegacyTasbih();
+    dropPhantomSurahProgress();
     if (typeof parsed.prefs?.themePreset !== 'string') {
       const mode = parsed.prefs?.theme ?? 'light';
       state = {
@@ -308,6 +309,30 @@ function migrateLegacyTasbih() {
   } catch {
     // Ignore storage failures.
   }
+}
+
+/**
+ * Older builds scored "on ayah 1" as 1/total, so every device that merely opened Al-Fatiha
+ * carried a 14% entry. Clear those placeholder values once so progress starts at 0.
+ */
+function dropPhantomSurahProgress() {
+  const progress = state.prefs.surahProgress;
+  if (!progress) return;
+  const read = state.prefs.quranReadAyahs ?? {};
+  let changed = false;
+  const next: Record<string, number> = {};
+  for (const [key, value] of Object.entries(progress)) {
+    const meta = QURAN_META.find((m) => m.number === Number(key));
+    const total = meta?.ayahCount ?? 0;
+    const placeholder = total > 0 && value === Math.round(100 / total) && (read[key] ?? 0) <= 1;
+    if (placeholder) {
+      changed = true;
+      continue;
+    }
+    next[key] = value;
+  }
+  if (!changed) return;
+  state = { ...state, prefs: { ...state.prefs, surahProgress: next } };
 }
 
 function saveAndNotify() {
@@ -510,7 +535,8 @@ export function recordVisit(route: string, titleBn: string, titleEn: string) {
  */
 export function recordLastRead(surah: number, ayah = 1, totalAyahs = 0) {
   const rawPct = totalAyahs > 0 ? Math.round((ayah / totalAyahs) * 100) : null;
-  const pct = rawPct === null ? null : rawPct >= 98 ? 100 : Math.max(1, Math.min(99, rawPct));
+  // Ayah 1 is 0%, not 1/total: opening a surah must not look like progress to a new reader.
+  const pct = rawPct === null || ayah <= 1 ? 0 : rawPct >= 98 ? 100 : Math.min(99, rawPct);
   const key = String(surah);
   const prevPct = state.prefs.surahProgress?.[key] ?? 0;
   const sameAyah = state.prefs.lastReadSurah === surah && state.prefs.lastReadAyah === ayah;
@@ -519,7 +545,9 @@ export function recordLastRead(surah: number, ayah = 1, totalAyahs = 0) {
   // Readers upgrading from the older progress format still need quranStarted / quranReadAyahs.
   const needsBackfill = !state.prefs.quranStarted || readAyahs[key] !== state.prefs.quranReadAyahs?.[key];
   if (sameAyah && (pct === null || prevPct === pct) && !needsBackfill) return;
-  const nextProgress = pct === null ? state.prefs.surahProgress ?? {} : { ...(state.prefs.surahProgress ?? {}), [key]: pct };
+  // Reading progress never goes backwards: scrolling back to ayah 1 keeps a finished surah at 100%.
+  const nextProgress =
+    pct === null ? state.prefs.surahProgress ?? {} : { ...(state.prefs.surahProgress ?? {}), [key]: Math.max(prevPct, pct) };
   state = {
     ...state,
     prefs: {

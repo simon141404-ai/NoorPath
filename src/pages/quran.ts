@@ -1826,6 +1826,22 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       };
       window.addEventListener('scroll', onScroll, { passive: true });
 
+      /**
+       * A surah that fits on one screen never scrolls, so the observer has nothing to report.
+       * Once its last ayah has been on screen for a few seconds, treat it as read through.
+       */
+      const autoCompleteIfFullyVisible = () => {
+        if (getSurahProgress(safeNum) >= 100) return;
+        const last = el.querySelector(`[data-ayah-section="${meta.ayahCount}"]`) as HTMLElement | null;
+        if (!last) return;
+        const rect = last.getBoundingClientRect();
+        if (rect.top >= window.innerHeight || rect.bottom <= 0) return;
+        markSurahComplete(safeNum, meta.ayahCount);
+        syncCompleteCard(true);
+        updateAyahProgress(meta.ayahCount);
+      };
+      const autoCompleteTimer = window.setTimeout(autoCompleteIfFullyVisible, 5000);
+
       // Accumulate reading time (20s per ayah is a reasonable steady pace).
       const readingStartedAt = Date.now();
       const flushReadingTime = () => {
@@ -2136,6 +2152,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         unsubAudio();
         unsubTranslations();
         flushReadingTime();
+        window.clearTimeout(autoCompleteTimer);
         observer?.disconnect();
         el.removeEventListener('change', onChange);
         window.removeEventListener('scroll', onScroll);

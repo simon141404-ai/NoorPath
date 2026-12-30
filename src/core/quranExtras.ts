@@ -46,10 +46,15 @@ export function khatmDayIndex(startISO: string | null): number | null {
   return Math.max(1, Math.floor((today.getTime() - start) / 86_400_000) + 1);
 }
 
-/** Ayah-by-ayah progress inside one Surah, clamped to 0-100. */
+/**
+ * Ayah-by-ayah progress inside one Surah, clamped to 0-100. The first ayah counts as 0%:
+ * merely opening a surah is not progress, and the old 1/total reading made Al-Fatiha look
+ * 14% read for every brand-new device.
+ */
 export function surahProgressPercent(surahNumber: number, ayah: number): number {
   const meta = QURAN_META.find((s) => s.number === surahNumber);
   const total = Math.max(1, meta?.ayahCount ?? 1);
+  if (!Number.isFinite(ayah) || ayah <= 1) return 0;
   return Math.min(100, Math.max(0, Math.round((ayah / total) * 100)));
 }
 

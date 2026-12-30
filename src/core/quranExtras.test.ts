@@ -21,7 +21,7 @@ test('ayah links deep-link only when the ayah is not the first', () => {
 });
 
 test('surah progress percent is clamped and ayah based', () => {
-  assert.equal(surahProgressPercent(1, 1), Math.round((1 / 7) * 100));
+  assert.equal(surahProgressPercent(1, 1), 0);
   assert.equal(surahProgressPercent(1, 7), 100);
   assert.equal(surahProgressPercent(1, 99), 100);
   assert.equal(surahProgressPercent(1, 0), 0);
