@@ -36,7 +36,7 @@ import {
   type RevelationFilter,
   type SurahSortMode,
 } from '../core/quranExplorer';
-import { addReadingSeconds, getAyahNote, getQuranOverallPercent, getReadAyahCount, getState, getSurahProgress, hasStartedQuran, isBookmarked, QURAN_TOTAL_AYAHS, recordLastRead, recordVisit, saveAyahNote, toggleBookmark, toggleWorshipItem, updatePrefs } from '../core/store';
+import { addReadingSeconds, getAyahNote, markSurahComplete, getQuranOverallPercent, getReadAyahCount, getState, getSurahProgress, hasStartedQuran, isBookmarked, QURAN_TOTAL_AYAHS, recordLastRead, recordVisit, saveAyahNote, toggleBookmark, toggleWorshipItem, updatePrefs } from '../core/store';
 import { getBundledSurah, JUZ_INDEX, QURAN_META } from '../data/quranData';
 import type { AyahWord, BundledSurah, Language, SurahWbwMap, WbwDisplayLang } from '../types';
 
@@ -891,6 +891,36 @@ function renderSurahSkeleton(meta: EnrichedSurah | undefined, lang: Language): s
   `;
 }
 
+/** End-of-surah card: the explicit way to record that a surah has been read through. */
+function renderSurahCompleteCard(surah: number, totalAyahs: number, lang: Language): string {
+  const done = getSurahProgress(surah) >= 100;
+  return `
+    <div data-surah-complete-card data-complete="${done ? 'true' : 'false'}"
+      class="mt-6 rounded-xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
+        done
+          ? 'border-[var(--np-primary)]/35 bg-[var(--np-primary-soft)]'
+          : 'border-[var(--np-border)] bg-[var(--np-surface-soft)]'
+      }">
+      <div class="min-w-0">
+        <p data-surah-complete-label class="text-sm font-semibold text-[var(--np-text)]">${
+          done
+            ? `✓ ${t(lang, 'এই সূরা পাঠ সম্পন্ন', 'This surah is marked as read')}`
+            : t(lang, 'সূরা শেষ পর্যন্ত পড়েছেন?', 'Finished this surah?')
+        }</p>
+        <p data-surah-complete-hint class="text-xs text-[var(--np-text-muted)] mt-0.5">${
+          done
+            ? t(lang, `মোট ${localizeNumber(totalAyahs, lang)} আয়াত — অগ্রগতিতে ১০০% যুক্ত আছে।`, `${totalAyahs} ayahs — counted as 100% in your progress.`)
+            : t(lang, `মোট ${localizeNumber(totalAyahs, lang)} আয়াত — অগ্রগতিতে ১০০% যোগ হবে।`, `${totalAyahs} ayahs — adds 100% to your progress.`)
+        }</p>
+      </div>
+      <button type="button" data-mark-surah-read
+        class="np-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold shrink-0 ${done ? 'hidden' : ''}">
+        ${t(lang, 'পাঠ সম্পন্ন হিসেবে চিহ্নিত করুন', 'Mark as read')}
+      </button>
+    </div>
+  `;
+}
+
 function renderSurahContent(opts: ReaderRenderOptions): string {
   const { surah, lang, fontSize, wordByWord, wbwLang, wbwMap, wbwLoading, wbwError, notice } = opts;
   const enriched = SURAH_LOOKUP.get(surah.meta.number);
@@ -1186,6 +1216,8 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
           })
           .join('')}
       </div>
+
+      ${renderSurahCompleteCard(surah.meta.number, surah.meta.ayahCount, lang)}
 
       <footer class="mt-6 pt-4 border-t border-[var(--np-border)] text-xs text-[var(--np-text-muted)] space-y-1">
         <p>${lang === 'bn' ? surah.sourceNoteBn : surah.sourceNoteEn}</p>
@@ -1566,6 +1598,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         const ayahNum = deepLinkAyah();
         if (!Number.isFinite(ayahNum)) {
           deepLinkApplied = true;
+          resumeSavedAyah();
           return;
         }
         const target = el.querySelector(`[data-ayah-section="${ayahNum}"]`) as HTMLElement | null;
@@ -1593,6 +1626,30 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         window.setTimeout(() => target.classList.remove('np-ayah-flash'), 2400);
         updateAyahProgress(ayahNum);
         return true;
+      };
+
+      /** Reopens the surah where the reader stopped; without it a refresh drops them at ayah 1. */
+      const resumeSavedAyah = () => {
+        if (savedAyah <= 1) return;
+        const target = el.querySelector(`[data-ayah-section="${savedAyah}"]`) as HTMLElement | null;
+        if (!target) return;
+        const scrollToTarget = () => {
+          const top = target.getBoundingClientRect().top + window.scrollY - stickyOffset();
+          window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior });
+        };
+        requestAnimationFrame(() => {
+          scrollToTarget();
+          // Fonts and word-by-word tiles can shift layout just after mount.
+          window.setTimeout(scrollToTarget, 350);
+        });
+        updateAyahProgress(savedAyah);
+        showToast(
+          t(
+            lang,
+            `পড়া চালিয়ে যাওয়া হচ্ছে — আয়াত ${localizeNumber(savedAyah, lang)}`,
+            `Resuming at ayah ${savedAyah}`
+          )
+        );
       };
 
       const jumpToAyahInput = () => {
@@ -1638,6 +1695,39 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             ? t(lang, `পাঠ সম্পন্ন — মোট প্রায় ${localizeNumber(estimateMinutes(meta.ayahCount), lang)} মিনিট`, `Completed — about ${estimateMinutes(meta.ayahCount)} minutes total`)
             : t(lang, `বাকি আছে প্রায় ${localizeNumber(estimateMinutes(remaining), lang)} মিনিট`, `About ${estimateMinutes(remaining)} minutes left`);
         }
+        if (done) syncCompleteCard(true);
+      };
+
+      /** Keeps the end-of-surah card in step with the progress card without a full re-render. */
+      const syncCompleteCard = (done: boolean) => {
+        const card = el.querySelector('[data-surah-complete-card]') as HTMLElement | null;
+        if (!card) return;
+        card.dataset.complete = done ? 'true' : 'false';
+        card.querySelector('[data-mark-surah-read]')?.classList.toggle('hidden', done);
+        const label = card.querySelector('[data-surah-complete-label]') as HTMLElement | null;
+        if (label) {
+          label.textContent = done
+            ? `✓ ${t(lang, 'এই সূরা পাঠ সম্পন্ন', 'This surah is marked as read')}`
+            : t(lang, 'সূরা শেষ পর্যন্ত পড়েছেন?', 'Finished this surah?');
+        }
+        const hint = card.querySelector('[data-surah-complete-hint]') as HTMLElement | null;
+        if (hint) {
+          hint.textContent = done
+            ? t(
+                lang,
+                `মোট ${localizeNumber(meta.ayahCount, lang)} আয়াত — অগ্রগতিতে ১০০% যুক্ত আছে।`,
+                `${meta.ayahCount} ayahs — counted as 100% in your progress.`
+              )
+            : t(
+                lang,
+                `মোট ${localizeNumber(meta.ayahCount, lang)} আয়াত — অগ্রগতিতে ১০০% যোগ হবে।`,
+                `${meta.ayahCount} ayahs — adds 100% to your progress.`
+              );
+        }
+        card.classList.toggle('border-[var(--np-primary)]/35', done);
+        card.classList.toggle('bg-[var(--np-primary-soft)]', done);
+        card.classList.toggle('border-[var(--np-border)]', !done);
+        card.classList.toggle('bg-[var(--np-surface-soft)]', !done);
       };
 
       const currentVisibleAyah = (): number => {
@@ -1681,9 +1771,13 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       // Real-time ayah detection: IntersectionObserver keeps the progress card honest
       // while scrolling, with a rAF-throttled scroll fallback for browsers without IO.
       let visibleAyah = savedAyah;
+      const mountedAt = Date.now();
 
       const commitAyah = (ayahNum: number) => {
         if (ayahNum === visibleAyah) return;
+        // The resume scroll lands a frame or two after the observer starts; the top of the
+        // surah is briefly on screen and must not be mistaken for the reader going back.
+        if (ayahNum < savedAyah && Date.now() - mountedAt < 1200) return;
         visibleAyah = ayahNum;
         updateAyahProgress(ayahNum);
         recordLastRead(safeNum, ayahNum, meta.ayahCount);
@@ -1711,7 +1805,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         );
         sections.forEach((section) => observer?.observe(section));
       };
-      restartAyahObserver();
 
       let rafPending = false;
       const onScroll = () => {
@@ -1745,6 +1838,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         void fetchSurahNow();
       } else {
         applyDeepLink();
+        restartAyahObserver();
         updateAyahProgress(savedAyah);
         if ((getState().prefs.wordByWord || getExpandedSet(safeNum).size > 0) && !currentWbw) {
           void ensureWbwLoaded();
@@ -1779,6 +1873,16 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
         if (target.closest('[data-surah-nav]')) {
           mobileSurahPickerOpen = false;
+          return;
+        }
+
+        if (target.closest('[data-mark-surah-read]')) {
+          markSurahComplete(safeNum, meta.ayahCount);
+          syncCompleteCard(true);
+          updateAyahProgress(meta.ayahCount);
+          showToast(
+            t(lang, `সূরা ${meta.nameBn} পাঠ সম্পন্ন হিসেবে সংরক্ষিত হয়েছে।`, `Surah ${meta.nameEn} marked as read.`)
+          );
           return;
         }
 

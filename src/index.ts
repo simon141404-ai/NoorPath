@@ -10,6 +10,7 @@ import {
 import { subscribeAudio } from './core/audioPlayer';
 import { setFocusMode } from './components/readerChrome';
 import { initAuth, isAdminSessionActive, subscribeAdminAuth, subscribeAuth } from './core/auth';
+import { initReadingSync } from './core/readingSync';
 import { loadCmsConfig, subscribeCms } from './core/cmsStore';
 import { t } from './core/i18n';
 import { openAdminLoginModal } from './components/adminLoginModal';
@@ -311,6 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
   subscribeAdminAuth(() => renderApp());
   subscribeAuth(() => renderApp());
   initAuth();
+  initReadingSync();
   subscribeAudio((audio) => {
     const root = document.getElementById('app');
     if (!root) return;

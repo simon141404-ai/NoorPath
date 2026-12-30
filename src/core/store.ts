@@ -577,6 +577,102 @@ export function getQuranOverallPercent(): number {
   return Math.min(100, Math.max(1, pct));
 }
 
+/** Reading snapshot that travels to the signed-in account and back to other devices. */
+export interface ReadingProgressSnapshot {
+  lastReadSurah: number;
+  lastReadAyah: number;
+  surahProgress: Record<string, number>;
+  quranReadAyahs: Record<string, number>;
+  quranStarted: boolean;
+  readingSeconds: number;
+}
+
+export function getReadingProgressSnapshot(): ReadingProgressSnapshot {
+  const prefs = state.prefs;
+  return {
+    lastReadSurah: prefs.lastReadSurah,
+    lastReadAyah: prefs.lastReadAyah,
+    surahProgress: { ...(prefs.surahProgress ?? {}) },
+    quranReadAyahs: { ...(prefs.quranReadAyahs ?? {}) },
+    quranStarted: Boolean(prefs.quranStarted),
+    readingSeconds: prefs.readingSeconds ?? 0,
+  };
+}
+
+/** Marks a surah read to its last ayah so the index and the dashboard show 100%. */
+export function markSurahComplete(surah: number, totalAyahs: number) {
+  if (!Number.isFinite(surah) || surah < 1 || surah > 114) return;
+  const total = Number.isFinite(totalAyahs) && totalAyahs > 0 ? totalAyahs : 1;
+  recordLastRead(surah, total, total);
+}
+
+/**
+ * Folds progress from another device into this one. Values only move forward, so a stale
+ * device that syncs late can never roll back what the reader already finished elsewhere.
+ */
+export function mergeReadingProgress(remote: Partial<ReadingProgressSnapshot> | null | undefined): boolean {
+  if (!remote || typeof remote !== 'object') return false;
+  const local = state.prefs;
+  const surahProgress: Record<string, number> = { ...(local.surahProgress ?? {}) };
+  for (const [key, value] of Object.entries(remote.surahProgress ?? {})) {
+    const num = Number(key);
+    if (!Number.isFinite(num) || num < 1 || num > 114) continue;
+    if (!Number.isFinite(value)) continue;
+    surahProgress[key] = Math.max(surahProgress[key] ?? 0, Math.min(100, Math.max(0, Math.round(value))));
+  }
+  const quranReadAyahs: Record<string, number> = { ...(local.quranReadAyahs ?? {}) };
+  for (const [key, value] of Object.entries(remote.quranReadAyahs ?? {})) {
+    const num = Number(key);
+    if (!Number.isFinite(num) || num < 1 || num > 114) continue;
+    if (!Number.isFinite(value)) continue;
+    quranReadAyahs[key] = Math.max(quranReadAyahs[key] ?? 0, Math.max(0, Math.round(value)));
+  }
+
+  const remoteSurah = Number(remote.lastReadSurah);
+  const remoteAyah = Number(remote.lastReadAyah);
+  const remoteIsDeeper =
+    Number.isFinite(remoteSurah) &&
+    remoteSurah >= 1 &&
+    remoteSurah <= 114 &&
+    Number.isFinite(remoteAyah) &&
+    (remoteSurah > local.lastReadSurah ||
+      (remoteSurah === local.lastReadSurah && remoteAyah > local.lastReadAyah));
+
+  const readingSeconds = Math.max(local.readingSeconds ?? 0, Math.round(Number(remote.readingSeconds) || 0));
+  const quranStarted = Boolean(local.quranStarted) || Boolean(remote.quranStarted) || Object.keys(quranReadAyahs).length > 0;
+
+  const next: AppState = {
+    ...state,
+    prefs: {
+      ...local,
+      surahProgress,
+      quranReadAyahs,
+      quranStarted,
+      readingSeconds,
+      ...(remoteIsDeeper
+        ? { lastReadSurah: Math.round(remoteSurah), lastReadAyah: Math.max(1, Math.round(remoteAyah)) }
+        : {}),
+    },
+  };
+  const changed =
+    remoteIsDeeper ||
+    readingSeconds !== (local.readingSeconds ?? 0) ||
+    quranStarted !== Boolean(local.quranStarted) ||
+    JSON.stringify(surahProgress) !== JSON.stringify(local.surahProgress ?? {}) ||
+    JSON.stringify(quranReadAyahs) !== JSON.stringify(local.quranReadAyahs ?? {});
+  if (!changed) return false;
+  state = next;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore quota errors
+    }
+  }
+  listeners.forEach((fn) => fn());
+  return true;
+}
+
 /** Furthest ayah reached in a surah, used for "১৪% সম্পূর্ণ" style labels. */
 export function getSurahReadAyahs(surah: number): number {
   return state.prefs.quranReadAyahs?.[String(surah)] ?? 0;
