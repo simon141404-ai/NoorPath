@@ -21,11 +21,14 @@ import {
 import { getOverallQuizStats } from '../data/course/courseQuizzes';
 import { ALL_BIOGRAPHIES } from '../core/biographiesService';
 import { getAllArticles } from '../core/encyclopediaService';
-import { DAILY_HADITH, DUAS } from '../data/duaHadithData';
+import { DAILY_DUA, DAILY_HADITH, DUAS, HADITH_ITEMS } from '../data/duaHadithData';
+import { QURAN_META } from '../data/quranData';
 import { HISTORY_ERAS } from '../data/islamicHistoryData';
 import { getBanglaDate } from '../data/islamicCalendarData';
 import { openArticleReader } from '../components/articleReaderModal';
 import { mountHomeDashboard, renderHomeDashboard } from '../components/homeDashboard';
+import { openContentCardModal } from '../components/ayahCardModal';
+import { openSearchModal } from '../components/searchModal';
 import { icons, starDivider } from '../components/icons';
 import { copyToClipboard, showToast } from '../components/toast';
 import type { DailyWorshipLog, Language } from '../types';
@@ -72,6 +75,10 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
 
   const cms = getCmsConfig();
   const cmsLayout = cms.layout;
+  // The seeded CMS cards still hold the static defaults; rotate local content daily until an
+  // admin actually edits the card, at which point their text wins.
+  const seededHadith = cms.dailyCards.hadith.arabic.trim() === DAILY_HADITH.arabic.trim();
+  const seededDua = cms.dailyCards.dua.arabic.trim() === DAILY_DUA.arabic.trim();
   const hadithCard = cms.dailyCards.hadith;
   const duaCard = cms.dailyCards.dua;
   const publishedPosts = cms.posts.filter((p) => p.status === 'published');
@@ -83,7 +90,21 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
   const dayOfYear = Math.floor(
     (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000
   );
-  const fallbackDua = DUAS[dayOfYear % DUAS.length];
+  const fallbackDua = DUAS[dayOfYear % DUAS.length] ?? DAILY_DUA;
+  const dailyHadith = HADITH_ITEMS[dayOfYear % HADITH_ITEMS.length] ?? DAILY_HADITH;
+  const hadithSubtitle =
+    lang === 'bn' ? `${dailyHadith.bookBn} · ${dailyHadith.gradingBn}` : `${dailyHadith.bookEn} · ${dailyHadith.gradingEn}`;
+  const dailyHadithText = seededHadith
+    ? {
+        arabic: dailyHadith.arabic,
+        transliteration: '',
+        translation: dailyHadith.translationBn,
+        reference: lang === 'bn' ? `${dailyHadith.bookBn} · ${dailyHadith.gradingBn}` : dailyHadith.verifiedReference,
+      }
+    : hadithCard;
+  const dailyDuaText = seededDua
+    ? { arabic: fallbackDua.arabic, transliteration: fallbackDua.transliterationBn, translation: fallbackDua.meaningBn, reference: fallbackDua.reference, title: fallbackDua.titleBn }
+    : duaCard;
 
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now);
@@ -128,6 +149,14 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     { key: 'dhikrDone', label: t(lang, 'দৈনিক জিকির', 'Daily Dhikr') },
   ];
 
+  const lastReadMeta = QURAN_META.find((m) => m.number === state.prefs.lastReadSurah) ?? QURAN_META[0];
+  const lastReadAyahNo = Math.max(1, state.prefs.lastReadAyah);
+  const lastReadLabel =
+    lang === 'bn'
+      ? `${lastReadMeta.nameBn} • আয়াত ${localizeNumber(lastReadAyahNo, lang)}`
+      : `${lastReadMeta.nameEn} • Ayah ${lastReadAyahNo}`;
+  const lastReadHref = `/quran/${lastReadMeta.number}${lastReadAyahNo > 1 ? `#ayah-${lastReadAyahNo}` : ''}`;
+
   const resumeAyah = state.prefs.lastReadAyah > 1 ? `#ayah-${state.prefs.lastReadAyah}` : '';
   const heroPrimaryHref = isSafeUrl(cmsLayout.heroPrimaryHref) ? cmsLayout.heroPrimaryHref : `/quran/${state.prefs.lastReadSurah}${resumeAyah}`;
   const heroSecondaryHref = isSafeUrl(cmsLayout.heroSecondaryHref) ? cmsLayout.heroSecondaryHref : '/namaz';
@@ -147,12 +176,13 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
   const html = `
     <div class="w-full max-w-full px-4 md:px-6 pt-4 sm:pt-5 md:pt-6 space-y-6 sm:space-y-7 np-page-enter">
       <!-- 1. Hero Courtyard Banner + Next Prayer Countdown (Admin Editable) -->
-      <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[260px] md:min-h-[300px] flex items-center bg-gradient-to-br from-[#0C4A3A] via-[#0A3A2D] to-[#072A21] scroll-mt-20">
+      <section class="relative overflow-hidden rounded-2xl border border-[var(--np-border)] min-h-[210px] md:min-h-[240px] flex items-center bg-gradient-to-br from-[#0C4A3A] via-[#0A3A2D] to-[#072A21] scroll-mt-20">
         ${heroBgMarkup}
-        <div class="np-hero-pattern absolute inset-0" aria-hidden="true"></div>
+        <div class="np-hero-pattern np-hero-geo absolute inset-0" aria-hidden="true"></div>
+        <div class="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#D4AF37]/20 blur-3xl pointer-events-none" aria-hidden="true"></div>
         <div class="absolute inset-0 bg-gradient-to-t from-[#04140F]/80 via-transparent to-[#04140F]/25" aria-hidden="true"></div>
 
-        <div class="relative z-10 w-full p-5 sm:p-7 grid grid-cols-1 xl:grid-cols-12 gap-5 lg:gap-6 items-center">
+        <div class="relative z-10 w-full p-4 sm:p-6 grid grid-cols-1 xl:grid-cols-12 gap-4 lg:gap-5 items-center">
           <div class="xl:col-span-7 text-[#F7F6F0]">
             <p class="text-xs sm:text-sm text-[#EED9A4] font-medium tracking-wide">
               ${escapeHtml(lang === 'bn' ? cmsLayout.heroGreeting : 'Assalamu Alaikum wa Rahmatullahi wa Barakatuh')}
@@ -169,7 +199,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
               ${gregorianStr} · ${lang === 'bn' ? bangla.formattedBn : bangla.formattedEn} · ${localizeNumber(hijri.day, lang)} ${lang === 'bn' ? hijri.monthNameBn : hijri.monthNameEn} ${localizeNumber(hijri.year, lang)}
               <span class="text-[#EED9A4]"> (${t(lang, 'হিসাবকৃত', 'Calculated')})</span>
             </p>
-            <div class="mt-5 flex flex-wrap items-center gap-3">
+            <div class="mt-4 flex flex-wrap items-center gap-3">
               <a href="${escapeHtml(heroPrimaryHref)}" class="px-5 py-2.5 rounded-lg bg-[#D4AF37] text-[#0F1714] text-sm font-semibold hover:bg-[#E2C258] transition-colors whitespace-nowrap">
                 ${escapeHtml(lang === 'bn' ? cmsLayout.heroPrimaryText : 'Continue Reading Quran')}
               </a>
@@ -179,26 +209,34 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             </div>
           </div>
 
-          <!-- Next Prayer Countdown Panel -->
-          <div class="xl:col-span-5 rounded-2xl p-5 text-[#F7F6F0] bg-white/[0.07] backdrop-blur-md border border-[#D4AF37]/45 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/10">
-            <div class="flex items-center justify-between gap-2 text-xs text-[#EED9A4]">
-              <span>${t(lang, 'পরবর্তী নামাজ', 'Next Prayer')}</span>
-              <span class="truncate">${lang === 'bn' ? city.nameBn : city.nameEn} · ${state.prefs.asrMethod === 'hanafi' ? t(lang, 'হানাফি আসর', 'Hanafi Asr') : t(lang, 'স্ট্যান্ডার্ড আসর', 'Standard Asr')}</span>
-            </div>
-            <div class="mt-2 flex items-baseline justify-between gap-4">
-              <div>
-                <div class="text-2xl sm:text-3xl font-bold">${lang === 'bn' ? next.nameBn : next.nameEn}</div>
-                <div class="text-xs text-[#C7D2CC] mt-0.5 tabular-nums">${next.time} ${next.isTomorrow ? `(${t(lang, 'আগামীকাল', 'Tomorrow')})` : ''}</div>
+          <!-- Continue reading & quick search -->
+          <div class="xl:col-span-5 relative rounded-2xl p-3.5 sm:p-4 text-[#F7F6F0] bg-white/[0.07] backdrop-blur-md border border-[#D4AF37]/45 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/10">
+            <form id="home-hero-search" role="search" class="relative">
+              <label for="home-hero-search-input" class="sr-only">${t(lang, 'অনুসন্ধান', 'Search')}</label>
+              <div class="flex items-center gap-2 rounded-xl bg-black/25 border border-white/15 px-3 py-2 focus-within:border-[#D4AF37]/70 transition-colors">
+                <span class="text-[#EED9A4] shrink-0" aria-hidden="true">${icons.search}</span>
+                <input
+                  id="home-hero-search-input"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="${t(lang, 'কুরআন, হাদিস বা দোয়া খুঁজুন...', 'Search Quran, hadith or duas...')}"
+                  class="flex-1 min-w-0 bg-transparent text-sm text-[#F7F6F0] placeholder:text-white/55 focus:outline-none"
+                />
+                <button type="submit" class="shrink-0 rounded-lg bg-[#D4AF37] text-[#0F1714] text-[11px] font-bold px-2.5 py-1 hover:bg-[#E2C258] transition-colors">
+                  ${t(lang, 'খুঁজুন', 'Search')}
+                </button>
               </div>
-              <div id="home-countdown" class="text-2xl sm:text-3xl font-bold tabular-nums text-[#D4AF37]">
-                ${formatDuration(next.remainingSeconds, lang)}
+            </form>
+
+            <div class="relative mt-3 rounded-xl bg-black/20 border border-white/10 p-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#EED9A4]">${t(lang, 'সর্বশেষ পঠিত', 'Last read')}</span>
+                <span class="text-[10px] text-[#C7D2CC]">${localizeNumber(lastReadMeta.number, lang)}/${localizeNumber(114, lang)}</span>
               </div>
-            </div>
-            <div class="mt-4 pt-3 border-t border-white/15 flex items-center justify-between gap-2 text-xs">
-              <a href="/prayer-times" class="text-[#EED9A4] hover:underline font-medium">
-                ${t(lang, 'পূর্ণ সময়সূচি ও ক্যালেন্ডার', 'Full schedule & calendar')} →
+              <p class="mt-1 text-sm font-semibold truncate">${escapeHtml(lastReadLabel)}</p>
+              <a href="${escapeHtml(lastReadHref)}" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#EED9A4] hover:text-[#FFE9B8] transition-colors">
+                ${t(lang, 'পড়া চালিয়ে যান', 'Continue reading')} →
               </a>
-              <span class="text-[#C7D2CC]">${t(lang, 'গণনাকৃত', 'Calculated')}</span>
             </div>
           </div>
         </div>
@@ -232,7 +270,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                 <div class="text-xs text-[var(--np-text-muted)] min-w-0 leading-relaxed">
                   <span class="font-semibold text-[var(--np-primary)]">${t(lang, 'আজকের হাদিস', 'Daily Hadith')}</span>
                   <span aria-hidden="true"> · </span>
-                  <span>${escapeHtml(hadithCard.reference)}</span>
+                  <span>${escapeHtml(dailyHadithText.reference)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button
@@ -253,15 +291,24 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                     ${icons.bookmark(hadithSaved)}
                     <span>${hadithSaved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'সংরক্ষণ করুন', 'Save')}</span>
                   </button>
+                  <button
+                    type="button"
+                    data-make-card="hadith"
+                    class="min-h-[32px] inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--np-primary)]/40 text-[var(--np-primary)] bg-[var(--np-primary-soft)] hover:border-[var(--np-primary)] transition-colors whitespace-nowrap"
+                    aria-label="${t(lang, 'হাদিস কার্ড তৈরি করুন', 'Create hadith card')}"
+                  >
+                    ${icons.imageCard}
+                    <span>${t(lang, 'কার্ড তৈরি করুন', 'Create card')}</span>
+                  </button>
                 </div>
               </div>
-              <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] mt-4 text-right" dir="rtl" lang="ar">${escapeHtml(hadithCard.arabic)}</p>
-              <p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(hadithCard.transliteration)}</p>
+              <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] mt-4 text-right" dir="rtl" lang="ar">${escapeHtml(dailyHadithText.arabic)}</p>
+              ${dailyHadithText.transliteration ? `<p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(dailyHadithText.transliteration)}</p>` : ''}
               <p class="mt-2 text-base text-[var(--np-text)] leading-relaxed">
-                “${escapeHtml(lang === 'bn' ? hadithCard.translation : DAILY_HADITH.translationEn)}”
+                “${escapeHtml(lang === 'bn' ? dailyHadithText.translation : dailyHadith.translationEn)}”
               </p>
               <p class="mt-2 text-xs text-[var(--np-text-muted)]">
-                ${t(lang, 'মান', 'Grading')}: ${lang === 'bn' ? DAILY_HADITH.gradingBn : DAILY_HADITH.gradingEn}
+                ${t(lang, 'মান', 'Grading')}: ${lang === 'bn' ? dailyHadith.gradingBn : dailyHadith.gradingEn}
               </p>
             </div>
             <div class="pt-4 border-t border-[var(--np-border)]">
@@ -277,7 +324,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                 <div class="text-xs text-[var(--np-text-muted)] min-w-0 leading-relaxed">
                   <span class="font-semibold text-[var(--np-gold)]">${t(lang, 'আজকের দোয়া', 'Daily Dua')}</span>
                   <span aria-hidden="true"> · </span>
-                  <span>${escapeHtml(duaCard.reference)}</span>
+                  <span>${escapeHtml(dailyDuaText.reference)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button
@@ -298,20 +345,29 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
                     ${icons.bookmark(duaSaved)}
                     <span>${duaSaved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'সংরক্ষণ করুন', 'Save')}</span>
                   </button>
+                  <button
+                    type="button"
+                    data-make-card="dua"
+                    class="min-h-[32px] inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--np-primary)]/40 text-[var(--np-primary)] bg-[var(--np-primary-soft)] hover:border-[var(--np-primary)] transition-colors whitespace-nowrap"
+                    aria-label="${t(lang, 'দোয়া কার্ড তৈরি করুন', 'Create dua card')}"
+                  >
+                    ${icons.imageCard}
+                    <span>${t(lang, 'কার্ড তৈরি করুন', 'Create card')}</span>
+                  </button>
                 </div>
               </div>
               <div class="mt-4 grid gap-4 lg:grid-cols-2 lg:gap-8 items-start">
                 <div>
-                  <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] text-right leading-[2]" dir="rtl" lang="ar">${escapeHtml(duaCard.arabic)}</p>
-                  <p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(duaCard.transliteration)}</p>
+                  <p class="font-arabic np-arabic-gold text-2xl sm:text-[26px] text-[var(--np-text)] text-right leading-[2]" dir="rtl" lang="ar">${escapeHtml(dailyDuaText.arabic)}</p>
+                  ${dailyDuaText.transliteration ? `<p class="mt-2 text-xs text-[var(--np-text-muted)]">${escapeHtml(dailyDuaText.transliteration)}</p>` : ''}
                 </div>
                 <p class="text-base text-[var(--np-text)] leading-relaxed">
-                  “${escapeHtml(lang === 'bn' ? duaCard.translation : fallbackDua.meaningEn)}”
+                  “${escapeHtml(lang === 'bn' ? dailyDuaText.translation : fallbackDua.meaningEn)}”
                 </p>
               </div>
             </div>
             <div class="pt-4 border-t border-[var(--np-border)] flex items-center justify-between gap-2 text-sm">
-              <span class="text-xs text-[var(--np-text-muted)] truncate">${escapeHtml(lang === 'bn' ? duaCard.title || fallbackDua.titleBn : fallbackDua.titleEn)}</span>
+              <span class="text-xs text-[var(--np-text-muted)] truncate">${escapeHtml(lang === 'bn' ? dailyDuaText.title || fallbackDua.titleBn : fallbackDua.titleEn)}</span>
               <a href="/dua" class="inline-flex items-center gap-1 font-medium text-[var(--np-primary)] hover:underline whitespace-nowrap shrink-0">
                 ${t(lang, 'সব দোয়া', 'All Duas')} ${icons.chevronRight}
               </a>
@@ -615,14 +671,13 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
   return {
     html,
     mount(el: HTMLElement) {
-      const countdownEl = el.querySelector('#home-countdown');
-      const timer = window.setInterval(() => {
-        if (!countdownEl) return;
-        const current = new Date();
-        const mins = current.getHours() * 60 + current.getMinutes() + current.getSeconds() / 60;
-        const nx = getNextPrayer(schedule, mins);
-        countdownEl.textContent = formatDuration(nx.remainingSeconds, getState().prefs.language);
-      }, 1000);
+      const heroSearch = el.querySelector('#home-hero-search') as HTMLFormElement | null;
+      const heroSearchInput = el.querySelector('#home-hero-search-input') as HTMLInputElement | null;
+      const onHeroSearch = (event: Event) => {
+        event.preventDefault();
+        openSearchModal(heroSearchInput?.value.trim() ?? '');
+      };
+      heroSearch?.addEventListener('submit', onHeroSearch);
 
       const disposeDashboard = mountHomeDashboard(el, getState().prefs.language);
 
@@ -660,10 +715,10 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           if (which === 'daily-hadith') {
             const added = toggleBookmark({
               type: 'hadith',
-              key: DAILY_HADITH.id,
-              titleBn: DAILY_HADITH.bookBn,
-              titleEn: DAILY_HADITH.bookEn,
-              subtitle: hadithCard.translation,
+              key: dailyHadith.id,
+              titleBn: dailyHadith.bookBn,
+              titleEn: dailyHadith.bookEn,
+              subtitle: dailyHadithText.translation,
               route: `/hadith/${DAILY_HADITH.collection}`,
             });
             showToast(added ? t(curLang, 'হাদিস সংরক্ষিত হয়েছে', 'Hadith saved to bookmarks') : t(curLang, 'বুকমার্ক থেকে সরানো হয়েছে', 'Removed from bookmarks'));
@@ -671,12 +726,39 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             const added = toggleBookmark({
               type: 'dua',
               key: fallbackDua.id,
-              titleBn: duaCard.title || fallbackDua.titleBn,
+              titleBn: dailyDuaText.title || fallbackDua.titleBn,
               titleEn: fallbackDua.titleEn,
-              subtitle: duaCard.translation,
+              subtitle: dailyDuaText.translation,
               route: `/dua/${fallbackDua.category}`,
             });
             showToast(added ? t(curLang, 'দোয়া সংরক্ষিত হয়েছে', 'Dua saved to bookmarks') : t(curLang, 'বুকমার্ক থেকে সরানো হয়েছে', 'Removed from bookmarks'));
+          }
+          return;
+        }
+
+        const makeCardBtn = target.closest('[data-make-card]') as HTMLElement | null;
+        if (makeCardBtn) {
+          const which = makeCardBtn.dataset.makeCard;
+          if (which === 'hadith') {
+            openContentCardModal({
+              type: 'hadith',
+              arabic: dailyHadithText.arabic,
+              transliteration: dailyHadithText.transliteration,
+              bangla: dailyHadithText.translation,
+              english: dailyHadith.translationEn,
+              reference: seededHadith ? dailyHadith.verifiedReference : hadithCard.reference,
+              subtitle: seededHadith ? hadithSubtitle : '',
+            });
+          } else if (which === 'dua') {
+            openContentCardModal({
+              type: 'dua',
+              arabic: dailyDuaText.arabic,
+              transliteration: dailyDuaText.transliteration,
+              bangla: dailyDuaText.translation,
+              english: fallbackDua.meaningEn,
+              reference: dailyDuaText.reference,
+              subtitle: lang === 'bn' ? dailyDuaText.title || fallbackDua.titleBn : fallbackDua.titleEn,
+            });
           }
           return;
         }
@@ -685,10 +767,10 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
         if (copyBtn) {
           const which = copyBtn.dataset.copyCard;
           if (which === 'daily-hadith') {
-            const payload = `${hadithCard.arabic}\n${hadithCard.transliteration}\n“${hadithCard.translation}”\n— ${hadithCard.reference}`;
+            const payload = `${dailyHadithText.arabic}\n${dailyHadithText.transliteration}\n“${dailyHadithText.translation}”\n— ${dailyHadithText.reference}`;
             void copyToClipboard(payload, t(curLang, 'হাদিস কপি হয়েছে', 'Hadith copied to clipboard'), t(curLang, 'কপি করা যায়নি', 'Could not copy'));
           } else if (which === 'daily-dua') {
-            const payload = `${duaCard.arabic}\n${duaCard.transliteration}\n“${duaCard.translation}”\n— ${duaCard.reference}`;
+            const payload = `${dailyDuaText.arabic}\n${dailyDuaText.transliteration}\n“${dailyDuaText.translation}”\n— ${dailyDuaText.reference}`;
             void copyToClipboard(payload, t(curLang, 'দোয়া কপি হয়েছে', 'Dua copied to clipboard'), t(curLang, 'কপি করা যায়নি', 'Could not copy'));
           }
         }
@@ -697,7 +779,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
 
       return () => {
         disposeDashboard();
-        clearInterval(timer);
+        heroSearch?.removeEventListener('submit', onHeroSearch);
         el.removeEventListener('change', onChange);
         el.removeEventListener('click', onClick);
       };

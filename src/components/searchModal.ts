@@ -309,9 +309,14 @@ export function closeSearchModal() {
   prevFocusEl = null;
 }
 
-export function openSearchModal() {
+export function openSearchModal(initialQuery = '') {
   if (overlayEl) {
     const input = overlayEl.querySelector('#np-global-search-input') as HTMLInputElement | null;
+    const results = overlayEl.querySelector('#np-global-search-results') as HTMLElement | null;
+    if (input && initialQuery) {
+      input.value = initialQuery;
+      if (results) results.innerHTML = renderResultsHtml(initialQuery, getState().prefs.language);
+    }
     input?.focus();
     return;
   }
@@ -406,5 +411,9 @@ export function openSearchModal() {
   document.body.appendChild(overlay);
   overlayEl = overlay;
   document.addEventListener('keydown', onModalKeyDown);
+  if (initialQuery) {
+    input.value = initialQuery;
+    resultsEl.innerHTML = renderResultsHtml(initialQuery, getState().prefs.language);
+  }
   requestAnimationFrame(() => input.focus());
 }

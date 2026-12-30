@@ -15,6 +15,22 @@ const TRANSLATION_SIZES = [13, 14.5, 16, 17.5, 19];
 type CardThemeKey = 'midnight' | 'cream' | 'emerald' | 'sunset' | 'white' | 'rose';
 type ShowMode = 'both' | 'arabic' | 'translation';
 type ShapeKey = 'story' | 'portrait' | 'square';
+export type ContentCardType = 'ayah' | 'hadith' | 'dua';
+
+export interface ContentCardData {
+  type: ContentCardType;
+  arabic: string;
+  transliteration?: string;
+  bangla: string;
+  english?: string;
+  /** Line printed under the badge on the card, e.g. "সূরা আন-নাস · ১" or "সহিহ বুখারী". */
+  reference: string;
+  /** Optional line under the top badge, e.g. hadith grading or dua title. */
+  subtitle?: string;
+  /** Present for ayah cards so the verse-range stepper can work. */
+  surah?: SurahMeta;
+  ayah?: AyahItem;
+}
 
 interface CardTheme {
   labelBn: string;
@@ -89,13 +105,60 @@ const SHAPES: Record<ShapeKey, { labelBn: string; sub: string; ratio: number; ic
   square: { labelBn: 'স্কয়ার (১:১)', sub: 'চ্যাট, X, Facebook', ratio: 1, icon: '▢' },
 };
 
+const TYPE_META: Record<
+  ContentCardType,
+  { titleBn: string; titleEn: string; badgeBn: string; badgeEn: string; slug: string }
+> = {
+  ayah: {
+    titleBn: 'আয়াত কার্ড ডিজাইনার',
+    titleEn: 'Ayah Card Designer',
+    badgeBn: 'কুরআনের আয়াত',
+    badgeEn: 'Quranic Verse',
+    slug: 'ayah',
+  },
+  hadith: {
+    titleBn: 'হাদিস কার্ড ডিজাইনার',
+    titleEn: 'Hadith Card Designer',
+    badgeBn: 'হাদিস শরীফ',
+    badgeEn: 'Hadith',
+    slug: 'hadith',
+  },
+  dua: {
+    titleBn: 'দোয়া কার্ড ডিজাইনার',
+    titleEn: 'Dua Card Designer',
+    badgeBn: 'মাসনূন দোয়া',
+    badgeEn: 'Masnun Dua',
+    slug: 'dua',
+  },
+};
+
+/** Opens the designer for a single ayah (Quran reader entry point). */
 export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
+  openContentCardModal({
+    type: 'ayah',
+    arabic: ayah.arabic,
+    bangla: ayah.translationBn || ayah.translationEn,
+    english: ayah.translationEn,
+    reference: `${meta.nameBn} · ${ayah.numberInSurah}`,
+    surah: meta,
+    ayah,
+  });
+}
+
+export function openContentCardModal(data: ContentCardData) {
   document.getElementById(MODAL_ID)?.remove();
   const lang = getState().prefs.language;
+  const meta = TYPE_META[data.type];
+  const badge = t(lang, meta.badgeBn, meta.badgeEn);
+  const surah = data.surah;
+  const baseAyah = data.ayah;
 
-  let verses: AyahItem[] = [ayah];
-  let from = ayah.numberInSurah;
-  let to = ayah.numberInSurah;
+  const fallbackArabic = (data.arabic ?? '').trim();
+  const fallbackBangla = (data.bangla ?? '').trim() || (data.english ?? '').trim();
+
+  let verses: AyahItem[] = baseAyah ? [baseAyah] : [];
+  let from = baseAyah?.numberInSurah ?? 1;
+  let to = from;
   let show: ShowMode = 'both';
   let shape: ShapeKey = 'portrait';
   let theme: CardThemeKey = 'midnight';
@@ -112,7 +175,7 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
     <div class="w-full max-w-4xl rounded-2xl bg-[var(--np-surface)] border border-[var(--np-border)] shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
       <div class="px-4 sm:px-5 py-3 border-b border-[var(--np-border)] flex items-center justify-between gap-2">
         <h3 class="text-sm sm:text-base font-bold text-[var(--np-text)]">
-          ${t(lang, 'আয়াত কার্ড ডিজাইনার', 'Ayah Card Designer')} · ${escapeHtml(meta.nameBn)} ${localizeNumber(meta.number, lang)}
+          ${t(lang, meta.titleBn, meta.titleEn)}${surah ? ` · ${escapeHtml(surah.nameBn)} ${localizeNumber(surah.number, lang)}` : ''}
         </h3>
         <button type="button" data-card-close class="h-8 w-8 rounded-lg inline-flex items-center justify-center hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close')}">${icons.close}</button>
       </div>
@@ -128,7 +191,9 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
         </div>
 
         <div class="order-2 space-y-4">
-          <fieldset class="space-y-2">
+          ${
+            data.type === 'ayah' && surah
+              ? `<fieldset class="space-y-2">
             <legend class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-text-muted)]">${t(lang, 'আয়াত নির্বাচন', 'Verse range')}</legend>
             <div class="grid grid-cols-2 gap-2">
               <div class="rounded-lg border border-[var(--np-border)] p-2">
@@ -148,7 +213,9 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
                 </div>
               </div>
             </div>
-          </fieldset>
+          </fieldset>`
+              : ''
+          }
 
           <fieldset class="space-y-1.5">
             <legend class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-text-muted)]">${t(lang, 'প্রদর্শন', 'Show')}</legend>
@@ -228,15 +295,16 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
   const previewEl = modal.querySelector('#np-card-preview') as HTMLElement;
   const scalerEl = modal.querySelector('#np-card-scaler') as HTMLElement;
   const stageEl = modal.querySelector('#np-card-stage') as HTMLElement;
-  const fromEl = modal.querySelector('#np-card-from') as HTMLElement;
-  const toEl = modal.querySelector('#np-card-to') as HTMLElement;
+  const fromEl = modal.querySelector('#np-card-from') as HTMLElement | null;
+  const toEl = modal.querySelector('#np-card-to') as HTMLElement | null;
   const hintEl = modal.querySelector('#np-card-range-hint') as HTMLElement;
   const dotsEl = modal.querySelector('#np-card-size-dots') as HTMLElement;
   const downloadBtn = modal.querySelector('#np-card-download') as HTMLButtonElement;
   const shareBtn = modal.querySelector('#np-card-share') as HTMLButtonElement;
 
   const clampRange = () => {
-    const maxAyah = Math.max(1, Math.min(meta.ayahCount, verses.length || meta.ayahCount));
+    if (!surah) return;
+    const maxAyah = Math.max(1, Math.min(surah.ayahCount, verses.length || surah.ayahCount));
     from = Math.max(1, Math.min(from, maxAyah));
     to = Math.max(from, Math.min(to, maxAyah));
     if (to - from + 1 > MAX_RANGE) to = from + MAX_RANGE - 1;
@@ -255,75 +323,127 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
     scalerEl.style.height = `${Math.round(card.offsetHeight * scale)}px`;
   };
 
-  const renderPreview = () => {
-    clampRange();
+  /** Text blocks for the current card; ayah cards render one block per selected verse. */
+  const cardBlocks = (arSize: number) => {
+    const list = data.type === 'ayah' && surah ? selectedVerses() : [];
+    if (list.length === 0) return { arabic: fallbackArabic, bangla: fallbackBangla };
+    const arabic = list
+      .map(
+        (v) =>
+          `${escapeHtml(v.arabic)}<span style="font-size:${Math.round(
+            arSize * 0.45
+          )}px;color:currentColor;opacity:0.75"> ﴿${localizeNumber(v.numberInSurah, lang)}﴾</span>`
+      )
+      .join(' ');
+    const bangla = list
+      .map(
+        (v) =>
+          `${list.length > 1 ? `${localizeNumber(v.numberInSurah, lang)}. ` : ''}${escapeHtml(v.translationBn || v.translationEn)}`
+      )
+      .join(' ');
+    return { arabic, bangla };
+  };
+
+  const buildCard = (step: number): string => {
     const th = THEMES[theme];
-    const list = selectedVerses();
     const height = Math.round(CARD_WIDTH / SHAPES[shape].ratio);
-    const arSize = ARABIC_SIZES[sizeIndex];
-    const bnSize = TRANSLATION_SIZES[sizeIndex];
-    const showArabic = show !== 'translation';
-    const showBn = show !== 'arabic';
-    const rangeLabel =
-      from === to
-        ? `${localizeNumber(meta.number, lang)}:${localizeNumber(from, lang)}`
-        : `${localizeNumber(meta.number, lang)}:${localizeNumber(from, lang)}-${localizeNumber(to, lang)}`;
+    const arSize = ARABIC_SIZES[step];
+    const bnSize = TRANSLATION_SIZES[step];
+    const { arabic, bangla } = cardBlocks(arSize);
+    const hasArabic = arabic.trim().length > 0;
+    const hasBangla = bangla.trim().length > 0;
+    const effectiveShow: ShowMode = !hasArabic ? 'translation' : !hasBangla ? 'arabic' : show;
+    const showArabic = effectiveShow !== 'translation';
+    const showBn = effectiveShow !== 'arabic';
+    const transliteration = (data.transliteration ?? '').trim();
+    const subtitle = data.type === 'ayah' && surah ? '' : (data.subtitle ?? '').trim();
+    const referenceLine =
+      data.type === 'ayah' && surah
+        ? `${escapeHtml(surah.nameBn)} · ${
+            from === to ? localizeNumber(from, lang) : `${localizeNumber(from, lang)}-${localizeNumber(to, lang)}`
+          }`
+        : escapeHtml(data.reference ?? '');
 
-    const arabicBlock = list
-      .map(
-        (v) =>
-          `<p style="margin:0 0 ${Math.round(arSize * 0.3)}px;font-size:${arSize}px;line-height:1.95;direction:rtl;text-align:center;color:${th.text}">${escapeHtml(
-            v.arabic
-          )}<span style="font-size:${Math.round(arSize * 0.45)}px;color:${th.frame}"> ﴿${localizeNumber(v.numberInSurah, lang)}﴾</span></p>`
-      )
-      .join('');
-
-    const bnBlock = list
-      .map(
-        (v) =>
-          `<p style="margin:0 0 ${Math.round(bnSize * 0.45)}px;font-size:${bnSize}px;line-height:1.6;text-align:center;color:${th.sub}">${
-            list.length > 1
-              ? `<span style="color:${th.frame};font-weight:700">${localizeNumber(v.numberInSurah, lang)}. </span>`
-              : ''
-          }${escapeHtml(v.translationBn || v.translationEn)}</p>`
-      )
-      .join('');
-
-    previewEl.innerHTML = `
-      <div style="position:relative;width:${CARD_WIDTH}px;height:${height}px;background:${th.bg};display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;padding:18px;font-family:'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif">
+    return `
+      <div style="position:relative;width:${CARD_WIDTH}px;height:${height}px;background:${th.bg};display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;padding:18px;font-family:'Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif;overflow:hidden">
         <div style="position:absolute;inset:10px;border:2px solid ${th.frame};border-radius:10px;opacity:0.75;pointer-events:none"></div>
         <div style="position:absolute;inset:16px;border:1px solid ${th.inner};border-radius:7px;pointer-events:none"></div>
-        <div style="position:relative;text-align:center;padding-top:4px">
-          <p style="margin:0;font-size:11px;letter-spacing:0.12em;color:${th.frame};font-weight:700">${escapeHtml(
-            meta.nameBn
-          )} · ${rangeLabel}</p>
+        <div style="position:relative;text-align:center;padding-top:2px">
+          <span style="display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid ${th.frame};font-size:9.5px;letter-spacing:0.08em;font-weight:700;color:${th.frame}">${escapeHtml(
+            badge
+          )}</span>
+          ${
+            subtitle
+              ? `<p style="margin:5px 0 0;font-size:10.5px;letter-spacing:0.04em;color:${th.sub};font-weight:600">${escapeHtml(
+                  subtitle
+                )}</p>`
+              : ''
+          }
         </div>
-        <div style="position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;gap:${showArabic && showBn ? 8 : 0}px;padding:6px 4px;overflow:hidden">
-          ${showArabic ? arabicBlock : ''}
+        <div data-card-content style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:${
+          showArabic && showBn ? 8 : 0
+        }px;padding:6px 4px;overflow:hidden">
+          ${
+            showArabic
+              ? `<p style="margin:0;font-size:${arSize}px;line-height:1.95;direction:rtl;text-align:center;color:${th.text}">${arabic}</p>`
+              : ''
+          }
+          ${
+            showArabic && transliteration
+              ? `<p style="margin:0;font-size:${Math.max(
+                  9,
+                  Math.round(bnSize * 0.7)
+                )}px;line-height:1.5;text-align:center;color:${th.sub};opacity:0.85;font-style:italic">${escapeHtml(
+                  transliteration
+                )}</p>`
+              : ''
+          }
           ${showArabic && showBn ? `<div style="height:1px;background:${th.inner};margin:2px 24px"></div>` : ''}
-          ${showBn ? bnBlock : ''}
+          ${
+            showBn
+              ? `<p style="margin:0;font-size:${bnSize}px;line-height:1.65;text-align:center;color:${th.sub}">${bangla}</p>`
+              : ''
+          }
         </div>
         <div style="position:relative;text-align:center;padding-bottom:2px">
+          ${
+            referenceLine
+              ? `<p style="margin:0 0 3px;font-size:9.5px;letter-spacing:0.03em;color:${th.sub};opacity:0.9">${referenceLine}</p>`
+              : ''
+          }
           <p style="margin:0;font-size:13px;font-weight:700;letter-spacing:0.05em;color:${th.watermark}">নূরপথ (NoorPath)</p>
-          <p style="margin:2px 0 0;font-size:9px;color:${th.sub};opacity:0.85">${escapeHtml(meta.nameEn)} · ${escapeHtml(
-            meta.meaningBn
-          )}</p>
         </div>
       </div>
     `;
+  };
 
-    fromEl.textContent = localizeNumber(from, lang);
-    toEl.textContent = localizeNumber(to, lang);
-    const count = to - from + 1;
-    hintEl.textContent = t(
-      lang,
-      `সর্বোচ্চ ${localizeNumber(MAX_RANGE, lang)}টি আয়াত · নির্বাচিত ${localizeNumber(count, lang)}টি`,
-      `Up to ${MAX_RANGE} verses · ${count} selected`
-    );
+  const renderPreview = () => {
+    clampRange();
+
+    let step = sizeIndex;
+    previewEl.innerHTML = buildCard(step);
+    let contentEl = previewEl.querySelector('[data-card-content]') as HTMLElement | null;
+    // Long hadith/dua texts step the font down until the block fits inside the frame.
+    while (step > 0 && contentEl && contentEl.scrollHeight > contentEl.clientHeight + 2) {
+      step -= 1;
+      previewEl.innerHTML = buildCard(step);
+      contentEl = previewEl.querySelector('[data-card-content]') as HTMLElement | null;
+    }
+
+    if (fromEl) fromEl.textContent = localizeNumber(from, lang);
+    if (toEl) toEl.textContent = localizeNumber(to, lang);
+    hintEl.textContent =
+      data.type === 'ayah' && surah
+        ? t(
+            lang,
+            `সর্বোচ্চ ${localizeNumber(MAX_RANGE, lang)}টি আয়াত · নির্বাচিত ${localizeNumber(to - from + 1, lang)}টি`,
+            `Up to ${MAX_RANGE} verses · ${to - from + 1} selected`
+          )
+        : data.reference;
 
     dotsEl.innerHTML = ARABIC_SIZES.map(
       (_, i) =>
-        `<span class="h-1.5 w-1.5 rounded-full ${i === sizeIndex ? 'bg-[var(--np-primary)]' : 'bg-[var(--np-border-strong)]'}"></span>`
+        `<span class="h-1.5 w-1.5 rounded-full ${i === step ? 'bg-[var(--np-primary)]' : 'bg-[var(--np-border-strong)]'}"></span>`
     ).join('');
 
     modal.querySelectorAll('[data-show]').forEach((btn) => {
@@ -373,7 +493,13 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
     });
   };
 
-  const fileName = `noorpath-${meta.number}-${from}${to !== from ? `-${to}` : ''}.png`;
+  const slug = (data.reference || meta.slug)
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  const fileName = `noorpath-${meta.slug}-${
+    surah ? `${surah.number}-${from}${to !== from ? `-${to}` : ''}` : slug || 'card'
+  }.png`;
 
   const saveBlob = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
@@ -391,7 +517,7 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
       const blob = await renderCardToPng();
       if (!blob) throw new Error('render failed');
       saveBlob(blob);
-      showToast(t(lang, 'আয়াত কার্ড ডাউনলোড হয়েছে', 'Ayah card downloaded'));
+      showToast(t(lang, 'কার্ড ডাউনলোড হয়েছে', 'Card downloaded'));
     } catch {
       showToast(t(lang, 'ছবি তৈরি করা যায়নি, আবার চেষ্টা করুন', 'Could not create the image, try again'));
     } finally {
@@ -408,11 +534,7 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
       const file = new File([blob], fileName, { type: 'image/png' });
       const nav = navigator as Navigator & { canShare?: (data: { files: File[] }) => boolean };
       if (nav.share && nav.canShare?.({ files: [file] })) {
-        await nav.share({
-          files: [file],
-          title: t(lang, 'আয়াত কার্ড', 'Ayah card'),
-          text: `${meta.nameBn} ${from}${to !== from ? `-${to}` : ''} — নূরপথ`,
-        });
+        await nav.share({ files: [file], title: `${badge} — নূরপথ`, text: `${data.reference} — নূরপথ` });
       } else {
         saveBlob(blob);
         showToast(t(lang, 'শেয়ার সাপোর্ট নেই — ছবি ডাউনলোড হয়েছে', 'Sharing unsupported — image downloaded'));
@@ -490,16 +612,18 @@ export function openAyahCardModal(meta: SurahMeta, ayah: AyahItem) {
 
   renderPreview();
 
-  // Load the whole surah so multi-verse ranges work; the passed ayah stays as the offline fallback.
-  void loadSurahData(meta.number, true)
-    .then((res) => {
-      if (!res?.surah?.ayahs?.length) return;
-      verses = res.surah.ayahs;
-      renderPreview();
-    })
-    .catch(() => {
-      /* Keep the single-verse card when the surah cannot be loaded. */
-    });
+  // Ayah cards can span a range, so load the whole surah; the passed ayah stays as the offline fallback.
+  if (data.type === 'ayah' && surah) {
+    void loadSurahData(surah.number, true)
+      .then((res) => {
+        if (!res?.surah?.ayahs?.length) return;
+        verses = res.surah.ayahs;
+        renderPreview();
+      })
+      .catch(() => {
+        /* Keep the single-verse card when the surah cannot be loaded. */
+      });
+  }
 
   void document.fonts?.ready.then(() => {
     if (document.getElementById(MODAL_ID)) renderPreview();

@@ -5,6 +5,7 @@ type PrayerSchedule = ReturnType<typeof calculatePrayerTimes>;
 import { escapeHtml, t } from '../core/i18n';
 import { getState, updatePrefs } from '../core/store';
 import { getBundledSurah } from '../data/quranData';
+import { openContentCardModal } from './ayahCardModal';
 import type { Language } from '../types';
 import { icons } from './icons';
 import { copyToClipboard, showToast } from './toast';
@@ -137,6 +138,33 @@ function minutesNow(now: Date): number {
   return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
 }
 
+/** Fraction of the daylight arc elapsed at `minutes`, clamped to the visible span. */
+function arcProgress(minutes: number, sunriseMinutes: number, sunsetMinutes: number): number {
+  const span = Math.max(1, sunsetMinutes - sunriseMinutes);
+  return Math.min(1, Math.max(0, (minutes - sunriseMinutes) / span));
+}
+
+const ARC_MARKERS: Array<{ id: 'dhuhr' | 'asr'; bn: string; en: string }> = [
+  { id: 'dhuhr', bn: 'যোহর', en: 'Dhuhr' },
+  { id: 'asr', bn: 'আসর', en: 'Asr' },
+];
+
+/** Small white dots on the dashed arc marking Dhuhr and Asr, labelled inside the curve. */
+function arcMarkers(schedule: PrayerSchedule, lang: Language): string {
+  return ARC_MARKERS.map(({ id, bn, en }) => {
+    const progress = arcProgress(
+      schedule[`${id}Minutes` as keyof PrayerSchedule] as number,
+      schedule.sunriseMinutes,
+      schedule.maghribMinutes
+    );
+    const { x, y } = arcPoint(progress);
+    return `<g data-sun-marker="${id}">
+              <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="#FFFFFF" stroke="rgba(8,28,20,0.35)" stroke-width="0.6" />
+              <text data-sun-marker-label x="${x.toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="600" fill="rgba(255,255,255,0.9)">${escapeHtml(t(lang, bn, en))}</text>
+            </g>`;
+  }).join('');
+}
+
 function scheduleFor(now: Date, lang: Language): PrayerSchedule {
   const prefs = getState().prefs;
   const city = BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
@@ -217,9 +245,18 @@ export function renderHomeDashboard(lang: Language): string {
           </div>
 
           <svg viewBox="0 0 320 118" class="w-full h-auto" role="img" aria-label="${t(lang, 'সূর্যের গতিপথ', 'Sun path')}">
+            <defs>
+              <radialGradient id="np-sun-glow-grad">
+                <stop offset="0%" stop-color="#FFD666" stop-opacity="0.55" />
+                <stop offset="55%" stop-color="#FFC24D" stop-opacity="0.2" />
+                <stop offset="100%" stop-color="#FFC24D" stop-opacity="0" />
+              </radialGradient>
+            </defs>
             <path d="M 30 85 Q 160 -15 290 85" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round" />
             <line x1="12" y1="85" x2="308" y2="85" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" stroke-linecap="round" />
-            <circle id="np-sun-glow" cx="30" cy="85" r="15" fill="rgba(255,214,102,0.28)" />
+            ${arcMarkers(schedule, lang)}
+            <line id="np-sun-drop" x1="30" y1="85" x2="30" y2="85" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round" />
+            <circle id="np-sun-glow" cx="30" cy="85" r="18" fill="url(#np-sun-glow-grad)" />
             <circle id="np-sun-dot" cx="30" cy="85" r="7.5" fill="#FFD666" stroke="#FFF4D1" stroke-width="1.5" />
             <text x="30" y="108" text-anchor="middle" class="np-sun-label" fill="rgba(255,255,255,0.85)" font-size="10">${t(lang, 'সূর্যোদয়', 'Sunrise')}</text>
             <text x="290" y="108" text-anchor="middle" class="np-sun-label" fill="rgba(255,255,255,0.85)" font-size="10">${t(lang, 'সূর্যাস্ত', 'Sunset')}</text>
@@ -271,6 +308,9 @@ export function renderHomeDashboard(lang: Language): string {
         <div class="mt-4 flex flex-wrap gap-2">
           <button type="button" id="np-ayah-copy" class="np-btn-secondary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
             ${icons.copy} <span>${t(lang, 'কপি করুন', 'Copy')}</span>
+          </button>
+          <button type="button" id="np-ayah-card" class="np-btn-secondary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
+            ${icons.imageCard} <span>${t(lang, 'কার্ড তৈরি করুন', 'Create card')}</span>
           </button>
           <a id="np-ayah-link" href="/quran" class="np-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
             ${icons.book} <span>${t(lang, 'সুরাটি পড়ুন', 'Read in context')}</span>
@@ -338,6 +378,8 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
   const skyCard = root.querySelector('#np-sky-card') as HTMLElement | null;
   const sunDot = root.querySelector('#np-sun-dot') as SVGCircleElement | null;
   const sunGlow = root.querySelector('#np-sun-glow') as SVGCircleElement | null;
+  const sunDrop = root.querySelector('#np-sun-drop') as SVGLineElement | null;
+  const markerGroups = Array.from(root.querySelectorAll<SVGGElement>('[data-sun-marker]'));
   const nextNameEl = root.querySelector('#np-next-prayer') as HTMLElement | null;
   const nextTimeEl = root.querySelector('#np-next-time') as HTMLElement | null;
   const nextLineEl = root.querySelector('#np-next-line') as HTMLElement | null;
@@ -361,10 +403,9 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
 
     const sunriseH = schedule.sunriseMinutes / 60;
     const sunsetH = schedule.maghribMinutes / 60;
-    const span = Math.max(1, schedule.maghribMinutes - schedule.sunriseMinutes);
-    const t01 = (mins - schedule.sunriseMinutes) / span;
+    const t01 = arcProgress(mins, schedule.sunriseMinutes, schedule.maghribMinutes);
     const { x, y } = arcPoint(t01);
-    const visible = t01 >= 0 && t01 <= 1;
+    const visible = mins >= schedule.sunriseMinutes && mins <= schedule.maghribMinutes;
     if (sunDot) {
       sunDot.setAttribute('cx', x.toFixed(1));
       sunDot.setAttribute('cy', y.toFixed(1));
@@ -375,6 +416,22 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
       sunGlow.setAttribute('cy', y.toFixed(1));
       sunGlow.style.opacity = visible ? '1' : '0.25';
     }
+    if (sunDrop) {
+      sunDrop.setAttribute('x1', x.toFixed(1));
+      sunDrop.setAttribute('x2', x.toFixed(1));
+      sunDrop.setAttribute('y1', y.toFixed(1));
+      sunDrop.style.opacity = visible ? '1' : '0';
+    }
+    markerGroups.forEach((group) => {
+      const id = group.dataset.sunMarker as 'dhuhr' | 'asr';
+      const markerT = arcProgress(schedule[`${id}Minutes` as keyof PrayerSchedule] as number, schedule.sunriseMinutes, schedule.maghribMinutes);
+      const point = arcPoint(markerT);
+      group.querySelector('circle')?.setAttribute('cx', point.x.toFixed(1));
+      group.querySelector('circle')?.setAttribute('cy', point.y.toFixed(1));
+      const label = group.querySelector('[data-sun-marker-label]');
+      label?.setAttribute('x', point.x.toFixed(1));
+      label?.setAttribute('y', (point.y + 12).toFixed(1));
+    });
 
     const hour = mins / 60;
     const phase = skyPhase(hour, sunriseH, sunsetH);
@@ -509,6 +566,30 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
     };
     copyBtn.addEventListener('click', onClick);
     cleanups.push(() => copyBtn.removeEventListener('click', onClick));
+  }
+
+  const cardBtn = root.querySelector('#np-ayah-card') as HTMLButtonElement | null;
+  if (cardBtn) {
+    const onCardClick = () => {
+      if (!currentVerse) return;
+      const bundled = getBundledSurah(currentVerse.surah);
+      const ayah = bundled?.ayahs.find((a) => a.numberInSurah === currentVerse.ayah);
+      if (!bundled || !ayah) {
+        showToast(t(lang, 'কার্ড তৈরি করা যায়নি', 'Could not open the card designer'));
+        return;
+      }
+      openContentCardModal({
+        type: 'ayah',
+        arabic: ayah.arabic,
+        bangla: ayah.translationBn || ayah.translationEn,
+        english: ayah.translationEn,
+        reference: `${currentVerse.surahNameBn} · ${localizeNumber(currentVerse.ayah, lang)}`,
+        surah: bundled.meta,
+        ayah,
+      });
+    };
+    cardBtn.addEventListener('click', onCardClick);
+    cleanups.push(() => cardBtn.removeEventListener('click', onCardClick));
   }
 
   // ---- Weekly salah tracker ----
