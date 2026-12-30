@@ -58,7 +58,7 @@ A Bengali-first Islamic web platform: Quran reader, hadith, biography (সীর
 
 ```
 Header (logo · primary nav · search · Aa · account)
-└── Left sidebar (tasbih + qibla widget, শুনুন / EN toggles, Islamic tools, quick links)
+└── Left sidebar (settings pill, শুনুন / EN toggles, worship tools, bookmarks)
 └── Main content area  (w-full, px-4 md:px-6 — no page-level max-width caps)
     └── Reader pages: sticky toolbar → 3 columns
         ├── Left: reading progress + table of contents
