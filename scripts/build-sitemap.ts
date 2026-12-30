@@ -27,6 +27,8 @@ add('/biographies/scholars', '0.9');
 add('/quran', '0.95', 'weekly');
 add('/hadith', '0.9');
 add('/dua', '0.95', 'weekly');
+add('/ruqyah', '0.9', 'monthly');
+for (const slug of ['brief', 'evil-eye', 'jinn-sihr', 'waswasah', 'illness']) add(`/ruqyah/${slug}`, '0.8', 'monthly');
 add('/seerah', '0.9', 'monthly');
 add('/history', '0.85', 'monthly');
 add('/library', '0.9', 'weekly');

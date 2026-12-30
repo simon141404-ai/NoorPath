@@ -26,6 +26,7 @@ import { renderCourseQuizPage, renderSalahPosterPage } from './pages/courseExtra
 import { renderArticlePage } from './pages/article';
 import { renderDuaPage } from './pages/dua';
 import { renderHadithPage } from './pages/hadith';
+import { renderRuqyahPage } from './pages/ruqyah';
 import { renderHistoryPage } from './pages/history';
 import { renderHomePage } from './pages/home';
 import { renderInfoPage } from './pages/info';
@@ -138,6 +139,9 @@ function resolvePage(route: RouteMatch) {
   }
   if (first === 'dua') {
     return renderDuaPage(second, route.segments[2], lang);
+  }
+  if (first === 'ruqyah') {
+    return renderRuqyahPage(second, lang);
   }
   if (first === 'mosques') return renderMosquesPage(lang);
   if (first === 'prayer-times') return renderPrayerTimesPage(lang);

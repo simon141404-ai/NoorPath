@@ -218,6 +218,7 @@ export function renderSidebar(currentPath: string, lang: Language): string {
     vis.calendar && { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
     vis.qibla !== false && { href: '/qibla', icon: icons.compass, label: t(lang, 'কিবলা কম্পাস', 'Qibla Compass') },
     vis.dua && { href: '/dua', icon: icons.heart, label: t(lang, 'দৈনন্দিন দোয়া', 'Daily Duas') },
+    { href: '/ruqyah', icon: icons.hands, label: t(lang, 'রুকইয়াহ শরীয়াহ', 'Ruqyah Shariah') },
     vis.ramadan && { href: '/dua/ramadan', icon: icons.moon, label: t(lang, 'রমজান ও ইফতারের দোয়া', 'Ramadan & Iftar Duas') },
     vis.names && { href: '/names', icon: icons.star, label: t(lang, 'আল্লাহর ৯৯টি নাম', '99 Names of Allah') },
     vis.plan30 && { href: '/productive-life', icon: icons.target, label: t(lang, '৩০ দিনের প্ল্যান', '30-Day Plan') },
@@ -403,7 +404,7 @@ export function renderMobileBottomNav(currentPath: string, lang: Language): stri
     { href: '/settings', icon: icons.grid, label: t(lang, 'আরও', 'More') },
   ];
 
-  const isMoreActive = ['/settings', '/course', '/library', '/biographies', '/biography', '/seerah', '/history', '/productive-life', '/basics', '/names', '/janazah', '/qurbani', '/tasbih', '/zakat', '/qibla', '/calendar', '/ramadan', '/hajj', '/umrah', '/hadith', '/bookmarks', '/prayer-times', '/about', '/sources', '/privacy', '/terms', '/contact'].some((p) =>
+  const isMoreActive = ['/settings', '/course', '/library', '/biographies', '/biography', '/seerah', '/history', '/productive-life', '/basics', '/names', '/janazah', '/qurbani', '/tasbih', '/zakat', '/qibla', '/calendar', '/ramadan', '/hajj', '/umrah', '/hadith', '/ruqyah', '/bookmarks', '/prayer-times', '/about', '/sources', '/privacy', '/terms', '/contact'].some((p) =>
     isActive(currentPath, p)
   );
 

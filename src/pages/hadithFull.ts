@@ -24,6 +24,20 @@ function cacheKey(slug: string, lang: HadithLangCode, section: number): string {
   return `${slug}:${lang}:${section}`;
 }
 
+/** Filters the loaded book by narration number or by any keyword in the text. */
+function filterHadiths(list: ApiHadith[], query: string): ApiHadith[] {
+  const raw = query.trim();
+  if (!raw) return list;
+  const digits = raw.replace(/[^\d০-৯]/g, '').replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
+  const number = Number(digits);
+  const lower = raw.toLowerCase();
+  return list.filter((h) => {
+    if (digits && Number.isFinite(number) && h.number === number) return true;
+    if (digits && String(h.number).includes(digits)) return true;
+    return String(h.text ?? '').toLowerCase().includes(lower);
+  });
+}
+
 export function renderFullHadithBrowser(slug: string, lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   const meta = FULL_COLLECTIONS.find((c) => c.slug === slug)!;
   const language = meta.languages.includes(activeLang) ? activeLang : meta.languages[0];
@@ -62,6 +76,17 @@ export function renderFullHadithBrowser(slug: string, lang: Language): { html: s
         </div>
       </div>
 
+      <div class="relative">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--np-text-muted)]">${icons.search}</span>
+        <input
+          id="np-hadith-search"
+          type="search"
+          autocomplete="off"
+          placeholder="${t(lang, 'এই অধ্যায়ে হাদিস নম্বর বা শব্দ দিয়ে খুঁজুন…', 'Search this book by number or keyword…')}"
+          class="w-full h-10 pl-9 pr-3 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border)] text-sm text-[var(--np-text)] placeholder:text-[var(--np-text-muted)] focus:outline-none focus:border-[var(--np-primary)]"
+        />
+      </div>
+
       <div id="np-full-hadith-body" class="space-y-4" aria-live="polite">
         <div class="py-8 text-center text-sm text-[var(--np-text-muted)]">${t(lang, 'হাদিস লোড হচ্ছে…', 'Loading narrations…')}</div>
       </div>
@@ -87,6 +112,7 @@ export function renderFullHadithBrowser(slug: string, lang: Language): { html: s
       let sections: ApiSection[] = sectionCache.get(cacheKey(slug, language, 0)) ?? [];
       let hadiths: ApiHadith[] = [];
       let visible = PAGE_SIZE;
+      let query = '';
       let requestSeq = 0;
 
       const hadithText = (h: ApiHadith) =>
@@ -102,10 +128,19 @@ export function renderFullHadithBrowser(slug: string, lang: Language): { html: s
           bodyEl.innerHTML = `<div class="py-10 text-center text-sm text-[var(--np-text-muted)]">${t(lang, 'এই অধ্যায়ে এই ভাষায় কোনো হাদিস পাওয়া যায়নি। অন্য ভাষা চেষ্টা করুন।', 'No narrations in this language for this book. Try another language.')}</div>`;
           return;
         }
-        const shown = hadiths.slice(0, visible);
+        const source = filterHadiths(hadiths, query);
+        if (source.length === 0) {
+          bodyEl.innerHTML = `<div class="py-10 text-center text-sm text-[var(--np-text-muted)]">${t(
+            lang,
+            'এই অনুসন্ধানে কোনো হাদিস পাওয়া যায়নি।',
+            'No narration matched this search.'
+          )}</div>`;
+          return;
+        }
+        const shown = source.slice(0, visible);
         bodyEl.innerHTML = `
           <div class="flex items-center justify-between text-xs text-[var(--np-text-muted)]">
-            <span>${t(lang, 'মোট', 'Total')} ${localizeNumber(hadiths.length, lang)} ${t(lang, 'টি হাদিস', 'narrations')}</span>
+            <span>${t(lang, 'মোট', 'Total')} ${localizeNumber(source.length, lang)} ${t(lang, 'টি হাদিস', 'narrations')}</span>
             <span>${t(lang, 'দেখানো হচ্ছে', 'Showing')} ${localizeNumber(shown.length, lang)}</span>
           </div>
           ${shown
@@ -125,8 +160,8 @@ export function renderFullHadithBrowser(slug: string, lang: Language): { html: s
             )
             .join('')}
           ${
-            hadiths.length > visible
-              ? `<button type="button" data-hadith-more class="w-full np-btn-secondary h-11 rounded-xl text-sm font-semibold">${t(lang, `আরও ${Math.min(PAGE_SIZE, hadiths.length - visible)}টি দেখুন`, `Show ${Math.min(PAGE_SIZE, hadiths.length - visible)} more`)}</button>`
+            source.length > visible
+              ? `<button type="button" data-hadith-more class="w-full np-btn-secondary h-11 rounded-xl text-sm font-semibold">${t(lang, `আরও ${Math.min(PAGE_SIZE, source.length - visible)}টি দেখুন`, `Show ${Math.min(PAGE_SIZE, source.length - visible)} more`)}</button>`
               : ''
           }
         `;
@@ -246,12 +281,22 @@ export function renderFullHadithBrowser(slug: string, lang: Language): { html: s
         }
       };
 
+      const onSearch = (e: Event) => {
+        const input = e.target as HTMLInputElement | null;
+        if (!input || input.id !== 'np-hadith-search') return;
+        query = input.value;
+        visible = PAGE_SIZE;
+        renderList();
+      };
+
       root.addEventListener('click', onClick);
       root.addEventListener('change', onChange);
+      root.addEventListener('input', onSearch);
       return () => {
         requestSeq += 1;
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onChange);
+        root.removeEventListener('input', onSearch);
       };
     },
   };

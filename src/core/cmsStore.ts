@@ -392,6 +392,7 @@ export function createDefaultCmsConfig(): CmsConfig {
         { id: 'fl-contact', label: 'Contact Us', href: '/contact', group: 'row1' },
         { id: 'fl-terms', label: 'Terms & Conditions', href: '/terms', group: 'row1' },
         { id: 'fl-privacy', label: 'Privacy Policy', href: '/privacy', group: 'row1' },
+        { id: 'fl-ruqyah', label: 'Ruqyah', href: '/ruqyah', group: 'row2' },
         { id: 'fl-fb', label: 'Facebook', href: 'https://facebook.com', group: 'row2', external: true },
         { id: 'fl-rss-art', label: 'Articles RSS', href: '/rss/articles.xml', group: 'row3', external: true, rss: true },
         { id: 'fl-rss-aud', label: 'Audio RSS', href: '/rss/audio.xml', group: 'row3', external: true, rss: true },
