@@ -334,7 +334,7 @@ export function openSearchModal(initialQuery = '') {
   overlay.className = 'fixed inset-0 z-[80] flex items-start justify-center pt-[8vh] px-4 pb-6 bg-black/50 backdrop-blur-[2px] np-page-enter';
 
   overlay.innerHTML = `
-    <div class="w-full max-w-xl bg-[var(--np-surface)] border border-[var(--np-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+    <div class="np-modal-in w-full max-w-xl bg-[var(--np-surface)] border border-[var(--np-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
       <form id="np-global-search-form" class="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--np-border)] shrink-0">
         <span class="text-[var(--np-text-muted)] shrink-0">${icons.search}</span>
         <input
@@ -349,7 +349,7 @@ export function openSearchModal(initialQuery = '') {
           type="button"
           data-close-search
           aria-label="${t(lang, 'বন্ধ করুন', 'Close search')}"
-          class="h-8 w-8 rounded-lg text-[var(--np-text-muted)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] inline-flex items-center justify-center shrink-0"
+          class="h-10 w-10 rounded-lg text-[var(--np-text-muted)] hover:bg-[var(--np-surface-soft)] hover:text-[var(--np-text)] inline-flex items-center justify-center shrink-0"
         >
           ${icons.close}
         </button>

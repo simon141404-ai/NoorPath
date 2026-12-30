@@ -5,6 +5,7 @@ import {
   getNextPrayer,
   gregorianToHijri,
   localizeNumber,
+  minutesOfDayInZone,
 } from '../core/calculations';
 import { COURSE_MODULES, getCourseLesson, getOverallCourseProgress } from '../core/courseService';
 import { CMS_POST_CATEGORIES, getCmsConfig, type CmsPostCategory } from '../core/cmsStore';
@@ -51,8 +52,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     lang,
     state.prefs.prayerOffsets
   );
-  const nowMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-  const next = getNextPrayer(schedule, nowMins);
+  const next = getNextPrayer(schedule, minutesOfDayInZone(now, city.timezoneOffsetHours));
   const hijri = gregorianToHijri(now);
   const bangla = getBanglaDate(now);
   const progress = countWorshipProgress(state.worshipLog);

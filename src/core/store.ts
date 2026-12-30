@@ -1,3 +1,4 @@
+import { TASBIH_PRESETS } from '../constants';
 import type {
   AdminContentRecord,
   AppPreferences,
@@ -248,6 +249,7 @@ export function loadState(): AppState {
       correctionReports: Array.isArray(parsed.correctionReports) ? parsed.correctionReports : [],
       ayahNotes: parsed.ayahNotes && typeof parsed.ayahNotes === 'object' ? parsed.ayahNotes : {},
     };
+    migrateLegacyTasbih();
     if (typeof parsed.prefs?.themePreset !== 'string') {
       const mode = parsed.prefs?.theme ?? 'light';
       state = {
@@ -263,6 +265,42 @@ export function loadState(): AppState {
     state = createDefaultState();
   }
   return state;
+}
+
+/**
+ * The sidebar widget once kept its own counter under a separate key, which drifted from
+ * /tasbih. Fold any leftover value into the shared state and drop the old key.
+ */
+function migrateLegacyTasbih() {
+  const LEGACY_KEY = 'noorpath_sidebar_tasbih_v1';
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(LEGACY_KEY);
+  } catch {
+    return;
+  }
+  if (!raw) return;
+  try {
+    const legacy = JSON.parse(raw) as { active?: string; counts?: Record<string, number> };
+    const counts = { ...state.tasbihCounts };
+    for (const [id, value] of Object.entries(legacy.counts ?? {})) {
+      const numeric = Number(value);
+      if (Number.isFinite(numeric) && numeric > (counts[id] ?? 0)) counts[id] = Math.floor(numeric);
+    }
+    const activeId = TASBIH_PRESETS.some((p) => p.id === legacy.active) ? legacy.active : undefined;
+    state = {
+      ...state,
+      tasbihCounts: counts,
+      prefs: activeId ? { ...state.prefs, tasbihPresetId: activeId } : state.prefs,
+    };
+  } catch {
+    // Corrupt legacy value: nothing to migrate.
+  }
+  try {
+    localStorage.removeItem(LEGACY_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
 }
 
 function saveAndNotify() {

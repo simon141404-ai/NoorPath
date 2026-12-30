@@ -163,6 +163,7 @@ html[data-reader-font='tiro'] {
 }
 
 .font-arabic {
+  overflow-wrap: break-word;
   font-family: 'Amiri', 'Noto Naskh Arabic', 'Traditional Arabic', serif;
   direction: rtl;
   unicode-bidi: isolate;
@@ -830,4 +831,108 @@ body.np-focus-mode [data-rdr-body] h3 {
 .np-theme-swatch {
   min-height: 2.5rem;
   overflow: hidden;
+}
+
+/* ---- Micro-interactions: tasbih, modals, audio, skeletons ---- */
+@keyframes np-tasbih-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* Plays once per render, so every tap of the counter gets a beat of feedback. */
+.np-tasbih-pop {
+  animation: np-tasbih-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-origin: center;
+}
+
+@keyframes np-modal-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.np-modal-in {
+  animation: np-modal-in 180ms ease-out;
+}
+
+.np-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  width: 14px;
+}
+
+.np-eq span {
+  display: block;
+  width: 2px;
+  height: 30%;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: bottom;
+  opacity: 0.5;
+}
+
+.np-eq[data-playing='true'] span {
+  opacity: 1;
+  animation: np-eq-bounce 900ms ease-in-out infinite;
+}
+
+.np-eq[data-playing='true'] span:nth-child(2) { animation-delay: 140ms; }
+.np-eq[data-playing='true'] span:nth-child(3) { animation-delay: 280ms; }
+.np-eq[data-playing='true'] span:nth-child(4) { animation-delay: 90ms; }
+
+@keyframes np-eq-bounce {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes np-skeleton-shimmer {
+  from { background-position: -160% 0; }
+  to { background-position: 260% 0; }
+}
+
+.np-skeleton {
+  border-radius: 0.5rem;
+  background-image: linear-gradient(
+    90deg,
+    var(--np-surface-soft) 0%,
+    var(--np-surface-muted) 45%,
+    var(--np-surface-soft) 90%
+  );
+  background-size: 220% 100%;
+  animation: np-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-tasbih-pop,
+  .np-modal-in,
+  .np-skeleton { animation: none; }
+  .np-eq[data-playing='true'] span { animation: none; transform: scaleY(0.7); }
+}
+
+/* ---- Accessibility: skip link ---- */
+.np-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 50%;
+  z-index: 300;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--np-primary);
+  color: var(--np-primary-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transform: translate(-50%, -200%);
+  transition: transform 150ms ease;
+}
+
+.np-skip-link:focus-visible {
+  transform: translate(-50%, 0);
+  outline: 2px solid var(--np-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-skip-link { transition: none; }
 }

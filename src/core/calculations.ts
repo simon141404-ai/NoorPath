@@ -188,6 +188,22 @@ export function calculatePrayerTimes(
   };
 }
 
+/**
+ * Wall-clock time in the selected city, independent of the browser's own timezone.
+ * Prayer times are computed for a fixed city offset, so "now" must be read the same way
+ * or the next-prayer countdown drifts by the difference between the two zones.
+ */
+export function cityNow(now: Date, timezoneOffsetHours: number): Date {
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+  return new Date(utcMs + timezoneOffsetHours * 3600000);
+}
+
+/** Minutes since midnight in the city's timezone (with fractional seconds). */
+export function minutesOfDayInZone(now: Date, timezoneOffsetHours: number): number {
+  const local = cityNow(now, timezoneOffsetHours);
+  return local.getHours() * 60 + local.getMinutes() + local.getSeconds() / 60;
+}
+
 export function getNextPrayer(schedule: PrayerSchedule, nowMinutesWithSec: number): NextPrayerInfo {
   const entries: Array<{ id: NextPrayerInfo['id']; nameBn: string; nameEn: string; mins: number; label: string }> = [
     { id: 'fajr', nameBn: 'ফজর', nameEn: 'Fajr', mins: schedule.fajrMinutes, label: schedule.fajr },

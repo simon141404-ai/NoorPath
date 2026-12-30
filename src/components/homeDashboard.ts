@@ -1,5 +1,5 @@
 import { BANGLADESH_CITIES } from '../constants';
-import { calculatePrayerTimes, localizeNumber } from '../core/calculations';
+import { calculatePrayerTimes, cityNow, localizeNumber, minutesOfDayInZone } from '../core/calculations';
 
 type PrayerSchedule = ReturnType<typeof calculatePrayerTimes>;
 import { escapeHtml, t } from '../core/i18n';
@@ -134,8 +134,9 @@ function arcPoint(t: number): { x: number; y: number } {
   };
 }
 
+/** Minutes since midnight in the selected city, not in the browser's timezone. */
 function minutesNow(now: Date): number {
-  return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  return minutesOfDayInZone(now, cityOf().timezoneOffsetHours);
 }
 
 /** Fraction of the daylight arc elapsed at `minutes`, clamped to the visible span. */
@@ -165,11 +166,16 @@ function arcMarkers(schedule: PrayerSchedule, lang: Language): string {
   }).join('');
 }
 
+function cityOf(): (typeof BANGLADESH_CITIES)[number] {
+  const prefs = getState().prefs;
+  return BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
+}
+
 function scheduleFor(now: Date, lang: Language): PrayerSchedule {
   const prefs = getState().prefs;
-  const city = BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
+  const city = cityOf();
   return calculatePrayerTimes(
-    now,
+    cityNow(now, city.timezoneOffsetHours),
     prefs.customLat ?? city.lat,
     prefs.customLng ?? city.lng,
     city.timezoneOffsetHours,
@@ -394,10 +400,11 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
     const mins = minutesNow(now);
 
     if (clockEl) {
-      const hours24 = now.getHours();
+      const cityClock = cityNow(now, cityOf().timezoneOffsetHours);
+      const hours24 = cityClock.getHours();
       const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
       const suffix = hours24 < 12 ? 'AM' : 'PM';
-      const time = `${pad2(hours12)}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} ${suffix}`;
+      const time = `${pad2(hours12)}:${pad2(cityClock.getMinutes())}:${pad2(cityClock.getSeconds())} ${suffix}`;
       clockEl.textContent = localizeNumber(time, lang);
     }
 

@@ -1,4 +1,4 @@
-import { BANGLADESH_CITIES, BRAND } from '../constants';
+import { BANGLADESH_CITIES, BRAND, TASBIH_PRESETS } from '../constants';
 import { getActiveReciter, getAudioState, nextAyah, prevAyah, seekAudioRatio, setRepeatTimes, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
 import {
   calculatePrayerTimes,
@@ -6,13 +6,14 @@ import {
   getNextPrayer,
   gregorianToHijri,
   localizeNumber,
+  minutesOfDayInZone,
 } from '../core/calculations';
 import { getAuthState } from '../core/auth';
 import { getCmsConfig } from '../core/cmsStore';
 import { escapeHtml, t } from '../core/i18n';
 import { navigate } from '../core/router';
 import { isSafeUrl } from '../core/sanitize';
-import { getState, updatePrefs } from '../core/store';
+import { getState, incrementTasbih, resetTasbih, updatePrefs } from '../core/store';
 import { QURAN_META } from '../data/quranData';
 import type { AppPreferences, Language } from '../types';
 import { openAuthModal } from './authModal';
@@ -86,8 +87,7 @@ function getLivePrayerContext(lang: Language) {
     lang,
     state.prefs.prayerOffsets
   );
-  const nowMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-  const next = getNextPrayer(schedule, nowMins);
+  const next = getNextPrayer(schedule, minutesOfDayInZone(now, city.timezoneOffsetHours));
   return { city, schedule, next };
 }
 
@@ -222,49 +222,6 @@ export function renderHeader(currentPath: string, lang: Language): string {
   `;
 }
 
-const TASBIH_KEY = 'noorpath_sidebar_tasbih_v1';
-
-interface DhikrPreset {
-  id: string;
-  bn: string;
-  en: string;
-  target: number;
-}
-
-const DHIKR_PRESETS: DhikrPreset[] = [
-  { id: 'subhanallah', bn: 'সুবহানাল্লাহ', en: 'SubhanAllah', target: 33 },
-  { id: 'alhamdulillah', bn: 'আলহামদুলিল্লাহ', en: 'Alhamdulillah', target: 33 },
-  { id: 'allahuakbar', bn: 'আল্লাহু আকবার', en: 'Allahu Akbar', target: 34 },
-];
-
-interface TasbihState {
-  active: string;
-  counts: Record<string, number>;
-}
-
-function readTasbih(): TasbihState {
-  const empty: TasbihState = { active: DHIKR_PRESETS[0].id, counts: {} };
-  if (typeof localStorage === 'undefined') return empty;
-  try {
-    const parsed = JSON.parse(localStorage.getItem(TASBIH_KEY) ?? 'null') as Partial<TasbihState> | null;
-    if (!parsed || typeof parsed !== 'object') return empty;
-    const active = DHIKR_PRESETS.some((d) => d.id === parsed.active) ? (parsed.active as string) : empty.active;
-    const counts = parsed.counts && typeof parsed.counts === 'object' ? parsed.counts : {};
-    return { active, counts };
-  } catch {
-    return empty;
-  }
-}
-
-function writeTasbih(next: TasbihState) {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(TASBIH_KEY, JSON.stringify(next));
-  } catch {
-    // Storage can be blocked in private mode; the counter still works in memory.
-  }
-}
-
 /** Abbreviated compass label so the qibla badge fits beside the Hijri date. */
 function shortCardinal(deg: number, lang: Language): string {
   const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
@@ -273,31 +230,8 @@ function shortCardinal(deg: number, lang: Language): string {
   return lang === 'bn' ? labelsBn[idx] : labelsEn[idx];
 }
 
-function activeDhikr(state: TasbihState): DhikrPreset {
-  return DHIKR_PRESETS.find((d) => d.id === state.active) ?? DHIKR_PRESETS[0];
-}
-
-function paintTasbih(container: HTMLElement, lang: Language) {
-  const state = readTasbih();
-  const preset = activeDhikr(state);
-  const count = Math.max(0, Math.min(preset.target, state.counts[preset.id] ?? 0));
-  const countEl = container.querySelector('#np-tasbih-count');
-  if (countEl) countEl.textContent = `${localizeNumber(count, lang)}/${localizeNumber(preset.target, lang)}`;
-  container.querySelectorAll<HTMLElement>('[data-tasbih-select]').forEach((btn) => {
-    const active = btn.dataset.tasbihSelect === preset.id;
-    btn.classList.toggle('bg-white/20', active);
-    btn.classList.toggle('font-bold', active);
-    btn.classList.toggle('opacity-75', !active);
-    btn.setAttribute('aria-pressed', String(active));
-    const item = DHIKR_PRESETS.find((d) => d.id === btn.dataset.tasbihSelect);
-    if (!item) return;
-    const value = Math.max(0, Math.min(item.target, state.counts[item.id] ?? 0));
-    const total = btn.querySelector<HTMLElement>('[data-tasbih-total]');
-    if (total) total.textContent = `${localizeNumber(value, lang)}/${localizeNumber(item.target, lang)}`;
-    const bar = btn.querySelector<HTMLElement>(`[data-tasbih-bar="${item.id}"]`);
-    if (bar) bar.style.width = `${Math.round((value / item.target) * 100)}%`;
-  });
-}
+/** Presets surfaced in the sidebar widget; the full list lives on /tasbih. */
+const SIDEBAR_DHIKR = TASBIH_PRESETS.slice(0, 3);
 
 export function renderSidebar(currentPath: string, lang: Language): string {
   const state = getState();
@@ -306,7 +240,9 @@ export function renderSidebar(currentPath: string, lang: Language): string {
   const { city, schedule } = getLivePrayerContext(lang);
   const now = new Date();
   const savedCount = state.bookmarks.length;
-  const tasbih = readTasbih();
+  const tasbihPreset = TASBIH_PRESETS.find((p) => p.id === state.prefs.tasbihPresetId) ?? TASBIH_PRESETS[0];
+  const tasbihTarget = state.prefs.tasbihTarget || tasbihPreset.defaultTarget;
+  const tasbihCount = state.tasbihCounts[tasbihPreset.id] ?? 0;
   const qiblaBearing = calculateQiblaBearing(
     state.prefs.customLat ?? city.lat,
     state.prefs.customLng ?? city.lng
@@ -388,9 +324,10 @@ export function renderSidebar(currentPath: string, lang: Language): string {
             <a href="/tasbih" data-sidebar-nav class="hover:underline font-semibold shrink-0">${t(lang, 'সব জিকির', 'All dhikr')} →</a>
           </div>
           <div class="mt-2 space-y-1" role="group" aria-label="${t(lang, 'জিকির নির্বাচন', 'Choose dhikr')}">
-            ${DHIKR_PRESETS.map((preset) => {
-              const count = Math.max(0, Math.min(preset.target, tasbih.counts[preset.id] ?? 0));
-              const active = preset.id === tasbih.active;
+            ${SIDEBAR_DHIKR.map((preset) => {
+              const active = preset.id === tasbihPreset.id;
+              const target = active ? tasbihTarget : preset.defaultTarget;
+              const count = state.tasbihCounts[preset.id] ?? 0;
               return `<button
                 type="button"
                 data-tasbih-select="${preset.id}"
@@ -399,17 +336,16 @@ export function renderSidebar(currentPath: string, lang: Language): string {
               >
                 <span class="flex items-center justify-between gap-2">
                   <span class="truncate">${escapeHtml(lang === 'bn' ? preset.bn : preset.en)}</span>
-                  <span data-tasbih-total class="shrink-0 tabular-nums text-[10px] opacity-80">${localizeNumber(
-                    count,
+                  <span class="shrink-0 tabular-nums text-[10px] opacity-80">${localizeNumber(count, lang)}/${localizeNumber(
+                    target,
                     lang
-                  )}/${localizeNumber(preset.target, lang)}</span>
+                  )}</span>
                 </span>
                 <span class="absolute inset-x-0 bottom-0 h-[2px] bg-white/15">
-                  <span
-                    data-tasbih-bar="${preset.id}"
-                    class="block h-full bg-white/85 transition-[width] duration-200"
-                    style="width:${Math.round((count / preset.target) * 100)}%"
-                  ></span>
+                  <span class="block h-full bg-white/85 transition-[width] duration-200" style="width:${Math.min(
+                    100,
+                    Math.round((count / Math.max(1, target)) * 100)
+                  )}%"></span>
                 </span>
               </button>`;
             }).join('')}
@@ -421,10 +357,10 @@ export function renderSidebar(currentPath: string, lang: Language): string {
               class="flex-1 rounded-xl bg-white/12 hover:bg-white/[0.18] active:scale-[0.99] transition-all py-2 text-center"
               aria-label="${t(lang, 'জিকির গণনা বাড়ান', 'Increase dhikr count')}"
             >
-              <span id="np-tasbih-count" class="block text-2xl font-bold tabular-nums leading-tight">${localizeNumber(
-                Math.min(activeDhikr(tasbih).target, tasbih.counts[tasbih.active] ?? 0),
+              <span id="np-tasbih-count" class="np-tasbih-pop block text-2xl font-bold tabular-nums leading-tight">${localizeNumber(
+                tasbihCount,
                 lang
-              )}/${localizeNumber(activeDhikr(tasbih).target, lang)}</span>
+              )}/${localizeNumber(tasbihTarget, lang)}</span>
               <span class="block text-[10px] opacity-80">${t(lang, 'ট্যাপ করুন', 'Tap to count')}</span>
             </button>
             <button
@@ -685,21 +621,24 @@ export function renderAudioDock(lang: Language): string {
     <div id="np-audio-dock" class="fixed bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(640px,94vw)] np-surface rounded-xl px-4 py-2.5 shadow-lg border border-[var(--np-primary)]/25">
       <div class="flex items-center justify-between gap-3">
         <a href="/quran/${audio.surahNumber}" class="min-w-0 group">
-          <div class="text-sm font-semibold truncate text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">${displayTitle}</div>
+          <div class="flex items-center gap-1.5 text-sm font-semibold text-[var(--np-text)] group-hover:text-[var(--np-primary)] transition-colors">
+            <span class="np-eq text-[var(--np-primary)]" data-playing="${audio.playing ? 'true' : 'false'}" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+            <span class="truncate">${displayTitle}</span>
+          </div>
           <div class="text-xs truncate ${audio.error ? 'text-[var(--np-gold)]' : 'text-[var(--np-text-muted)]'}">
             ${errorText}
           </div>
         </a>
         <div class="flex items-center gap-1 shrink-0">
-          <button type="button" data-audio="prev" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পূর্ববর্তী আয়াত', 'Previous ayah')}">${icons.chevronLeft}</button>
-          <button type="button" data-audio="toggle" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg np-btn-primary" aria-label="${audio.playing ? t(lang, 'বিরতি', 'Pause') : t(lang, 'চালান', 'Play')}">${audio.playing ? icons.pause : icons.play}</button>
-          <button type="button" data-audio="next" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরবর্তী আয়াত', 'Next ayah')}">${icons.chevronRight}</button>
-          <button type="button" data-audio="repeat" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg ${audio.repeat ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]'}" aria-label="${t(lang, 'পুনরাবৃত্তি', 'Repeat ayah')}">${icons.repeat}</button>
+          <button type="button" data-audio="prev" class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পূর্ববর্তী আয়াত', 'Previous ayah')}">${icons.chevronLeft}</button>
+          <button type="button" data-audio="toggle" class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg np-btn-primary" aria-label="${audio.playing ? t(lang, 'বিরতি', 'Pause') : t(lang, 'চালান', 'Play')}">${audio.playing ? icons.pause : icons.play}</button>
+          <button type="button" data-audio="next" class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)]" aria-label="${t(lang, 'পরবর্তী আয়াত', 'Next ayah')}">${icons.chevronRight}</button>
+          <button type="button" data-audio="repeat" class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg ${audio.repeat ? 'bg-[var(--np-primary-soft)] text-[var(--np-primary)]' : 'hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]'}" aria-label="${t(lang, 'পুনরাবৃত্তি', 'Repeat ayah')}">${icons.repeat}</button>
           <label class="sr-only" for="np-audio-repeat-times">${t(lang, 'আয়াত কতবার পুনরাবৃত্তি', 'Repeat ayah times')}</label>
           <select id="np-audio-repeat-times" data-audio-repeat-times class="h-8 rounded-lg border border-[var(--np-border)] bg-[var(--np-surface)] text-[11px] font-semibold px-1 text-[var(--np-text-secondary)]" aria-label="${t(lang, 'পুনরাবৃত্তি সংখ্যা', 'Repeat count')}">
             ${[0, 2, 3, 5, 10].map((n) => `<option value="${n}" ${audio.repeatTimes === n ? 'selected' : ''}>${n === 0 ? t(lang, '১×', '1×') : `×${localizeNumber(n, lang)}`}</option>`).join('')}
           </select>
-          <button type="button" data-audio="stop" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close player')}">${icons.close}</button>
+          <button type="button" data-audio="stop" class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--np-surface-soft)] text-[var(--np-text-muted)]" aria-label="${t(lang, 'বন্ধ করুন', 'Close player')}">${icons.close}</button>
         </div>
       </div>
       <div class="mt-2 flex items-center gap-2.5">
@@ -750,33 +689,27 @@ export function bindShellActions(root: HTMLElement) {
     const tasbihWidget = target.closest('#np-sidebar-tasbih') as HTMLElement | null;
     if (tasbihWidget) {
       const lang = getState().prefs.language;
-      const tasbihState = readTasbih();
-      const preset = activeDhikr(tasbihState);
+      const prefs = getState().prefs;
+      const preset = TASBIH_PRESETS.find((p) => p.id === prefs.tasbihPresetId) ?? TASBIH_PRESETS[0];
+      const tasbihGoal = prefs.tasbihTarget || preset.defaultTarget;
       const selectBtn = target.closest('[data-tasbih-select]') as HTMLElement | null;
       if (selectBtn?.dataset.tasbihSelect) {
-        tasbihState.active = selectBtn.dataset.tasbihSelect;
-        writeTasbih(tasbihState);
-        paintTasbih(tasbihWidget, lang);
+        const picked = TASBIH_PRESETS.find((p) => p.id === selectBtn.dataset.tasbihSelect);
+        if (picked && picked.id !== preset.id) {
+          updatePrefs({ tasbihPresetId: picked.id, tasbihTarget: picked.defaultTarget });
+        }
         return;
       }
       if (target.closest('[data-tasbih-tap]')) {
-        const current = tasbihState.counts[preset.id] ?? 0;
-        if (current >= preset.target) {
-          showToast(t(lang, 'লক্ষ্য পূর্ণ হয়েছে — রিসেট করুন', 'Target reached — reset to start again'));
-          return;
+        const next = incrementTasbih(preset.id, 1);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate(next === tasbihGoal ? [40, 40, 60] : 15);
         }
-        tasbihState.counts[preset.id] = current + 1;
-        writeTasbih(tasbihState);
-        paintTasbih(tasbihWidget, lang);
-        if (tasbihState.counts[preset.id] >= preset.target) {
-          showToast(t(lang, 'লক্ষ্য পূর্ণ হয়েছে', 'Target complete'));
-        }
+        if (next === tasbihGoal) showToast(t(lang, 'লক্ষ্য পূর্ণ হয়েছে', 'Target complete'));
         return;
       }
       if (target.closest('[data-tasbih-reset]')) {
-        tasbihState.counts[preset.id] = 0;
-        writeTasbih(tasbihState);
-        paintTasbih(tasbihWidget, lang);
+        resetTasbih(preset.id);
         return;
       }
     }

@@ -200,6 +200,7 @@ function renderApp() {
 
   root.innerHTML = `
     <div class="min-h-screen flex flex-col bg-[var(--np-bg)] text-[var(--np-text)]">
+      <a href="#np-main" class="np-skip-link">${t(lang, 'মূল কনটেন্টে যান', 'Skip to main content')}</a>
       ${renderHeader(currentRoute.path, lang)}
       ${
         isOffline
@@ -211,7 +212,7 @@ function renderApp() {
       <div class="flex flex-1 w-full min-w-0">
         ${renderSidebar(currentRoute.path, lang)}
         <div class="flex-1 min-w-0 flex flex-col justify-between">
-          <main id="np-main" class="flex-1 w-full max-w-full min-w-0 pb-12">${page.html}</main>
+          <main id="np-main" tabindex="-1" class="flex-1 w-full max-w-full min-w-0 pb-12 focus:outline-none">${page.html}</main>
           ${renderFooter(lang)}
         </div>
       </div>
@@ -289,6 +290,8 @@ function handleAdminHash() {
 
 document.addEventListener('DOMContentLoaded', () => {
   mountSplash();
+  // Failsafe: a thrown render must never leave the splash covering the app.
+  window.setTimeout(() => dismissSplash(), 4000);
   loadState();
   loadCmsConfig();
   applyThemeAndLang();
@@ -347,6 +350,9 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('offline', () => renderApp());
 
   registerServiceWorker();
-  renderApp();
-  dismissSplash();
+  try {
+    renderApp();
+  } finally {
+    dismissSplash();
+  }
 });

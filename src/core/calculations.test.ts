@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateDistanceToKaabaKm,
+  cityNow,
+  minutesOfDayInZone,
   calculatePrayerTimes,
   calculateQiblaBearing,
   calculateZakat,
@@ -131,4 +133,23 @@ test('ALL_114_SURAHS contains all 114 Surahs totaling exactly 6,236 Ayahs and 30
   assert.equal(JUZ_INDEX.length, 30);
   assert.equal(JUZ_INDEX[0].number, 1);
   assert.equal(JUZ_INDEX[29].number, 30);
+});
+
+test('minutesOfDayInZone reads the city wall clock, not the browser timezone', () => {
+  // 2026-01-01T18:30:00Z == 00:30 on 2026-01-02 in Dhaka (UTC+6)
+  const instant = new Date(Date.UTC(2026, 0, 1, 18, 30, 0));
+  assert.equal(Math.round(minutesOfDayInZone(instant, 6)), 30);
+  assert.equal(cityNow(instant, 6).getDate(), 2, 'city date rolls over before the browser does');
+  // Makkah (UTC+3)
+  assert.equal(Math.round(minutesOfDayInZone(instant, 3)), 21 * 60 + 30);
+  // London in winter (UTC+0)
+  assert.equal(Math.round(minutesOfDayInZone(instant, 0)), 18 * 60 + 30);
+});
+
+test('city timezone keeps the next-prayer countdown consistent across browser zones', () => {
+  const instant = new Date(Date.UTC(2026, 0, 1, 18, 30, 0)); // 00:30 Dhaka, next day
+  const schedule = calculatePrayerTimes(cityNow(instant, 6), 23.8103, 90.4125, 6, 'karachi', 'hanafi', 'bn');
+  const next = getNextPrayer(schedule, minutesOfDayInZone(instant, 6));
+  assert.equal(next.id, 'fajr', 'just past midnight the next waqt must be Fajr');
+  assert.equal(next.isTomorrow, false);
 });

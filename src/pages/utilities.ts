@@ -10,6 +10,7 @@ import {
   calculateDistanceToKaabaKm,
   calculateForbiddenPrayerTimes,
   calculatePrayerTimes,
+  minutesOfDayInZone,
   calculateQiblaBearing,
   calculateZakat,
   formatDuration,
@@ -42,8 +43,7 @@ export function renderPrayerTimesPage(lang: Language): { html: string; mount: (e
   const offsets = state.prefs.prayerOffsets;
   const schedule = calculatePrayerTimes(now, lat, lng, city.timezoneOffsetHours, state.prefs.calcMethod, state.prefs.asrMethod, lang, offsets);
   const forbiddenWindows = calculateForbiddenPrayerTimes(schedule, lang);
-  const nowMins = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-  const next = getNextPrayer(schedule, nowMins);
+  const next = getNextPrayer(schedule, minutesOfDayInZone(now, city.timezoneOffsetHours));
 
   const offsetKeys: Array<keyof PrayerOffsets> = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
   const hasAnyOffset = offsetKeys.some((k) => offsets[k] !== 0);
@@ -232,8 +232,7 @@ export function renderPrayerTimesPage(lang: Language): { html: string; mount: (e
       const countdownEl = el.querySelector('#pt-countdown');
       const timer = window.setInterval(() => {
         if (!countdownEl) return;
-        const c = new Date();
-        const nx = getNextPrayer(schedule, c.getHours() * 60 + c.getMinutes() + c.getSeconds() / 60);
+        const nx = getNextPrayer(schedule, minutesOfDayInZone(new Date(), city.timezoneOffsetHours));
         countdownEl.textContent = formatDuration(nx.remainingSeconds, getState().prefs.language);
       }, 1000);
 
@@ -1013,7 +1012,7 @@ export function renderTasbihPage(lang: Language): { html: string; mount: (el: HT
           aria-label="${t(lang, 'তাসবিহ গণনা বাড়ান', 'Increment Tasbih count')}"
           class="mx-auto w-52 h-52 sm:w-56 sm:h-56 rounded-full bg-[var(--np-primary)] text-[var(--np-primary-text)] flex flex-col items-center justify-center shadow-lg active:scale-95 transition-transform select-none"
         >
-          <span class="text-5xl sm:text-6xl font-bold tabular-nums">${localizeNumber(count, lang)}</span>
+          <span class="np-tasbih-pop text-5xl sm:text-6xl font-bold tabular-nums">${localizeNumber(count, lang)}</span>
           <span class="text-xs opacity-80 mt-2">${t(lang, 'গণনা করতে ট্যাপ করুন', 'Tap to count')}</span>
         </button>
 
