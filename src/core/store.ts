@@ -1049,6 +1049,23 @@ export function saveAyahNote(surahNumber: number, ayahNumber: number, note: stri
   saveAndNotify();
 }
 
+/** Clears Quran reading progress only; bookmarks, notes and worship logs are kept. */
+export function resetQuranProgress() {
+  state = {
+    ...state,
+    prefs: {
+      ...state.prefs,
+      lastReadSurah: 1,
+      lastReadAyah: 1,
+      surahProgress: {},
+      quranReadAyahs: {},
+      quranStarted: false,
+      readingSeconds: 0,
+    },
+  };
+  saveAndNotify();
+}
+
 export function resetAllLocalData() {
   state = createDefaultState();
   applyThemeAndLang();

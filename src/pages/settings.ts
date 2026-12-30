@@ -15,6 +15,7 @@ import {
   getState,
   mergeReadingProgress,
   resetAllLocalData,
+  resetQuranProgress,
   updatePrefs,
 } from '../core/store';
 import type { AdhanVoiceId, AppPreferences, AsrMethod, CalcMethodId, Language } from '../types';
@@ -114,6 +115,19 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
                  <button type="button" id="btn-reset-data" class="px-3 py-2 rounded-lg border border-[var(--np-danger)]/40 text-[var(--np-danger)] text-xs font-semibold hover:bg-[var(--np-danger-soft)]">${t(lang, 'রিসেট', 'Reset')}</button>`
               ) +
               `
+              <div class="py-3.5 border-t border-[var(--np-border)]">
+                <p class="text-sm font-semibold text-[var(--np-text)]">${t(lang, 'কুরআন পাঠ অগ্রগতি', 'Quran reading progress')}</p>
+                <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(
+                  lang,
+                  'সব সূরার % ব্যাজ ও "শেষ পড়া" মুছে নতুন করে শুরু করুন — বুকমার্ক ও নোট থাকবে।',
+                  'Clears every surah percentage badge and the resume point. Bookmarks and notes stay.'
+                )}</p>
+                <button type="button" id="btn-reset-quran-progress"
+                  class="mt-2.5 px-3 py-2 rounded-lg border border-[var(--np-danger)]/40 text-[var(--np-danger)] text-xs font-semibold hover:bg-[var(--np-danger-soft)]">
+                  ${t(lang, 'পাঠ অগ্রগতি রিসেট', 'Reset reading progress')}
+                </button>
+                <p data-quran-reset-status class="text-xs mt-2 text-[var(--np-text-muted)]"></p>
+              </div>
               <div class="py-3.5">
                 <p class="text-sm font-semibold text-[var(--np-text)]">${t(lang, 'অন্য ফোনে অগ্রগতি নিন', 'Carry progress to another phone')}</p>
                 <p class="text-xs text-[var(--np-text-muted)] mt-0.5">${t(
@@ -406,6 +420,29 @@ export function renderSettingsPage(lang: Language, pwa: PWAInstallController): {
         }
         resetAllLocalData();
         if (fb) fb.textContent = t(lang, 'সব স্থানীয় ডেটা মুছে ফেলা হয়েছে।', 'All local data cleared.');
+      });
+
+      let confirmQuranReset = false;
+      el.querySelector('#btn-reset-quran-progress')?.addEventListener('click', (event) => {
+        const btn = event.currentTarget as HTMLButtonElement;
+        const status = el.querySelector('[data-quran-reset-status]');
+        if (!confirmQuranReset) {
+          confirmQuranReset = true;
+          btn.textContent = t(lang, 'নিশ্চিত করতে আবার চাপুন', 'Press again to confirm');
+          return;
+        }
+        resetQuranProgress();
+        confirmQuranReset = false;
+        btn.textContent = t(lang, 'পাঠ অগ্রগতি রিসেট', 'Reset reading progress');
+        if (status) {
+          status.textContent = t(
+            lang,
+            'সব সূরার পাঠ অগ্রগতি মুছে ফেলা হয়েছে।',
+            'All Quran reading progress has been cleared.'
+          );
+        }
+        showToast(t(lang, 'কুরআন পাঠ অগ্রগতি রিসেট হয়েছে।', 'Quran reading progress reset.'));
+        window.setTimeout(() => window.location.reload(), 800);
       });
 
       const codeOut = el.querySelector('[data-progress-code-out]') as HTMLTextAreaElement | null;

@@ -8,6 +8,7 @@ import {
   markSurahComplete,
   mergeReadingProgress,
   recordLastRead,
+  resetQuranProgress,
 } from './store';
 
 test('marking a surah read records 100% and moves the resume point to its last ayah', () => {
@@ -67,4 +68,22 @@ test('merging null or malformed payloads is a no-op', () => {
   assert.equal(mergeReadingProgress(null), false);
   assert.equal(mergeReadingProgress(undefined), false);
   assert.deepEqual(getReadingProgressSnapshot(), before);
+});
+
+test('resetting reading progress clears every surah badge and the resume point', () => {
+  markSurahComplete(1, 7);
+  recordLastRead(2, 20, 286);
+
+  resetQuranProgress();
+
+  const snapshot = getReadingProgressSnapshot();
+  assert.equal(snapshot.lastReadSurah, 1);
+  assert.equal(snapshot.lastReadAyah, 1);
+  assert.deepEqual(snapshot.surahProgress, {});
+  assert.deepEqual(snapshot.quranReadAyahs, {});
+  assert.equal(snapshot.quranStarted, false);
+  assert.equal(snapshot.readingSeconds, 0);
+  assert.equal(getSurahProgress(1), 0);
+  assert.equal(getSurahProgress(2), 0);
+  assert.equal(getQuranOverallPercent(), 0);
 });
