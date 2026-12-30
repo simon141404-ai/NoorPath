@@ -1,4 +1,4 @@
-const CACHE_NAME = 'noorpath-static-v5';
+const CACHE_NAME = 'noorpath-static-v6';
 const CORE_ASSETS = [
   '/',
   '/index.html',

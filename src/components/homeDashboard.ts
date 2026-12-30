@@ -3,6 +3,8 @@ import { calculatePrayerTimes, cityNow, localizeNumber, minutesOfDayInZone } fro
 
 type PrayerSchedule = ReturnType<typeof calculatePrayerTimes>;
 import { escapeHtml, t } from '../core/i18n';
+import { arcPoint, arcSvg } from '../core/skyArcView';
+import { formatClock, resolveArcState, type ArcState } from '../core/skyArc';
 import { getState, updatePrefs } from '../core/store';
 import { getBundledSurah } from '../data/quranData';
 import { pickRotatingItem } from '../core/dailyRotation';
@@ -124,51 +126,14 @@ function skyPhase(hour: number, sunrise: number, sunset: number): 'dawn' | 'day'
   return 'night';
 }
 
-/** Point on the quadratic Bézier used for the sun arc (M 30 85 Q 160 -15 290 85). */
-function arcPoint(t: number): { x: number; y: number } {
-  const clamped = Math.min(1, Math.max(0, t));
-  const mt = 1 - clamped;
-  return {
-    x: mt * mt * 30 + 2 * mt * clamped * 160 + clamped * clamped * 290,
-    y: mt * mt * 85 + 2 * mt * clamped * -15 + clamped * clamped * 85,
-  };
+function cityOf(): (typeof BANGLADESH_CITIES)[number] {
+  const prefs = getState().prefs;
+  return BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
 }
 
 /** Minutes since midnight in the selected city, not in the browser's timezone. */
 function minutesNow(now: Date): number {
   return minutesOfDayInZone(now, cityOf().timezoneOffsetHours);
-}
-
-/** Fraction of the daylight arc elapsed at `minutes`, clamped to the visible span. */
-function arcProgress(minutes: number, sunriseMinutes: number, sunsetMinutes: number): number {
-  const span = Math.max(1, sunsetMinutes - sunriseMinutes);
-  return Math.min(1, Math.max(0, (minutes - sunriseMinutes) / span));
-}
-
-const ARC_MARKERS: Array<{ id: 'dhuhr' | 'asr'; bn: string; en: string }> = [
-  { id: 'dhuhr', bn: 'যোহর', en: 'Dhuhr' },
-  { id: 'asr', bn: 'আসর', en: 'Asr' },
-];
-
-/** Small white dots on the dashed arc marking Dhuhr and Asr, labelled inside the curve. */
-function arcMarkers(schedule: PrayerSchedule, lang: Language): string {
-  return ARC_MARKERS.map(({ id, bn, en }) => {
-    const progress = arcProgress(
-      schedule[`${id}Minutes` as keyof PrayerSchedule] as number,
-      schedule.sunriseMinutes,
-      schedule.maghribMinutes
-    );
-    const { x, y } = arcPoint(progress);
-    return `<g data-sun-marker="${id}">
-              <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="#FFFFFF" stroke="rgba(8,28,20,0.35)" stroke-width="0.6" />
-              <text data-sun-marker-label x="${x.toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="600" fill="rgba(255,255,255,0.9)">${escapeHtml(t(lang, bn, en))}</text>
-            </g>`;
-  }).join('');
-}
-
-function cityOf(): (typeof BANGLADESH_CITIES)[number] {
-  const prefs = getState().prefs;
-  return BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
 }
 
 function scheduleFor(now: Date, lang: Language): PrayerSchedule {
@@ -184,6 +149,25 @@ function scheduleFor(now: Date, lang: Language): PrayerSchedule {
     lang,
     prefs.prayerOffsets
   );
+}
+
+/** Day/night arc state, using yesterday's and tomorrow's schedules around midnight. */
+function arcStateFor(now: Date, lang: Language): ArcState {
+  const today = scheduleFor(now, lang);
+  const tomorrow = scheduleFor(new Date(now.getTime() + 86_400_000), lang);
+  const yesterday = scheduleFor(new Date(now.getTime() - 86_400_000), lang);
+  return resolveArcState({
+    nowMins: minutesNow(now),
+    sunrise: today.sunriseMinutes,
+    dhuhr: today.dhuhrMinutes,
+    asr: today.asrMinutes,
+    maghrib: today.maghribMinutes,
+    isha: today.ishaMinutes,
+    fajr: today.fajrMinutes,
+    fajrTomorrow: tomorrow.fajrMinutes,
+    maghribYesterday: yesterday.maghribMinutes,
+    ishaYesterday: yesterday.ishaMinutes,
+  });
 }
 
 /** Bengali genitive for prayer names: ফজর → ফজরের. */
@@ -221,6 +205,7 @@ export function renderHomeDashboard(lang: Language): string {
   const now = new Date();
   const schedule = scheduleFor(now, lang);
   const { next } = currentAndNext(schedule, minutesNow(now));
+  const arcState = arcStateFor(now, lang);
   const city = BANGLADESH_CITIES.find((c) => c.id === getState().prefs.cityId) ?? BANGLADESH_CITIES[0];
   const cityName = lang === 'bn' ? city.nameBn : city.nameEn;
 
@@ -250,24 +235,10 @@ export function renderHomeDashboard(lang: Language): string {
             )}</span>
           </div>
 
-          <svg viewBox="0 0 320 118" class="w-full h-auto" role="img" aria-label="${t(lang, 'সূর্যের গতিপথ', 'Sun path')}">
-            <defs>
-              <radialGradient id="np-sun-glow-grad">
-                <stop offset="0%" stop-color="#FFD666" stop-opacity="0.55" />
-                <stop offset="55%" stop-color="#FFC24D" stop-opacity="0.2" />
-                <stop offset="100%" stop-color="#FFC24D" stop-opacity="0" />
-              </radialGradient>
-            </defs>
-            <path d="M 30 85 Q 160 -15 290 85" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round" />
-            <line x1="12" y1="85" x2="308" y2="85" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" stroke-linecap="round" />
-            ${arcMarkers(schedule, lang)}
-            <line id="np-sun-drop" x1="30" y1="85" x2="30" y2="85" stroke="rgba(255,255,255,0.28)" stroke-width="1" stroke-dasharray="3 3" stroke-linecap="round" />
-            <circle id="np-sun-glow" cx="30" cy="85" r="18" fill="url(#np-sun-glow-grad)" />
-            <circle id="np-sun-dot" cx="30" cy="85" r="7.5" fill="#FFD666" stroke="#FFF4D1" stroke-width="1.5" />
-            <text x="30" y="108" text-anchor="middle" class="np-sun-label" fill="rgba(255,255,255,0.85)" font-size="10">${t(lang, 'সূর্যোদয়', 'Sunrise')}</text>
-            <text x="290" y="108" text-anchor="middle" class="np-sun-label" fill="rgba(255,255,255,0.85)" font-size="10">${t(lang, 'সূর্যাস্ত', 'Sunset')}</text>
-            <text x="30" y="99" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5" id="np-sunrise-time">${escapeHtml(schedule.sunrise)}</text>
-            <text x="290" y="99" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5" id="np-sunset-time">${escapeHtml(schedule.maghrib)}</text>
+          <svg id="np-arc" viewBox="0 0 320 118" class="w-full h-auto" role="img" aria-label="${escapeHtml(
+            arcState.mode === 'day' ? t(lang, 'সূর্যের গতিপথ', 'Sun path') : t(lang, 'চাঁদের গতিপথ', 'Moon path')
+          )}">
+            ${arcSvg(arcState, lang, getState().prefs.timeFormat === '24h')}
           </svg>
         </div>
       </article>
@@ -382,10 +353,8 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
 
   const clockEl = root.querySelector('#np-clock') as HTMLElement | null;
   const skyCard = root.querySelector('#np-sky-card') as HTMLElement | null;
-  const sunDot = root.querySelector('#np-sun-dot') as SVGCircleElement | null;
-  const sunGlow = root.querySelector('#np-sun-glow') as SVGCircleElement | null;
-  const sunDrop = root.querySelector('#np-sun-drop') as SVGLineElement | null;
-  const markerGroups = Array.from(root.querySelectorAll<SVGGElement>('[data-sun-marker]'));
+  const arcSvgEl = root.querySelector('#np-arc') as SVGSVGElement | null;
+  let arcSignature = '';
   const nextNameEl = root.querySelector('#np-next-prayer') as HTMLElement | null;
   const nextTimeEl = root.querySelector('#np-next-time') as HTMLElement | null;
   const nextLineEl = root.querySelector('#np-next-line') as HTMLElement | null;
@@ -409,38 +378,28 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
       clockEl.textContent = localizeNumber(time, lang);
     }
 
+    const arc = arcStateFor(now, lang);
+    const signature = `${arc.mode}|${arc.startMins}|${arc.endMins}|${arc.markers.map((m) => m.progress.toFixed(4)).join(',')}`;
+    if (arcSvgEl && signature !== arcSignature) {
+      arcSignature = signature;
+      arcSvgEl.innerHTML = arcSvg(arc, lang, getState().prefs.timeFormat === '24h');
+      arcSvgEl.setAttribute(
+        'aria-label',
+        arc.mode === 'day' ? t(lang, 'সূর্যের গতিপথ', 'Sun path') : t(lang, 'চাঁদের গতিপথ', 'Moon path')
+      );
+    }
+    const { x, y } = arcPoint(arc.progress);
+    const iconEl = arcSvgEl?.querySelector('#np-arc-icon') as SVGGElement | null;
+    if (iconEl) iconEl.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    const dropEl = arcSvgEl?.querySelector('#np-arc-drop') as SVGLineElement | null;
+    if (dropEl) {
+      dropEl.setAttribute('x1', x.toFixed(1));
+      dropEl.setAttribute('x2', x.toFixed(1));
+      dropEl.setAttribute('y1', y.toFixed(1));
+    }
+
     const sunriseH = schedule.sunriseMinutes / 60;
     const sunsetH = schedule.maghribMinutes / 60;
-    const t01 = arcProgress(mins, schedule.sunriseMinutes, schedule.maghribMinutes);
-    const { x, y } = arcPoint(t01);
-    const visible = mins >= schedule.sunriseMinutes && mins <= schedule.maghribMinutes;
-    if (sunDot) {
-      sunDot.setAttribute('cx', x.toFixed(1));
-      sunDot.setAttribute('cy', y.toFixed(1));
-      sunDot.style.opacity = visible ? '1' : '0.35';
-    }
-    if (sunGlow) {
-      sunGlow.setAttribute('cx', x.toFixed(1));
-      sunGlow.setAttribute('cy', y.toFixed(1));
-      sunGlow.style.opacity = visible ? '1' : '0.25';
-    }
-    if (sunDrop) {
-      sunDrop.setAttribute('x1', x.toFixed(1));
-      sunDrop.setAttribute('x2', x.toFixed(1));
-      sunDrop.setAttribute('y1', y.toFixed(1));
-      sunDrop.style.opacity = visible ? '1' : '0';
-    }
-    markerGroups.forEach((group) => {
-      const id = group.dataset.sunMarker as 'dhuhr' | 'asr';
-      const markerT = arcProgress(schedule[`${id}Minutes` as keyof PrayerSchedule] as number, schedule.sunriseMinutes, schedule.maghribMinutes);
-      const point = arcPoint(markerT);
-      group.querySelector('circle')?.setAttribute('cx', point.x.toFixed(1));
-      group.querySelector('circle')?.setAttribute('cy', point.y.toFixed(1));
-      const label = group.querySelector('[data-sun-marker-label]');
-      label?.setAttribute('x', point.x.toFixed(1));
-      label?.setAttribute('y', (point.y + 12).toFixed(1));
-    });
-
     const hour = mins / 60;
     const phase = skyPhase(hour, sunriseH, sunsetH);
     if (skyCard && skyCard.dataset.sky !== phase) skyCard.dataset.sky = phase;
