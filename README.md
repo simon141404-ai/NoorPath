@@ -17,6 +17,18 @@ A Bengali-first Islamic web platform: Quran reader, hadith, biography (সীর
 - Right-hand rail with reading progress and the TTS player; focus mode moves both into a fixed left rail and expands the text column
 - Juz/surah navigation, memorisation mode, sajda markers, khatm (30-day) planner
 
+### Home dashboard
+- Live clock with the next waqt, city weather and a district/city selector that re-renders prayer times in one pass
+- Sun-arc card: dashed daylight path with Dhuhr and Asr markers, a glowing sun and a drop-line that follow the real sun position, plus sunrise/sunset times
+- Today's prayer times, verse of the day, hadith of the day, dua of the day, weekly salah tracker and a 7-day ibadah streak
+- Hero banner with inline search (opens the search modal), a continue-reading widget for the last surah/ayah, and a slowly drifting Islamic geometry overlay
+
+### Shareable content cards
+- One card designer for ayat, hadith and duas, opened from the dashboard cards (`কার্ড তৈরি করুন` / `Create card`)
+- Formats: story 9:16, portrait 4:5 and square 1:1; six palettes; display mode (both / Arabic only / translation only); font-size control with automatic shrink-to-fit
+- Card layout: badge (`কুরআনের আয়াত` · `হাদিস শরীফ` · `মাসনূন দোয়া`), optional subtitle, Arabic with transliteration and translation, the exact reference and the নূরপথ (NoorPath) watermark
+- Copy, share and PNG export (rendered client-side, no server round trip)
+
 ### Hadith, biography and history
 - Bukhari / Muslim / others with chapter navigation and full-text reader chrome
 - Prophet biographies (`/biography/:slug`) and the 28-chapter Seerah of the Prophet ﷺ (`/seerah`), both using the same reader shell: sticky action toolbar, left column with reading progress + table of contents, right column with the TTS player
@@ -24,6 +36,7 @@ A Bengali-first Islamic web platform: Quran reader, hadith, biography (সীর
 
 ### Worship tools
 - Prayer times, Hijri calendar, qibla compass (3D), tasbih counter, zakat calculator
+- Sidebar tasbih + qibla widget: 33/33/34 dhikr presets with per-dhikr progress, a persisted counter, today's Hijri date and the local qibla bearing
 - Wudu / ghusl / tayammum guides, namaz step-by-step guides, janazah and qurbani guides
 - Duas (daily, Ramadan, iftar), 99 names of Allah, 30-day productive-life plan
 
@@ -39,7 +52,7 @@ A Bengali-first Islamic web platform: Quran reader, hadith, biography (সীর
 
 ```
 Header (logo · primary nav · search · Aa · account)
-└── Left sidebar (prayer countdown, শুনুন / EN toggles, Islamic tools, quick links)
+└── Left sidebar (tasbih + qibla widget, শুনুন / EN toggles, Islamic tools, quick links)
 └── Main content area  (w-full, px-4 md:px-6 — no page-level max-width caps)
     └── Reader pages: sticky toolbar → 3 columns
         ├── Left: reading progress + table of contents
@@ -49,7 +62,7 @@ Header (logo · primary nav · search · Aa · account)
 
 - **Navbar:** হোম · কুরআন · হাদিস · জীবনী · ইতিহাস · লাইব্রেরি · যোগাযোগ, plus search, `Aa` font-size control and sign-in/profile. Listen and language toggles live in the sidebar.
 - **Full-width layout:** the shared `<main>` wrapper and every page/section (hero, prayer grid, lists, calculators, forms) use full available width next to the sidebar.
-- **Home:** Verse of the Day and Hadith of the Day sit side by side (`grid-cols-1 lg:grid-cols-2`).
+- **Home:** hero banner (search + continue reading) above a two-column dashboard — sky/sun-arc card and today's prayer times on the first row, then verse, hadith, dua, weekly salah tracker and the ibadah streak (`grid-cols-1 lg:grid-cols-2`).
 - **Focus mode** (`ফোকাস` in any reader toolbar): hides header, footer, sidebar and secondary menus, keeps the reader toolbar sticky, and for the Quran reader pins progress + audio to a fixed left rail while the text expands to the remaining width. `Esc` exits.
 
 ---
@@ -102,6 +115,8 @@ src/
 ├── index.css             # Tailwind entry + design tokens + reader/focus styles
 ├── components/           # layout (header/nav/sidebar), reader chrome, modals, icons
 │   ├── readerChrome.ts   # toolbar, TOC/progress aside, TTS panel, focus mode
+│   ├── homeDashboard.ts  # clock, sun arc, prayer times, verse/hadith/dua cards, tracker
+│   ├── ayahCardModal.ts  # content card designer (ayah · hadith · dua) + PNG export
 │   ├── tafsirModal.ts    # full-width tafsir reader
 │   └── ...
 ├── core/                 # router, store, i18n, TTS, audio, CMS, tafsir, services
