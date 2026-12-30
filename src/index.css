@@ -936,3 +936,35 @@ body.np-focus-mode [data-rdr-body] h3 {
 @media (prefers-reduced-motion: reduce) {
   .np-skip-link { transition: none; }
 }
+
+/* ---- Sidebar tasbih & qibla card (light-first, matches the tool cards below) ---- */
+.np-tasbih-card {
+  --t-card-bg: #FAF8F5;
+  --t-item-bg: #F3F0EA;
+  --t-item-bg-active: #EAE6DD;
+  --t-border: #E5E2DC;
+  --t-counter-bg: #FFFFFF;
+  --t-counter-border: #D1D5DB;
+  --t-text: #1F2937;
+  --t-text-secondary: #374151;
+  --t-muted: #6B7280;
+  --t-accent: #1B4332;
+  background: var(--t-card-bg);
+  border: 1px solid var(--t-border);
+  border-radius: 12px;
+  color: var(--t-text);
+}
+
+/* Dark theme keeps the same structure but reuses the app's dark tokens. */
+.dark .np-tasbih-card {
+  --t-card-bg: var(--np-surface);
+  --t-item-bg: var(--np-surface-soft);
+  --t-item-bg-active: var(--np-surface-muted);
+  --t-border: var(--np-border);
+  --t-counter-bg: var(--np-surface-soft);
+  --t-counter-border: var(--np-border-strong);
+  --t-text: var(--np-text);
+  --t-text-secondary: var(--np-text-secondary);
+  --t-muted: var(--np-text-muted);
+  --t-accent: #7FD6B0;
+}

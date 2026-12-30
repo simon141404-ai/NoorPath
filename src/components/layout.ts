@@ -317,11 +317,15 @@ export function renderSidebar(currentPath: string, lang: Language): string {
         <!-- Top Widget: Quick Tasbih & Qibla -->
         <div
           id="np-sidebar-tasbih"
-          class="rounded-xl p-3.5 lg:p-4 bg-[var(--np-primary)] text-[var(--np-primary-text)]"
+          class="np-tasbih-card rounded-xl p-3.5 lg:p-4"
         >
-          <div class="flex items-center justify-between gap-2 text-[11px] opacity-85">
+          <div class="flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--t-muted)]">
             <span>${t(lang, 'ডিজিটাল তাসবিহ ও কিবলা', 'Tasbih & Qibla')}</span>
-            <a href="/tasbih" data-sidebar-nav class="hover:underline font-semibold shrink-0">${t(lang, 'সব জিকির', 'All dhikr')} →</a>
+            <a href="/tasbih" data-sidebar-nav class="hover:underline font-semibold shrink-0 text-[var(--t-accent)]">${t(
+              lang,
+              'সব জিকির',
+              'All dhikr'
+            )} →</a>
           </div>
           <div class="mt-2 space-y-1" role="group" aria-label="${t(lang, 'জিকির নির্বাচন', 'Choose dhikr')}">
             ${SIDEBAR_DHIKR.map((preset) => {
@@ -331,18 +335,22 @@ export function renderSidebar(currentPath: string, lang: Language): string {
               return `<button
                 type="button"
                 data-tasbih-select="${preset.id}"
-                class="relative block w-full overflow-hidden rounded-md px-2 py-1.5 text-left text-[11.5px] transition-colors hover:bg-white/15 ${active ? 'bg-white/20 font-bold' : 'opacity-75'}"
+                class="relative block w-full overflow-hidden rounded-md border px-2 py-1.5 text-left text-[11.5px] transition-colors ${
+                  active
+                    ? 'border-[var(--t-border)] bg-[var(--t-item-bg-active)] font-bold text-[var(--t-text)]'
+                    : 'border-transparent bg-[var(--t-item-bg)] text-[var(--t-text-secondary)] hover:border-[var(--t-border)]'
+                }"
                 aria-pressed="${active ? 'true' : 'false'}"
               >
                 <span class="flex items-center justify-between gap-2">
                   <span class="truncate">${escapeHtml(lang === 'bn' ? preset.bn : preset.en)}</span>
-                  <span class="shrink-0 tabular-nums text-[10px] opacity-80">${localizeNumber(count, lang)}/${localizeNumber(
-                    target,
+                  <span class="shrink-0 tabular-nums text-[10px] text-[var(--t-muted)]">${localizeNumber(
+                    count,
                     lang
-                  )}</span>
+                  )}/${localizeNumber(target, lang)}</span>
                 </span>
-                <span class="absolute inset-x-0 bottom-0 h-[2px] bg-white/15">
-                  <span class="block h-full bg-white/85 transition-[width] duration-200" style="width:${Math.min(
+                <span class="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--t-border)]">
+                  <span class="block h-full bg-[var(--t-accent)] transition-[width] duration-200" style="width:${Math.min(
                     100,
                     Math.round((count / Math.max(1, target)) * 100)
                   )}%"></span>
@@ -354,28 +362,28 @@ export function renderSidebar(currentPath: string, lang: Language): string {
             <button
               type="button"
               data-tasbih-tap
-              class="flex-1 rounded-xl bg-white/12 hover:bg-white/[0.18] active:scale-[0.99] transition-all py-2 text-center"
+              class="flex-1 rounded-xl border border-[var(--t-counter-border)] bg-[var(--t-counter-bg)] hover:bg-[var(--t-item-bg)] active:scale-[0.99] transition-all py-2 text-center"
               aria-label="${t(lang, 'জিকির গণনা বাড়ান', 'Increase dhikr count')}"
             >
-              <span id="np-tasbih-count" class="np-tasbih-pop block text-2xl font-bold tabular-nums leading-tight">${localizeNumber(
+              <span id="np-tasbih-count" class="np-tasbih-pop block text-2xl font-bold tabular-nums leading-tight text-[var(--t-accent)]">${localizeNumber(
                 tasbihCount,
                 lang
               )}/${localizeNumber(tasbihTarget, lang)}</span>
-              <span class="block text-[10px] opacity-80">${t(lang, 'ট্যাপ করুন', 'Tap to count')}</span>
+              <span class="block text-[10px] text-[var(--t-muted)]">${t(lang, 'ট্যাপ করুন', 'Tap to count')}</span>
             </button>
             <button
               type="button"
               data-tasbih-reset
-              class="h-[46px] w-[46px] shrink-0 rounded-xl bg-black/20 hover:bg-black/30 transition-colors inline-flex items-center justify-center"
+              class="h-[46px] w-[46px] shrink-0 rounded-xl border border-[var(--t-border)] bg-[var(--t-item-bg)] text-[var(--t-muted)] hover:bg-[var(--t-item-bg-active)] hover:text-[var(--t-accent)] transition-colors inline-flex items-center justify-center"
               aria-label="${t(lang, 'গণনা রিসেট করুন', 'Reset count')}"
               title="${t(lang, 'রিসেট', 'Reset')}"
             >
               ${icons.repeat}
             </button>
           </div>
-          <div class="mt-2.5 pt-2 border-t border-white/20 flex items-center justify-between gap-2 text-[10.5px]">
+          <div class="mt-2.5 pt-2 border-t border-[var(--t-border)] flex items-center justify-between gap-2 text-[10.5px] text-[var(--t-muted)]">
             <span id="sidebar-date-h" class="truncate">${escapeHtml(hijriLabel(now, lang))}</span>
-            <span class="shrink-0 rounded-full bg-black/25 px-2 py-0.5 font-semibold tabular-nums">
+            <span class="shrink-0 rounded-full border border-[var(--t-border)] bg-[var(--t-item-bg)] px-2 py-0.5 font-semibold tabular-nums">
               ${t(lang, 'কিবলা', 'Qibla')}: ${localizeNumber(Math.round(qiblaBearing), lang)}° ${escapeHtml(
                 shortCardinal(qiblaBearing, lang)
               )}
