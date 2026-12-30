@@ -5,125 +5,13 @@ import { getState } from '../core/store';
 import type { Language } from '../types';
 import { icons } from '../components/icons';
 import { showToast } from '../components/toast';
+import { fetchMosques, MosqueAbortError, type Mosque } from '../core/mosqueApi';
+
+export type { Mosque };
 
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const MAP_STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/positron';
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-];
 const DHAKA: [number, number] = [90.4074, 23.7104];
-const SEARCH_RADIUS_M = 4000;
-
-export interface Mosque {
-  id: string;
-  lat: number;
-  lng: number;
-  name: string;
-  address: string;
-  phone?: string;
-  jummah: boolean;
-  distanceKm: number;
-}
-
-interface OverpassElement {
-  id: number;
-  type: string;
-  lat?: number;
-  lon?: number;
-  center?: { lat: number; lon: number };
-  tags?: Record<string, string>;
-}
-
-function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
-  const toRad = (v: number) => (v * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(bLat - aLat);
-  const dLng = toRad(bLng - aLng);
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-function mosqueName(tags: Record<string, string>): string {
-  return (
-    tags['name:bn'] ||
-    tags.name ||
-    tags['name:en'] ||
-    tags['official_name'] ||
-    tags['alt_name'] ||
-    'মসজিদ'
-  );
-}
-
-function mosqueAddress(tags: Record<string, string>): string {
-  const parts = [
-    tags['addr:street'],
-    tags['addr:suburb'] || tags['addr:neighbourhood'],
-    tags['addr:city'] || tags['addr:district'],
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(', ') : tags['addr:full'] || '';
-}
-
-function looksLikeJummah(tags: Record<string, string>): boolean {
-  const blob = `${tags.name ?? ''} ${tags['name:bn'] ?? ''} ${tags['name:en'] ?? ''} ${tags.service ?? ''} ${tags.description ?? ''}`;
-  return /jummah|jama|jame|jumma|জুম|জামে|জামিয়া|মসজিদে জামে/i.test(blob);
-}
-
-function mapElements(elements: OverpassElement[], origin: [number, number]): Mosque[] {
-  const seen = new Set<string>();
-  const out: Mosque[] = [];
-  for (const el of elements) {
-    const lat = el.lat ?? el.center?.lat;
-    const lng = el.lon ?? el.center?.lon;
-    if (typeof lat !== 'number' || typeof lng !== 'number') continue;
-    const tags = el.tags ?? {};
-    const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
-      id: `${el.type}/${el.id}`,
-      lat,
-      lng,
-      name: mosqueName(tags),
-      address: mosqueAddress(tags),
-      phone: tags.phone || tags['contact:phone'] || undefined,
-      jummah: looksLikeJummah(tags),
-      distanceKm: haversineKm(origin[1], origin[0], lat, lng),
-    });
-  }
-  return out.sort((a, b) => a.distanceKm - b.distanceKm);
-}
-
-function buildOverpassQuery(center: [number, number]): string {
-  const [lng, lat] = center;
-  return `[out:json][timeout:25];(
-    node["amenity"="place_of_worship"]["religion"="muslim"](around:${SEARCH_RADIUS_M},${lat},${lng});
-    way["amenity"="place_of_worship"]["religion"="muslim"](around:${SEARCH_RADIUS_M},${lat},${lng});
-  );out center tags;`;
-}
-
-async function fetchMosques(center: [number, number], signal: AbortSignal): Promise<Mosque[]> {
-  const body = `data=${encodeURIComponent(buildOverpassQuery(center))}`;
-  let lastError: unknown = null;
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-        signal,
-      });
-      if (!res.ok) throw new Error(`overpass ${res.status}`);
-      const json = (await res.json()) as { elements?: OverpassElement[] };
-      return mapElements(json.elements ?? [], center);
-    } catch (error) {
-      lastError = error;
-      if (signal.aborted) break;
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('overpass failed');
-}
 
 function formatKm(km: number, lang: Language): string {
   const value = km < 10 ? km.toFixed(1) : String(Math.round(km));
@@ -148,6 +36,7 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         <section class="np-surface rounded-2xl p-4 sm:p-5 space-y-3 order-2 lg:order-1" aria-label="${t(lang, 'মসজিদের তালিকা', 'Mosque list')}">
           <div>
             <p id="np-mosque-count" class="text-xs font-semibold text-[var(--np-text-secondary)]">${t(lang, 'মসজিদ খোঁজা হচ্ছে…', 'Searching mosques…')}</p>
+            <p id="np-mosque-status" class="hidden mt-1 text-[11px] leading-snug text-[var(--np-text-muted)]"></p>
           </div>
           <label class="block">
             <span class="sr-only">${t(lang, 'মসজিদ খুঁজুন', 'Search mosques')}</span>
@@ -198,6 +87,13 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       const searchEl = el.querySelector('#np-mosque-search') as HTMLInputElement | null;
       const retryEl = el.querySelector('#np-mosque-retry') as HTMLButtonElement | null;
       const mapEl = el.querySelector('#np-mosque-map') as HTMLElement | null;
+      const statusEl = el.querySelector('#np-mosque-status') as HTMLElement | null;
+
+      const setStatus = (message: string | null) => {
+        if (!statusEl) return;
+        statusEl.textContent = message ?? '';
+        statusEl.classList.toggle('hidden', !message);
+      };
 
       const visibleMosques = () => {
         const term = searchTerm.trim().toLowerCase();
@@ -292,42 +188,86 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
 
       const setLoading = (loading: boolean) => {
         if (!listEl) return;
-        if (loading) {
-          listEl.innerHTML = Array.from({ length: 5 })
-            .map(
-              () =>
-                `<div class="rounded-xl border border-[var(--np-border)] p-3 space-y-2 animate-pulse"><div class="h-3 w-2/3 rounded bg-[var(--np-surface-soft)]"></div><div class="h-2.5 w-1/2 rounded bg-[var(--np-surface-soft)]"></div></div>`
-            )
-            .join('');
-          if (countEl) countEl.textContent = t(lang, 'মসজিদ খোঁজা হচ্ছে…', 'Searching mosques…');
-        }
+        listEl.setAttribute('aria-busy', loading ? 'true' : 'false');
+        if (!loading) return;
+        listEl.innerHTML = Array.from({ length: 5 })
+          .map(
+            () =>
+              `<div class="rounded-xl border border-[var(--np-border)] p-3 space-y-2 animate-pulse"><div class="h-3 w-2/3 rounded bg-[var(--np-surface-soft)]"></div><div class="h-2.5 w-1/2 rounded bg-[var(--np-surface-soft)]"></div></div>`
+          )
+          .join('');
+        if (countEl) countEl.textContent = t(lang, 'মসজিদ খোঁজা হচ্ছে…', 'Searching mosques…');
       };
 
-      const load = async (center: [number, number]) => {
+      const showLoadError = (error: unknown) => {
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const timedOut = error instanceof Error && error.message === 'timeout';
+        const message = offline
+          ? t(lang, 'ইন্টারনেট সংযোগ নেই। সংযোগ ফিরে এলে আবার চেষ্টা করুন।', 'You are offline. Reconnect and try again.')
+          : timedOut
+            ? t(
+                lang,
+                'সার্ভার সময়মতো সাড়া দেয়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
+                'The server did not respond in time. Please try again shortly.'
+              )
+            : t(
+                lang,
+                'মসজিদের তথ্য আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+                'Could not load mosques. Check your connection and try again.'
+              );
+        mosques = [];
+        if (listEl) {
+          listEl.innerHTML = `<p class="text-xs text-[var(--np-text-muted)] py-6 text-center">${escapeHtml(message)}</p>`;
+        }
+        if (countEl) countEl.textContent = t(lang, 'তথ্য আনা যায়নি', 'Could not load data');
+        if (retryEl) retryEl.classList.remove('hidden');
+      };
+
+      let requestSeq = 0;
+      let inFlightKey: string | null = null;
+
+      const load = async (center: [number, number], options: { force?: boolean } = {}) => {
+        const key = `${center[0].toFixed(3)},${center[1].toFixed(3)}`;
+        if (!options.force && inFlightKey === key) return;
+
+        const seq = ++requestSeq;
         abort?.abort();
-        abort = new AbortController();
+        const controller = new AbortController();
+        abort = controller;
+        inFlightKey = key;
+
         setLoading(true);
         if (retryEl) retryEl.classList.add('hidden');
+        const slowTimer = window.setTimeout(() => {
+          if (disposed || seq !== requestSeq) return;
+          if (countEl) {
+            countEl.textContent = t(
+              lang,
+              'সার্ভার ধীরগতির — আবার চেষ্টা চলছে…',
+              'Server is slow — still retrying…'
+            );
+          }
+          if (retryEl) retryEl.classList.remove('hidden');
+        }, 12000);
+
         try {
-          const found = await fetchMosques(center, abort.signal);
-          if (disposed) return;
+          const found = await fetchMosques(center, { signal: controller.signal });
+          if (disposed || seq !== requestSeq) return;
           mosques = found;
           origin = center;
           selectedId = null;
           renderList();
           await paintMarkers();
-        } catch {
-          if (disposed) return;
-          mosques = [];
-          if (listEl) {
-            listEl.innerHTML = `<p class="text-xs text-[var(--np-text-muted)] py-6 text-center">${t(
-              lang,
-              'মসজিদের তথ্য আনা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
-              'Could not load mosques. Check your connection and try again.'
-            )}</p>`;
+        } catch (error) {
+          if (disposed || seq !== requestSeq) return;
+          if (error instanceof MosqueAbortError) return;
+          showLoadError(error);
+        } finally {
+          window.clearTimeout(slowTimer);
+          if (!disposed && seq === requestSeq) {
+            listEl?.setAttribute('aria-busy', 'false');
+            if (inFlightKey === key) inFlightKey = null;
           }
-          if (countEl) countEl.textContent = t(lang, 'তথ্য আনা যায়নি', 'Could not load data');
-          if (retryEl) retryEl.classList.remove('hidden');
         }
       };
 
@@ -343,6 +283,9 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
           attributionControl: { compact: true },
         });
         map = instance;
+        // Data can arrive before the map exists; paint now instead of waiting for the
+        // style 'load' event, which never fires when the tile style is unreachable.
+        void paintMarkers();
         instance.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
         instance.on('error', (event) => {
           const message = String((event as unknown as { error?: { message?: string } }).error?.message ?? '');
@@ -361,20 +304,35 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
 
       const locate = () => {
         if (!('geolocation' in navigator)) {
-          showToast(t(lang, 'এই ব্রাউজারে লোকেশন সাপোর্ট নেই', 'Geolocation is not supported'));
-          void load(origin);
+          setStatus(
+            t(
+              lang,
+              'এই ব্রাউজারে লোকেশন সাপোর্ট নেই — ঢাকার মসজিদ দেখানো হচ্ছে।',
+              'Geolocation is not supported here — showing Dhaka mosques.'
+            )
+          );
+          void load(DHAKA, { force: true });
           return;
         }
+        setStatus(t(lang, 'লোকেশন খোঁজা হচ্ছে…', 'Getting your location…'));
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             const center: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+            setStatus(null);
             map?.flyTo({ center, zoom: 14 });
-            void load(center);
+            void load(center, { force: true });
           },
           () => {
+            setStatus(
+              t(
+                lang,
+                'লোকেশন পাওয়া যায়নি বা অনুমতি দেওয়া হয়নি — ঢাকার মসজিদ দেখানো হচ্ছে।',
+                'Location unavailable or denied — showing Dhaka mosques.'
+              )
+            );
             showToast(t(lang, 'লোকেশন পাওয়া যায়নি — ঢাকা দেখানো হচ্ছে', 'Location unavailable — showing Dhaka'));
             map?.flyTo({ center: DHAKA, zoom: 13 });
-            void load(DHAKA);
+            void load(DHAKA, { force: true });
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
         );
@@ -441,18 +399,22 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
 
       const areaBtn = el.querySelector('#np-mosque-search-area');
       const areaHandler = () => {
-        if (!map) return;
+        if (!map) {
+          void load(origin, { force: true });
+          return;
+        }
         const center = map.getCenter();
-        void load([center.lng, center.lat]);
+        void load([center.lng, center.lat], { force: true });
       };
       areaBtn?.addEventListener('click', areaHandler);
 
       const retryHandler = () => {
+        setStatus(null);
         if (map) {
           const center = map.getCenter();
-          void load([center.lng, center.lat]);
+          void load([center.lng, center.lat], { force: true });
         } else {
-          void load(origin);
+          void load(origin, { force: true });
         }
       };
       retryEl?.addEventListener('click', retryHandler);
