@@ -847,7 +847,7 @@ function renderSurahListItems(activeNum: number, query: string, lang: Language):
             <div class="min-w-0">
               <div class="text-xs font-semibold truncate">${escapeHtml(lang === 'bn' ? s.nameBn : s.nameEn)}</div>
               <div class="text-[10px] truncate ${active ? 'opacity-85' : 'text-[var(--np-text-muted)]'}">
-                ${revLabel} · ${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'Ayahs')}<span data-surah-nav-percent="${s.number}" class="font-semibold text-[var(--np-gold)] ${progress > 0 ? '' : 'hidden'}">${
+                ${revLabel} · ${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'Ayahs')}<span data-surah-nav-percent="${s.number}" class="font-semibold ${active ? 'text-[#EED9A4]' : 'text-[var(--np-gold)]'} ${progress > 0 ? '' : 'hidden'}">${
                   progress > 0 ? ` · ${localizeNumber(progress, lang)}%` : ''
                 }</span>
               </div>
@@ -1671,6 +1671,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           return;
         }
         if (first <= meta.ayahCount) {
+          markUserScroll();
           scrollToAyah(first);
         } else if (first <= 114) {
           navigate(`/quran/${first}`);
@@ -1765,6 +1766,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         if (key === 'j' || key === 'k') {
           e.preventDefault();
           const target = currentVisibleAyah() + (key === 'j' ? 1 : -1);
+          markUserScroll();
           scrollToAyah(Math.max(1, Math.min(meta.ayahCount, target)));
           return;
         }
@@ -1789,8 +1791,15 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       // while scrolling, with a rAF-throttled scroll fallback for browsers without IO.
       let visibleAyah = savedAyah;
       const mountedAt = Date.now();
+      // Programmatic resume/deep-link scrolls must not count as reading; only the reader's own
+      // scrolling (or an explicit ayah jump) does, so merely opening a surah stays at 0%.
+      let userScrolled = false;
+      const markUserScroll = () => {
+        userScrolled = true;
+      };
 
       const commitAyah = (ayahNum: number) => {
+        if (!userScrolled) return;
         if (ayahNum === visibleAyah) return;
         // The resume scroll lands a frame or two after the observer starts; the top of the
         // surah is briefly on screen and must not be mistaken for the reader going back.
@@ -1825,6 +1834,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
       let rafPending = false;
       const onScroll = () => {
+        if (Date.now() - mountedAt > 900) markUserScroll();
         if (rafPending) return;
         rafPending = true;
         requestAnimationFrame(() => {
@@ -1870,6 +1880,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       if (!currentSurah) {
         void fetchSurahNow();
       } else {
+        // A #ayah-N link is explicit intent, so that jump counts as reading.
+        if (/#ayah-\d+/.test(window.location.hash)) markUserScroll();
         applyDeepLink();
         restartAyahObserver();
         updateAyahProgress(savedAyah);
