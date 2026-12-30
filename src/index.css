@@ -325,9 +325,23 @@ body.np-focus-mode #np-sidebar,
 body.np-focus-mode #np-mobile-nav,
 body.np-focus-mode .np-reader-aside:not(.np-in-focus-rail),
 body.np-focus-mode .np-reader-audio:not(.np-in-focus-rail),
-body.np-focus-mode .np-hide-on-focus,
-body.np-focus-mode #np-audio-dock {
+body.np-focus-mode .np-hide-on-focus {
   display: none !important;
+}
+
+/* The exit pill moves to the top edge so it never collides with the player. */
+body.np-focus-mode #np-focus-exit {
+  top: 0.75rem;
+  bottom: auto;
+}
+
+/* The recitation player stays reachable in focus mode, parked beside the rail. */
+@media (min-width: 1024px) {
+  body.np-focus-mode #np-audio-dock {
+    left: calc(50% + 9rem);
+    bottom: 1rem;
+    width: min(640px, calc(100vw - 20rem)) !important;
+  }
 }
 
 /* A transformed ancestor turns `position: fixed` into a content-relative box,

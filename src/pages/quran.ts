@@ -1456,6 +1456,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         `;
       };
 
+      let restartAyahObserver: () => void = () => {};
+
       const rerenderBody = () => {
         if (disposed) return;
         const body = el.querySelector('#quran-reader-body');
@@ -1477,6 +1479,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           notice: currentNotice,
         });
         applyDeepLink();
+        restartAyahObserver();
+        updateAyahProgress(visibleAyah);
       };
 
       const ensureWbwLoaded = async () => {
@@ -1600,9 +1604,11 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         const remaining = Math.max(0, meta.ayahCount - ayahNum);
         const done = pct >= 98;
 
-        const sidePct = el.querySelector('[data-rdr-side-percent]');
-        const sideBar = el.querySelector('[data-rdr-side-bar]') as HTMLElement | null;
-        const sideRemaining = el.querySelector('[data-rdr-side-remaining]');
+        // In focus mode the progress card is docked into a rail that lives outside `el`.
+        const find = (sel: string) => el.querySelector(sel) ?? document.querySelector(sel);
+        const sidePct = find('[data-rdr-side-percent]');
+        const sideBar = find('[data-rdr-side-bar]') as HTMLElement | null;
+        const sideRemaining = find('[data-rdr-side-remaining]');
         if (sidePct) sidePct.textContent = `${localizeNumber(pct, lang)}%`;
         if (sideBar) sideBar.style.width = `${pct}%`;
         if (sideRemaining) {
@@ -1665,8 +1671,12 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
       };
 
       let observer: IntersectionObserver | null = null;
-      const sections = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
-      if (sections.length > 0 && 'IntersectionObserver' in window) {
+      restartAyahObserver = () => {
+        observer?.disconnect();
+        observer = null;
+        if (!('IntersectionObserver' in window)) return;
+        const sections = el.querySelectorAll<HTMLElement>('[data-ayah-section]');
+        if (sections.length === 0) return;
         observer = new IntersectionObserver(
           (entries) => {
             const visible = entries
@@ -1678,7 +1688,8 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
           { rootMargin: '-96px 0px -55% 0px', threshold: [0, 0.25, 0.6] }
         );
         sections.forEach((section) => observer?.observe(section));
-      }
+      };
+      restartAyahObserver();
 
       let rafPending = false;
       const onScroll = () => {
@@ -1949,8 +1960,15 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         }
       };
 
-      const unsubAudio = subscribeAudio(() => {
-        if (!disposed && currentSurah) rerenderBody();
+      let renderedAudioKey = '';
+      const unsubAudio = subscribeAudio((state) => {
+        if (disposed || !currentSurah) return;
+        // timeupdate fires ~4x/second; re-rendering on it rebuilt the ayah list and
+        // silently detached the progress observer and the TOC scroll-spy.
+        const key = `${state.surahNumber}:${state.ayahNumber}:${state.playing}`;
+        if (key === renderedAudioKey) return;
+        renderedAudioKey = key;
+        rerenderBody();
       });
 
       const ensureTranslation = async () => {

@@ -9,6 +9,7 @@ import {
   startSidebarCountdown,
 } from './components/layout';
 import { subscribeAudio } from './core/audioPlayer';
+import { setFocusMode } from './components/readerChrome';
 import { initAuth, isAdminSessionActive, subscribeAdminAuth, subscribeAuth } from './core/auth';
 import { loadCmsConfig, subscribeCms } from './core/cmsStore';
 import { t } from './core/i18n';
@@ -169,6 +170,7 @@ function renderApp() {
   const root = document.getElementById('app');
   if (!root) return;
 
+  const focusWasOn = document.body.classList.contains('np-focus-mode');
   if (cleanupPage) {
     cleanupPage();
     cleanupPage = null;
@@ -225,6 +227,11 @@ function renderApp() {
   const mainEl = root.querySelector('#np-main') as HTMLElement | null;
   if (mainEl) {
     cleanupPage = page.mount(mainEl) ?? null;
+  }
+
+  // Store-driven re-renders used to drop the reader out of focus mode mid-read.
+  if (focusWasOn && root.querySelector('.np-reader-aside, .np-reader-audio')) {
+    setFocusMode(true);
   }
 }
 
@@ -305,7 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
   subscribeAudio((audio) => {
     const root = document.getElementById('app');
     if (!root) return;
-    const oldDock = root.querySelector('#np-audio-dock');
+    const oldDock = document.querySelector('#np-audio-dock');
     const dockKey = `${audio.surahNumber}:${audio.ayahNumber}:${audio.playing}:${audio.repeat}:${audio.repeatTimes}:${Boolean(audio.error)}`;
     if (oldDock && oldDock.getAttribute('data-dock-key') === dockKey) {
       paintDockProgress(oldDock as HTMLElement, audio.currentTime, audio.duration);
@@ -314,8 +321,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const html = renderAudioDock(getState().prefs.language);
     if (oldDock) oldDock.remove();
     if (html) {
-      root.firstElementChild?.insertAdjacentHTML('beforeend', html);
-      const fresh = root.querySelector('#np-audio-dock') as HTMLElement | null;
+      // Body-level so a transformed page wrapper can never break its fixed positioning.
+      document.body.insertAdjacentHTML('beforeend', html);
+      const fresh = document.querySelector('#np-audio-dock') as HTMLElement | null;
       if (fresh) {
         fresh.setAttribute('data-dock-key', dockKey);
         paintDockProgress(fresh, audio.currentTime, audio.duration);
