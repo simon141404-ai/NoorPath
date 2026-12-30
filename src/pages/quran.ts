@@ -350,7 +350,7 @@ export function renderQuranHubPage(lang: Language): { html: string; mount: (el: 
   const cachedNums = new Set(getCachedSurahNumbers());
   const offlineCount = QURAN_META.filter((s) => s.hasBundledText || cachedNums.has(s.number)).length;
   const wbwNums = getWbwSurahSet();
-  const lastPercent = surahProgressPercent(lastMeta.number, resumeAyah);
+  const lastPercent = Math.max(getSurahProgress(lastMeta.number), surahProgressPercent(lastMeta.number, resumeAyah));
   const quranOverallPercent = getQuranOverallPercent();
   const quranReadAyahs = getReadAyahCount();
   const quranStarted = hasStartedQuran();
@@ -847,7 +847,9 @@ function renderSurahListItems(activeNum: number, query: string, lang: Language):
             <div class="min-w-0">
               <div class="text-xs font-semibold truncate">${escapeHtml(lang === 'bn' ? s.nameBn : s.nameEn)}</div>
               <div class="text-[10px] truncate ${active ? 'opacity-85' : 'text-[var(--np-text-muted)]'}">
-                ${revLabel} · ${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'Ayahs')}${progress > 0 ? ` · <span class="font-semibold text-[var(--np-gold)]">${localizeNumber(progress, lang)}%</span>` : ''}
+                ${revLabel} · ${localizeNumber(s.ayahCount, lang)} ${t(lang, 'আয়াত', 'Ayahs')}<span data-surah-nav-percent="${s.number}" class="font-semibold text-[var(--np-gold)] ${progress > 0 ? '' : 'hidden'}">${
+                  progress > 0 ? ` · ${localizeNumber(progress, lang)}%` : ''
+                }</span>
               </div>
             </div>
           </div>
@@ -1677,9 +1679,23 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
       const estimateMinutes = (ayahs: number): number => Math.max(1, Math.round((ayahs * 20) / 60));
 
-      /** Single source of truth for the sidebar পাঠ অগ্রগতি card. */
+      /** Mirrors the stored percent onto this surah's row in the 114-surah list. */
+      const syncListBadge = (pct: number) => {
+        const node =
+          el.querySelector(`[data-surah-nav-percent="${safeNum}"]`) ??
+          document.querySelector(`[data-surah-nav-percent="${safeNum}"]`);
+        if (!node) return;
+        node.classList.toggle('hidden', pct <= 0);
+        node.textContent = pct > 0 ? ` · ${localizeNumber(pct, lang)}%` : '';
+      };
+
+      /**
+       * Single source of truth for the sidebar পাঠ অগ্রগতি card. The stored value wins over the
+       * scroll position so a finished surah never drops back to 0% and the list badge, which
+       * renders from the same store, can never disagree with this card.
+       */
       const updateAyahProgress = (ayahNum: number) => {
-        const pct = surahProgressPercent(safeNum, ayahNum);
+        const pct = Math.max(getSurahProgress(safeNum), surahProgressPercent(safeNum, ayahNum));
         const remaining = Math.max(0, meta.ayahCount - ayahNum);
         const done = pct >= 98;
 
@@ -1696,6 +1712,7 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
             : t(lang, `বাকি আছে প্রায় ${localizeNumber(estimateMinutes(remaining), lang)} মিনিট`, `About ${estimateMinutes(remaining)} minutes left`);
         }
         if (done) syncCompleteCard(true);
+        syncListBadge(pct);
       };
 
       /** Keeps the end-of-surah card in step with the progress card without a full re-render. */
@@ -1779,11 +1796,11 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         // surah is briefly on screen and must not be mistaken for the reader going back.
         if (ayahNum < savedAyah && Date.now() - mountedAt < 1200) return;
         visibleAyah = ayahNum;
-        updateAyahProgress(ayahNum);
         recordLastRead(safeNum, ayahNum, meta.ayahCount);
         if (ayahNum >= meta.ayahCount - Math.ceil(meta.ayahCount * 0.02)) {
           recordLastRead(safeNum, meta.ayahCount, meta.ayahCount);
         }
+        updateAyahProgress(ayahNum);
       };
 
       let observer: IntersectionObserver | null = null;

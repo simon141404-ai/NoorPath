@@ -257,7 +257,7 @@ export function loadState(): AppState {
       ayahNotes: parsed.ayahNotes && typeof parsed.ayahNotes === 'object' ? parsed.ayahNotes : {},
     };
     migrateLegacyTasbih();
-    dropPhantomSurahProgress();
+    normalizeSurahProgress();
     if (typeof parsed.prefs?.themePreset !== 'string') {
       const mode = parsed.prefs?.theme ?? 'light';
       state = {
@@ -312,10 +312,13 @@ function migrateLegacyTasbih() {
 }
 
 /**
- * Older builds scored "on ayah 1" as 1/total, so every device that merely opened Al-Fatiha
- * carried a 14% entry. Clear those placeholder values once so progress starts at 0.
+ * Drops surah percentages that no reading backs up, so the 114-surah list cannot show a badge
+ * for a surah the reader never opened.
+ *
+ * Two sources of noise: older builds scored "on ayah 1" as 1/total (Al-Fatiha showed 14% for
+ * everyone), and account merges can import a percentage without its ayah counts.
  */
-function dropPhantomSurahProgress() {
+function normalizeSurahProgress() {
   const progress = state.prefs.surahProgress;
   if (!progress) return;
   const read = state.prefs.quranReadAyahs ?? {};
@@ -324,8 +327,10 @@ function dropPhantomSurahProgress() {
   for (const [key, value] of Object.entries(progress)) {
     const meta = QURAN_META.find((m) => m.number === Number(key));
     const total = meta?.ayahCount ?? 0;
-    const placeholder = total > 0 && value === Math.round(100 / total) && (read[key] ?? 0) <= 1;
-    if (placeholder) {
+    const readAyahs = read[key] ?? 0;
+    const placeholder = total > 0 && value === Math.round(100 / total) && readAyahs <= 1;
+    const orphaned = readAyahs === 0 && value < 100;
+    if (placeholder || orphaned) {
       changed = true;
       continue;
     }
@@ -682,6 +687,9 @@ export function mergeReadingProgress(remote: Partial<ReadingProgressSnapshot> | 
         : {}),
     },
   };
+  state = next;
+  normalizeSurahProgress();
+
   const changed =
     remoteIsDeeper ||
     readingSeconds !== (local.readingSeconds ?? 0) ||
@@ -689,7 +697,6 @@ export function mergeReadingProgress(remote: Partial<ReadingProgressSnapshot> | 
     JSON.stringify(surahProgress) !== JSON.stringify(local.surahProgress ?? {}) ||
     JSON.stringify(quranReadAyahs) !== JSON.stringify(local.quranReadAyahs ?? {});
   if (!changed) return false;
-  state = next;
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
