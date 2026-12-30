@@ -684,16 +684,9 @@ body.np-focus-mode [data-rdr-body] h3 {
   .np-hero-geo::after { animation: none; }
 }
 
-.np-prayer-next {
-  box-shadow: 0 0 0 1px rgba(215, 174, 98, 0.45), 0 10px 28px -12px rgba(12, 74, 58, 0.65);
-  animation: np-prayer-glow 3.6s ease-in-out infinite;
-}
 @keyframes np-prayer-glow {
   0%, 100% { box-shadow: 0 0 0 1px rgba(215, 174, 98, 0.4), 0 8px 22px -14px rgba(12, 74, 58, 0.55); }
   50% { box-shadow: 0 0 0 2px rgba(215, 174, 98, 0.65), 0 12px 30px -12px rgba(12, 74, 58, 0.75); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .np-prayer-next { animation: none; }
 }
 
 /* ---- Home dashboard: sky card, sun arc and weekly tracker ---- */
@@ -748,17 +741,7 @@ body.np-focus-mode [data-rdr-body] h3 {
 }
 
 /* ---- Mosques page: chips, map pins and popups ---- */
-.np-chip {
-  background: var(--np-surface);
-  color: var(--np-text-secondary);
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
-}
 
-.np-chip--active {
-  background: var(--np-primary);
-  border-color: var(--np-primary);
-  color: var(--np-primary-text);
-}
 
 .np-mosque-pin {
   background: none;
@@ -786,25 +769,7 @@ body.np-focus-mode [data-rdr-body] h3 {
   transform: rotate(45deg) scale(1.25);
 }
 
-.np-mosque-popup {
-  font-family: var(--np-font-bn);
-  color: #1E2421;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
-.np-mosque-popup__meta {
-  font-size: 11px;
-  color: #4A5750;
-}
-
-.np-mosque-popup a {
-  font-size: 11px;
-  font-weight: 700;
-  color: #144530;
-  text-decoration: underline;
-}
 
 
 /* ---- Ayah card designer ---- */
@@ -883,27 +848,10 @@ body.np-focus-mode [data-rdr-body] h3 {
   50% { transform: scaleY(1); }
 }
 
-@keyframes np-skeleton-shimmer {
-  from { background-position: -160% 0; }
-  to { background-position: 260% 0; }
-}
-
-.np-skeleton {
-  border-radius: 0.5rem;
-  background-image: linear-gradient(
-    90deg,
-    var(--np-surface-soft) 0%,
-    var(--np-surface-muted) 45%,
-    var(--np-surface-soft) 90%
-  );
-  background-size: 220% 100%;
-  animation: np-skeleton-shimmer 1.4s ease-in-out infinite;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .np-tasbih-pop,
-  .np-modal-in,
-  .np-skeleton { animation: none; }
+  .np-modal-in { animation: none; }
   .np-eq[data-playing='true'] span { animation: none; transform: scaleY(0.7); }
 }
 
@@ -931,38 +879,6 @@ body.np-focus-mode [data-rdr-body] h3 {
 
 @media (prefers-reduced-motion: reduce) {
   .np-skip-link { transition: none; }
-}
-
-/* ---- Sidebar tasbih & qibla card (light-first, matches the tool cards below) ---- */
-.np-tasbih-card {
-  --t-card-bg: #FAF8F5;
-  --t-item-bg: #F3F0EA;
-  --t-item-bg-active: #EAE6DD;
-  --t-border: #E5E2DC;
-  --t-counter-bg: #FFFFFF;
-  --t-counter-border: #D1D5DB;
-  --t-text: #1F2937;
-  --t-text-secondary: #374151;
-  --t-muted: #6B7280;
-  --t-accent: #1B4332;
-  background: var(--t-card-bg);
-  border: 1px solid var(--t-border);
-  border-radius: 12px;
-  color: var(--t-text);
-}
-
-/* Dark theme keeps the same structure but reuses the app's dark tokens. */
-.dark .np-tasbih-card {
-  --t-card-bg: var(--np-surface);
-  --t-item-bg: var(--np-surface-soft);
-  --t-item-bg-active: var(--np-surface-muted);
-  --t-border: var(--np-border);
-  --t-counter-bg: var(--np-surface-soft);
-  --t-counter-border: var(--np-border-strong);
-  --t-text: var(--np-text);
-  --t-text-secondary: var(--np-text-secondary);
-  --t-muted: var(--np-text-muted);
-  --t-accent: #7FD6B0;
 }
 
 /* Daily card rotation: a short fade so a new ayah/hadith/dua eases in without layout shift. */
@@ -1253,4 +1169,18 @@ body.np-focus-mode [data-rdr-body] h3 {
   background: rgb(255 255 255 / 0.72);
   border-radius: 0.25rem;
   padding: 0.1rem 0.3rem;
+}
+
+/* Sidebar shell: scrolls only inside the mobile drawer, never on desktop. */
+.np-sidebar {
+  scrollbar-width: thin;
+}
+
+.np-sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.np-sidebar::-webkit-scrollbar-thumb {
+  background: var(--np-border-strong);
+  border-radius: 9999px;
 }

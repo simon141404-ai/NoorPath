@@ -36,7 +36,6 @@ A Bengali-first Islamic web platform: Quran reader, hadith, biography (সীর
 
 ### Worship tools
 - Prayer times, Hijri calendar, qibla compass (3D), tasbih counter, zakat calculator
-- Sidebar tasbih + qibla widget: 33/33/34 dhikr presets with per-dhikr progress, a persisted counter, today's Hijri date and the local qibla bearing
 - Wudu / ghusl / tayammum guides, namaz step-by-step guides, janazah and qurbani guides
 - Duas (daily, Ramadan, iftar), 99 names of Allah, 30-day productive-life plan
 
@@ -68,6 +67,7 @@ Header (logo · primary nav · search · Aa · account)
 ```
 
 - **Navbar:** হোম · কুরআন · হাদিস · জীবনী · ইতিহাস · লাইব্রেরি · যোগাযোগ, plus search, `Aa` font-size control and sign-in/profile. Listen and language toggles live in the sidebar.
+- **Sidebar:** settings pill, listen/language toggles, the worship-tools menu (eight core modules plus optional tools) and a pinned bookmarks row. It sizes to its content — no fixed height and no inner scrollbar on desktop.
 - **Full-width layout:** the shared `<main>` wrapper and every page/section (hero, prayer grid, lists, calculators, forms) use full available width next to the sidebar.
 - **Home:** hero banner (search + continue reading) above a two-column dashboard — sky/sun-arc card and today's prayer times on the first row, then verse, hadith, dua, weekly salah tracker and the ibadah streak (`grid-cols-1 lg:grid-cols-2`).
 - **Focus mode** (`ফোকাস` in any reader toolbar): hides header, footer, sidebar and secondary menus, keeps the reader toolbar sticky, and for the Quran reader pins progress + audio to a fixed left rail while the text expands to the remaining width. `Esc` exits.

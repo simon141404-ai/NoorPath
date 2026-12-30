@@ -1,11 +1,8 @@
 import { APP_IMAGES, BANGLADESH_CITIES } from '../constants';
 import {
   calculatePrayerTimes,
-  formatDuration,
-  getNextPrayer,
   gregorianToHijri,
   localizeNumber,
-  minutesOfDayInZone,
 } from '../core/calculations';
 import { COURSE_MODULES, getCourseLesson, getOverallCourseProgress } from '../core/courseService';
 import { CMS_POST_CATEGORIES, getCmsConfig, type CmsPostCategory } from '../core/cmsStore';
@@ -55,7 +52,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     lang,
     state.prefs.prayerOffsets
   );
-  const next = getNextPrayer(schedule, minutesOfDayInZone(now, city.timezoneOffsetHours));
   const hijri = gregorianToHijri(now);
   const bangla = getBanglaDate(now);
   const progress = countWorshipProgress(state.worshipLog);

@@ -216,7 +216,7 @@ export function renderReaderAside(lang: Language, config: ReaderConfig): string 
         <p class="text-[11px] font-bold uppercase tracking-wide text-[var(--np-gold)]">${t(lang, 'সূচিপত্র', 'Contents')}</p>
         ${config.chapters
           .map(
-            (ch, i) => `<a href="#${ch.id}" data-rdr-toc="${ch.id}" class="block text-xs py-1 border-l-2 border-transparent pl-2.5 text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] transition-colors">
+            (ch) => `<a href="#${ch.id}" data-rdr-toc="${ch.id}" class="block text-xs py-1 border-l-2 border-transparent pl-2.5 text-[var(--np-text-secondary)] hover:text-[var(--np-primary)] transition-colors">
               ${escapeHtml(lang === 'bn' ? ch.titleBn : ch.titleEn)}
             </a>`
           )
@@ -336,7 +336,7 @@ export function mountReaderChrome(el: HTMLElement, config: ReaderConfig, lang: L
         'beforeend',
         chapters
           .map(
-            (ch, i) =>
+            (ch) =>
               `<a href="#${ch.id}" data-rdr-toc="${ch.id}" class="block text-xs py-1 border-l-2 border-transparent pl-2.5 text-[var(--np-text-secondary)] hover:text-[var(--np-primary)]">${escapeHtml(ch.titleBn)}</a>`
           )
           .join('')

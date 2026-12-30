@@ -65,8 +65,8 @@ function formatJuzSpan(rangeLabel: string, lang: Language): string {
 }
 
 function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Language): string {
-  const audio = getAudioState();
   const prefs = getState().prefs;
+  const audio = getAudioState();
   const isLastRead = prefs.lastReadSurah === s.number;
   const hasWbw = Boolean(getBundledWbw(s.number)) || Boolean(readCachedWbw(s.number));
   const isCurrent = audio.surahNumber === s.number;
@@ -141,8 +141,8 @@ function renderSurahCard(s: EnrichedSurah, cachedNums: Set<number>, lang: Langua
 }
 
 function renderJuzCard(jb: JuzBreakdown, cachedNums: Set<number>, lang: Language): string {
-  const audio = getAudioState();
   const prefs = getState().prefs;
+  const audio = getAudioState();
   const lastReadEnriched = SURAH_LOOKUP.get(prefs.lastReadSurah);
   const juzHoldsLastRead = Boolean(lastReadEnriched?.juzList.includes(jb.meta.number));
   const isExpanded = expandedJuz.has(jb.meta.number) || quranJuzFilter === jb.meta.number || Boolean(quranSearch.trim());
@@ -900,8 +900,6 @@ function renderSurahContent(opts: ReaderRenderOptions): string {
   const anyWbwActive = wordByWord || expandedSet.size > 0;
   const isBundledWbw = Boolean(getBundledWbw(surah.meta.number));
   const memorize = getState().prefs.memorizeMode;
-  const prefs = getState().prefs;
-  const startAyah = prefs.lastReadSurah === surah.meta.number ? Math.max(1, prefs.lastReadAyah) : 1;
   const audio = getAudioState();
   const trLang = getTranslationLang();
   const trOption = getTranslationOption(trLang);
@@ -1225,7 +1223,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
   recordVisit(`/quran/${safeNum}`, `সূরা ${meta.nameBn}`, `Surah ${meta.nameEn}`);
   const savedAyah = state.prefs.lastReadSurah === safeNum ? Math.max(1, state.prefs.lastReadAyah) : 1;
-  const startPct = surahProgressPercent(safeNum, savedAyah);
   recordLastRead(safeNum, savedAyah, meta.ayahCount);
 
   const translationLang = getTranslationLang();

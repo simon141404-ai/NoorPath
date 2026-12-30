@@ -70,7 +70,7 @@ function structuredBlocks(post: CmsPost, lang: Language): string {
   return parts.join('');
 }
 
-function articleBodyHtml(post: CmsPost, lang: Language): string {
+function articleBodyHtml(post: CmsPost): string {
   const plain = post.contentHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return `
     <p class="text-sm text-[var(--np-text-secondary)]">${escapeHtml(post.summary)}</p>
@@ -111,7 +111,7 @@ export function renderArticlePage(slug: string, lang: Language): { html: string;
     subtitleBn: post.summary,
     route: `/article/${post.slug}`,
     chapters,
-    printHtml: () => articleBodyHtml(post, lang),
+    printHtml: () => articleBodyHtml(post),
     showAudio: false,
   };
 
@@ -179,7 +179,7 @@ export function renderArticlePage(slug: string, lang: Language): { html: string;
       const cleanup = mountReaderChrome(el, config, lang);
       const onPrint = (e: Event) => {
         if ((e.target as HTMLElement | null)?.closest('[data-rdr="pdf"]')) {
-          printAsPdf(post.title, articleBodyHtml(post, lang), post.summary);
+          printAsPdf(post.title, articleBodyHtml(post), post.summary);
         }
       };
       el.addEventListener('click', onPrint);

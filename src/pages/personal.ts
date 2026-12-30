@@ -1,16 +1,11 @@
-import { BANGLADESH_CITIES, CALC_METHODS } from '../constants';
 import { icons } from '../components/icons';
-import { THEME_PRESETS } from '../core/themes';
 import { escapeHtml, t } from '../core/i18n';
 import { localizeNumber } from '../core/calculations';
 import {
   addRecentSearch,
   clearRecentSearches,
-  exportUserDataJSON,
   getState,
-  resetAllLocalData,
   toggleBookmark,
-  updatePrefs,
 } from '../core/store';
 import { ASMAUL_HUSNA } from '../data/asmaulHusnaData';
 import { SIX_KALIMAS } from '../data/basicsData';
@@ -18,14 +13,13 @@ import { DUAS, HADITH_ITEMS } from '../data/duaHadithData';
 import { HISTORY_ERAS } from '../data/islamicHistoryData';
 import { JANAZAH_SECTIONS } from '../data/janazahData';
 import { NAMAZ_LESSONS, PURIFICATION_LESSONS } from '../data/namazData';
-import { clearQuranOfflineCache, getCachedSurahNumbers } from '../core/quranAdapter';
 import { getBiographiesByFilter } from '../core/biographiesService';
 import { searchCourseLessons } from '../core/courseService';
 import { searchBundledAyahs } from '../core/quranAyahSearch';
 import { quranAyahHref } from '../core/quranExtras';
 import { QURAN_META } from '../data/quranData';
 import { FAMOUS_AYAHS } from '../data/quranGuideData';
-import type { AsrMethod, CalcMethodId, Language, ThemeMode } from '../types';
+import type { Language } from '../types';
 
 export interface PWAInstallController {
   isInstallable: () => boolean;

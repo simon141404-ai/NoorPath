@@ -1,19 +1,12 @@
-import { BANGLADESH_CITIES, BRAND, TASBIH_PRESETS } from '../constants';
+import { BRAND } from '../constants';
 import { getActiveReciter, getAudioState, nextAyah, prevAyah, seekAudioRatio, setRepeatTimes, stopAudio, togglePlayPause, toggleRepeat } from '../core/audioPlayer';
-import {
-  calculatePrayerTimes,
-  calculateQiblaBearing,
-  getNextPrayer,
-  gregorianToHijri,
-  localizeNumber,
-  minutesOfDayInZone,
-} from '../core/calculations';
+import { localizeNumber } from '../core/calculations';
 import { getAuthState } from '../core/auth';
 import { getCmsConfig } from '../core/cmsStore';
 import { escapeHtml, t } from '../core/i18n';
 import { navigate } from '../core/router';
 import { isSafeUrl } from '../core/sanitize';
-import { getState, incrementTasbih, resetTasbih, updatePrefs } from '../core/store';
+import { getState, updatePrefs } from '../core/store';
 import { QURAN_META } from '../data/quranData';
 import type { AppPreferences, Language } from '../types';
 import { openAuthModal } from './authModal';
@@ -23,7 +16,6 @@ import { applyReaderScaleFromInput, choosePreset, isReaderPanelOpen, renderReade
 import { openJuzModal } from './juzModal';
 import { closeSearchModal, openSearchModal } from './searchModal';
 import { getTtsState, speak, stopTts, subscribeTts } from '../core/tts';
-import { showToast } from './toast';
 
 /** Re-runs the shell render without touching the router state. */
 function renderReaderPanelNow() {
@@ -36,7 +28,6 @@ function isActive(currentPath: string, prefix: string): boolean {
 }
 
 let sidebarOpen = false;
-let sidebarTimer: number | null = null;
 
 export function isSidebarOpen(): boolean {
   return sidebarOpen;
@@ -71,25 +62,6 @@ export function closeSidebarIfOpen() {
   }
 }
 
-function getLivePrayerContext(lang: Language) {
-  const state = getState();
-  const city = BANGLADESH_CITIES.find((c) => c.id === state.prefs.cityId) ?? BANGLADESH_CITIES[0];
-  const now = new Date();
-  const lat = state.prefs.customLat ?? city.lat;
-  const lng = state.prefs.customLng ?? city.lng;
-  const schedule = calculatePrayerTimes(
-    now,
-    lat,
-    lng,
-    city.timezoneOffsetHours,
-    state.prefs.calcMethod,
-    state.prefs.asrMethod,
-    lang,
-    state.prefs.prayerOffsets
-  );
-  const next = getNextPrayer(schedule, minutesOfDayInZone(now, city.timezoneOffsetHours));
-  return { city, schedule, next };
-}
 
 
 /** Text of the current page that is worth reading aloud (skips controls, nav and icons). */
@@ -154,7 +126,6 @@ export function renderHeader(currentPath: string, lang: Language): string {
   const navItems = cmsLayout.navItems;
   const brandLabel = lang === 'bn' ? cmsLayout.brandName || BRAND.nameBn : BRAND.nameEn;
   const safeLogo = cmsLayout.logoUrl && isSafeUrl(cmsLayout.logoUrl) ? cmsLayout.logoUrl : '';
-  const isDark = document.documentElement.classList.contains('dark');
 
   return `
     <header class="sticky top-0 z-40 h-16 w-full bg-[var(--np-surface)]/95 backdrop-blur-md border-b border-[var(--np-border)]">
@@ -222,31 +193,11 @@ export function renderHeader(currentPath: string, lang: Language): string {
   `;
 }
 
-/** Abbreviated compass label so the qibla badge fits beside the Hijri date. */
-function shortCardinal(deg: number, lang: Language): string {
-  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
-  const labelsBn = ['উ.', 'উ-পূ.', 'পূ.', 'দ-পূ.', 'দ.', 'দ-প.', 'প.', 'উ-প.'];
-  const labelsEn = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return lang === 'bn' ? labelsBn[idx] : labelsEn[idx];
-}
-
-/** Presets surfaced in the sidebar widget; the full list lives on /tasbih. */
-const SIDEBAR_DHIKR = TASBIH_PRESETS.slice(0, 3);
-
 export function renderSidebar(currentPath: string, lang: Language): string {
   const state = getState();
   const cmsLayout = getCmsConfig().layout;
   const vis = cmsLayout.sidebarToolsVisible;
-  const { city, schedule } = getLivePrayerContext(lang);
-  const now = new Date();
   const savedCount = state.bookmarks.length;
-  const tasbihPreset = TASBIH_PRESETS.find((p) => p.id === state.prefs.tasbihPresetId) ?? TASBIH_PRESETS[0];
-  const tasbihTarget = state.prefs.tasbihTarget || tasbihPreset.defaultTarget;
-  const tasbihCount = state.tasbihCounts[tasbihPreset.id] ?? 0;
-  const qiblaBearing = calculateQiblaBearing(
-    state.prefs.customLat ?? city.lat,
-    state.prefs.customLng ?? city.lng
-  );
 
   type ToolItem = { href: string; icon: string; label: string; subtitle?: string };
   // The eight core learning modules, always first and always labelled with what they teach.
@@ -295,7 +246,7 @@ export function renderSidebar(currentPath: string, lang: Language): string {
     <aside
       id="np-sidebar"
       aria-label="${t(lang, 'দৈনন্দিন ইবাদত টুলস', 'Daily worship tools')}"
-      class="fixed lg:sticky top-0 lg:top-16 left-0 z-50 lg:z-20 w-[260px] h-[100dvh] lg:h-[calc(100vh-4rem)] shrink-0 bg-[var(--np-surface)] border-r border-[var(--np-border)] flex flex-col justify-between overflow-y-auto transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}"
+      class="np-sidebar fixed lg:sticky top-0 lg:top-16 left-0 z-50 lg:z-20 w-[260px] h-[100dvh] lg:h-auto lg:max-h-[calc(100dvh-4rem)] shrink-0 bg-[var(--np-surface)] border-r border-[var(--np-border)] flex flex-col justify-between overflow-y-auto lg:self-start transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}"
     >
       <div class="p-3.5 lg:p-4 space-y-3.5 lg:space-y-5">
         <!-- Mobile Drawer Header -->
@@ -329,83 +280,6 @@ export function renderSidebar(currentPath: string, lang: Language): string {
           <span>${t(lang, 'সেটিংস', 'Settings')}</span>
           <span class="ml-auto opacity-70">${icons.chevronRight}</span>
         </a>
-
-        <!-- Top Widget: Quick Tasbih & Qibla -->
-        <div
-          id="np-sidebar-tasbih"
-          class="np-tasbih-card rounded-xl p-3.5 lg:p-4"
-        >
-          <div class="flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--t-muted)]">
-            <span>${t(lang, 'ডিজিটাল তাসবিহ ও কিবলা', 'Tasbih & Qibla')}</span>
-            <a href="/tasbih" data-sidebar-nav class="hover:underline font-semibold shrink-0 text-[var(--t-accent)]">${t(
-              lang,
-              'সব জিকির',
-              'All dhikr'
-            )} →</a>
-          </div>
-          <div class="mt-2 space-y-1" role="group" aria-label="${t(lang, 'জিকির নির্বাচন', 'Choose dhikr')}">
-            ${SIDEBAR_DHIKR.map((preset) => {
-              const active = preset.id === tasbihPreset.id;
-              const target = active ? tasbihTarget : preset.defaultTarget;
-              const count = state.tasbihCounts[preset.id] ?? 0;
-              return `<button
-                type="button"
-                data-tasbih-select="${preset.id}"
-                class="relative block w-full overflow-hidden rounded-md border px-2 py-1.5 text-left text-[11.5px] transition-colors ${
-                  active
-                    ? 'border-[var(--t-border)] bg-[var(--t-item-bg-active)] font-bold text-[var(--t-text)]'
-                    : 'border-transparent bg-[var(--t-item-bg)] text-[var(--t-text-secondary)] hover:border-[var(--t-border)]'
-                }"
-                aria-pressed="${active ? 'true' : 'false'}"
-              >
-                <span class="flex items-center justify-between gap-2">
-                  <span class="truncate">${escapeHtml(lang === 'bn' ? preset.bn : preset.en)}</span>
-                  <span class="shrink-0 tabular-nums text-[10px] text-[var(--t-muted)]">${localizeNumber(
-                    count,
-                    lang
-                  )}/${localizeNumber(target, lang)}</span>
-                </span>
-                <span class="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--t-border)]">
-                  <span class="block h-full bg-[var(--t-accent)] transition-[width] duration-200" style="width:${Math.min(
-                    100,
-                    Math.round((count / Math.max(1, target)) * 100)
-                  )}%"></span>
-                </span>
-              </button>`;
-            }).join('')}
-          </div>
-          <div class="mt-2.5 flex items-center gap-2">
-            <button
-              type="button"
-              data-tasbih-tap
-              class="flex-1 rounded-xl border border-[var(--t-counter-border)] bg-[var(--t-counter-bg)] hover:bg-[var(--t-item-bg)] active:scale-[0.99] transition-all py-2 text-center"
-              aria-label="${t(lang, 'জিকির গণনা বাড়ান', 'Increase dhikr count')}"
-            >
-              <span id="np-tasbih-count" class="np-tasbih-pop block text-2xl font-bold tabular-nums leading-tight text-[var(--t-accent)]">${localizeNumber(
-                tasbihCount,
-                lang
-              )}/${localizeNumber(tasbihTarget, lang)}</span>
-              <span class="block text-[10px] text-[var(--t-muted)]">${t(lang, 'ট্যাপ করুন', 'Tap to count')}</span>
-            </button>
-            <button
-              type="button"
-              data-tasbih-reset
-              class="h-[46px] w-[46px] shrink-0 rounded-xl border border-[var(--t-border)] bg-[var(--t-item-bg)] text-[var(--t-muted)] hover:bg-[var(--t-item-bg-active)] hover:text-[var(--t-accent)] transition-colors inline-flex items-center justify-center"
-              aria-label="${t(lang, 'গণনা রিসেট করুন', 'Reset count')}"
-              title="${t(lang, 'রিসেট', 'Reset')}"
-            >
-              ${icons.repeat}
-            </button>
-          </div>
-          <div class="mt-2.5 pt-2 border-t border-[var(--t-border)] flex items-center justify-between gap-2 text-[10.5px] text-[var(--t-muted)]">
-            <span id="sidebar-date-h" class="truncate">${escapeHtml(hijriLabel(now, lang))}</span>
-            <span class="shrink-0 rounded-full border border-[var(--t-border)] bg-[var(--t-item-bg)] px-2 py-0.5 font-semibold tabular-nums">
-              ${t(lang, 'কিবলা', 'Qibla')}: ${localizeNumber(Math.round(qiblaBearing), lang)}° ${escapeHtml(
-                shortCardinal(qiblaBearing, lang)
-              )}
-            </span>
-          </div>
-        </div>
 
         <!-- Listen + language controls (moved here from the header) -->
         <div class="grid grid-cols-2 gap-2">
@@ -518,26 +392,6 @@ export function renderSidebar(currentPath: string, lang: Language): string {
       </div>
     </aside>
   `;
-}
-
-function hijriLabel(date: Date, lang: Language): string {
-  const h = gregorianToHijri(date);
-  return lang === 'bn'
-    ? `${localizeNumber(h.day, lang)} ${h.monthNameBn} ${localizeNumber(h.year, lang)} হিজরি`
-    : `${h.day} ${h.monthNameEn} ${h.year} AH`;
-}
-
-export function startSidebarCountdown() {
-  if (sidebarTimer !== null) {
-    window.clearInterval(sidebarTimer);
-    sidebarTimer = null;
-  }
-  sidebarTimer = window.setInterval(() => {
-    const hEl = document.getElementById('sidebar-date-h');
-    if (!hEl) return;
-    const lang = getState().prefs.language;
-    hEl.textContent = hijriLabel(new Date(), lang);
-  }, 60000);
 }
 
 export function renderMobileBottomNav(currentPath: string, lang: Language): string {
@@ -708,34 +562,6 @@ export function bindShellActions(root: HTMLElement) {
       closeSidebarIfOpen();
       openSearchModal();
       return;
-    }
-
-    const tasbihWidget = target.closest('#np-sidebar-tasbih') as HTMLElement | null;
-    if (tasbihWidget) {
-      const lang = getState().prefs.language;
-      const prefs = getState().prefs;
-      const preset = TASBIH_PRESETS.find((p) => p.id === prefs.tasbihPresetId) ?? TASBIH_PRESETS[0];
-      const tasbihGoal = prefs.tasbihTarget || preset.defaultTarget;
-      const selectBtn = target.closest('[data-tasbih-select]') as HTMLElement | null;
-      if (selectBtn?.dataset.tasbihSelect) {
-        const picked = TASBIH_PRESETS.find((p) => p.id === selectBtn.dataset.tasbihSelect);
-        if (picked && picked.id !== preset.id) {
-          updatePrefs({ tasbihPresetId: picked.id, tasbihTarget: picked.defaultTarget });
-        }
-        return;
-      }
-      if (target.closest('[data-tasbih-tap]')) {
-        const next = incrementTasbih(preset.id, 1);
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          navigator.vibrate(next === tasbihGoal ? [40, 40, 60] : 15);
-        }
-        if (next === tasbihGoal) showToast(t(lang, 'লক্ষ্য পূর্ণ হয়েছে', 'Target complete'));
-        return;
-      }
-      if (target.closest('[data-tasbih-reset]')) {
-        resetTasbih(preset.id);
-        return;
-      }
     }
 
     if (target.closest('[data-action="listen-page"]')) {

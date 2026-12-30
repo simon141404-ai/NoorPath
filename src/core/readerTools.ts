@@ -108,7 +108,6 @@ export async function buildEpub(book: EpubBook): Promise<Blob> {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const id = `urn:uuid:${crypto.randomUUID()}`;
-  const slug = (book.title || 'noorpath').toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g, '-').replace(/^-|-$/g, '') || 'noorpath';
 
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   zip.file(

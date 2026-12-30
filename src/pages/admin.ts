@@ -1,9 +1,8 @@
 import { BANGLADESH_CITIES, CALC_METHODS } from '../constants';
-import { getAdminAuthState, isAdminSessionActive, logoutSingleAdmin } from '../core/auth';
+import { isAdminSessionActive, logoutSingleAdmin } from '../core/auth';
 import { localizeNumber, todayISO } from '../core/calculations';
 import {
   addCmsMedia,
-  CMS_STATUS_LABELS,
   deleteCmsMedia,
   deleteCmsPost,
   deleteTafsirOverride,
@@ -18,11 +17,8 @@ import {
   updateCmsSeo,
   updateCmsSettings,
   updateDailyCards,
-  type CmsContentType,
-  type CmsPostCategory,
   type CmsPostStatus,
 } from '../core/cmsStore';
-import { getAllCategories } from '../core/encyclopediaService';
 import { escapeHtml, t } from '../core/i18n';
 import { isSafeUrl, sanitizeRichHtml } from '../core/sanitize';
 import { getState, updatePrefs } from '../core/store';
@@ -38,7 +34,6 @@ import { copyToClipboard, showToast } from '../components/toast';
 import { navigate } from '../core/router';
 import type { CalcMethodId, Language } from '../types';
 
-let loginError = '';
 let tfSurah = 1;
 let tfAyah = 1;
 let tfEdition = TAFSIR_SOURCES[0].id;
@@ -70,9 +65,6 @@ export function renderAdminPage(lang: Language): { html: string; mount: (el: HTM
 
   const cms = getCmsConfig();
   const appState = getState();
-  const categories = getAllCategories();
-  const publishedCount = cms.posts.filter((p) => p.status === 'published').length;
-  const draftCount = cms.posts.filter((p) => p.status === 'draft').length;
 
   const navGroups: Array<{ group: string; items: Array<{ id: AdminSection; label: string; count?: number }> }> = [
     {

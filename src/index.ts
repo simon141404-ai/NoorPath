@@ -6,7 +6,6 @@ import {
   renderHeader,
   renderMobileBottomNav,
   renderSidebar,
-  startSidebarCountdown,
 } from './components/layout';
 import { subscribeAudio } from './core/audioPlayer';
 import { setFocusMode } from './components/readerChrome';
@@ -188,7 +187,6 @@ function renderApp() {
     root.innerHTML = `<div id="np-main" class="min-h-screen bg-[var(--np-bg)] text-[var(--np-text)]">${page.html}</div>`;
     if (!shellBound) {
       bindShellActions(root);
-      startSidebarCountdown();
       shellBound = true;
     }
     const mainEl = root.querySelector('#np-main') as HTMLElement | null;
@@ -223,7 +221,6 @@ function renderApp() {
 
   if (!shellBound) {
     bindShellActions(root);
-    startSidebarCountdown();
     shellBound = true;
   }
 

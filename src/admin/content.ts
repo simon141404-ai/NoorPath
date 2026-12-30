@@ -19,7 +19,6 @@ import { adminIcon, sectionIcon } from './icons';
 import {
   areaCls,
   bnNum,
-  btnDanger,
   btnGhost,
   btnPrimary,
   emptyState,
