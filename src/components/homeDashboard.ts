@@ -3,7 +3,7 @@ import { calculatePrayerTimes, localizeNumber } from '../core/calculations';
 
 type PrayerSchedule = ReturnType<typeof calculatePrayerTimes>;
 import { escapeHtml, t } from '../core/i18n';
-import { getState } from '../core/store';
+import { getState, updatePrefs } from '../core/store';
 import { getBundledSurah } from '../data/quranData';
 import type { Language } from '../types';
 import { icons } from './icons';
@@ -199,7 +199,7 @@ export function renderHomeDashboard(lang: Language): string {
             <div>
               <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">${t(lang, 'এখন সময়', 'Current time')}</p>
               <p id="np-clock" class="mt-1 font-extrabold tabular-nums leading-none text-[clamp(1.9rem,6vw,2.6rem)]">--:--:--</p>
-              <p class="mt-1.5 text-xs font-medium text-white/80">${escapeHtml(cityName)} · <span id="np-weather-temp">--°</span> · <span id="np-weather-desc">${t(lang, 'আবহাওয়া লোড হচ্ছে…', 'Loading weather…')}</span></p>
+              <p class="mt-1.5 text-xs font-medium text-white/80"><span id="np-city-name">${escapeHtml(cityName)}</span> · <span id="np-weather-temp">--°</span> · <span id="np-weather-desc">${t(lang, 'আবহাওয়া লোড হচ্ছে…', 'Loading weather…')}</span></p>
             </div>
             <div class="shrink-0 rounded-xl bg-white/15 px-3 py-2 text-center backdrop-blur-sm">
               <p class="text-[10px] font-semibold uppercase tracking-wide text-white/70">${t(lang, 'পরবর্তী', 'Next')}</p>
@@ -223,8 +223,8 @@ export function renderHomeDashboard(lang: Language): string {
             <circle id="np-sun-dot" cx="30" cy="85" r="7.5" fill="#FFD666" stroke="#FFF4D1" stroke-width="1.5" />
             <text x="30" y="108" text-anchor="middle" class="np-sun-label" fill="rgba(255,255,255,0.85)" font-size="10">${t(lang, 'সূর্যোদয়', 'Sunrise')}</text>
             <text x="290" y="108" text-anchor="middle" class="np-sun-label" fill="rgba(255,255,255,0.85)" font-size="10">${t(lang, 'সূর্যাস্ত', 'Sunset')}</text>
-            <text x="30" y="99" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5">${escapeHtml(schedule.sunrise)}</text>
-            <text x="290" y="99" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5">${escapeHtml(schedule.maghrib)}</text>
+            <text x="30" y="99" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5" id="np-sunrise-time">${escapeHtml(schedule.sunrise)}</text>
+            <text x="290" y="99" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8.5" id="np-sunset-time">${escapeHtml(schedule.maghrib)}</text>
           </svg>
         </div>
       </article>
@@ -235,6 +235,14 @@ export function renderHomeDashboard(lang: Language): string {
           <h2 class="text-sm font-bold text-[var(--np-text)]">${t(lang, 'আজকের নামাজের সময়সূচি', "Today's prayer times")}</h2>
           <a href="/prayer-times" class="text-[11px] font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'বিস্তারিত', 'Details')}</a>
         </div>
+        <div class="mt-2.5 flex items-center gap-2">
+          <label for="np-city-select" class="text-[11px] font-medium text-[var(--np-text-muted)] whitespace-nowrap">${t(lang, 'জেলা / শহর:', 'District / City:')}</label>
+          <select id="np-city-select" aria-label="${t(lang, 'জেলা বা শহর নির্বাচন করুন', 'Choose district or city')}" class="min-h-[34px] flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--np-surface-soft)] border border-[var(--np-border-strong)] text-xs font-semibold text-[var(--np-text)] focus:border-[var(--np-primary)] transition-colors">
+            ${BANGLADESH_CITIES.map(
+              (c) => `<option value="${c.id}" ${c.id === city.id ? 'selected' : ''}>${lang === 'bn' ? c.nameBn : c.nameEn}</option>`
+            ).join('')}
+          </select>
+        </div>
         <ul id="np-prayer-list" class="mt-3 divide-y divide-[var(--np-border)] text-sm">
           ${PRAYER_ROWS.map((row) => {
             const mins = schedule[`${row.id}Minutes` as keyof PrayerSchedule] as number;
@@ -242,11 +250,12 @@ export function renderHomeDashboard(lang: Language): string {
               <span class="font-medium text-[var(--np-text)]">${t(lang, row.bn, row.en)}</span>
               <span class="flex items-center gap-2">
                 <span data-prayer-badge class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
-                <span class="tabular-nums font-semibold text-[var(--np-text-secondary)]">${escapeHtml(schedule[row.id])}</span>
+                <span class="tabular-nums font-semibold text-[var(--np-text-secondary)]" data-prayer-time>${escapeHtml(schedule[row.id])}</span>
               </span>
             </li>`;
           }).join('')}
         </ul>
+        <p class="mt-auto pt-3 text-[11px] text-[var(--np-text-muted)]">${t(lang, 'স্থানীয় মসজিদের সময়সূচির সাথে মিলিয়ে নিন', 'Verify with your local mosque timetable')}</p>
       </article>
 
       <!-- 3. Ayah of the day -->
@@ -334,6 +343,7 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
   const nextLineEl = root.querySelector('#np-next-line') as HTMLElement | null;
   const weatherTempEl = root.querySelector('#np-weather-temp') as HTMLElement | null;
   const weatherDescEl = root.querySelector('#np-weather-desc') as HTMLElement | null;
+  const citySelect = root.querySelector('#np-city-select') as HTMLSelectElement | null;
 
   const paintClockAndSun = () => {
     if (disposed) return;
@@ -405,10 +415,11 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
   timers.push(window.setInterval(paintClockAndSun, 1000));
 
   // ---- Weather (Open-Meteo, no API key) ----
-  const prefs = getState().prefs;
-  const city = BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
-  const lat = prefs.customLat ?? city.lat;
-  const lng = prefs.customLng ?? city.lng;
+  const activeCity = () => {
+    const prefs = getState().prefs;
+    const city = BANGLADESH_CITIES.find((c) => c.id === prefs.cityId) ?? BANGLADESH_CITIES[0];
+    return { city, lat: prefs.customLat ?? city.lat, lng: prefs.customLng ?? city.lng };
+  };
   const weatherCodes: Record<number, { bn: string; en: string }> = {
     0: { bn: 'পরিষ্কার আকাশ', en: 'Clear sky' },
     1: { bn: 'প্রায় পরিষ্কার', en: 'Mostly clear' },
@@ -431,6 +442,7 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
   };
 
   const loadWeather = async () => {
+    const { lat, lng } = activeCity();
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
@@ -466,18 +478,21 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
   let currentVerse: DailyAyah | null = null;
 
   if (verses.length > 0) {
-    const stored = Number(localStorage.getItem(AYAH_INDEX_KEY) ?? '-1');
-    let index = Math.floor(Math.random() * verses.length);
-    if (verses.length > 1 && index === stored) index = (index + 1) % verses.length;
-    try {
-      localStorage.setItem(AYAH_INDEX_KEY, String(index));
-    } catch {
-      // ignore
+    const today = isoDate(new Date());
+    const stored = readJson<{ date?: string; index?: number }>(AYAH_INDEX_KEY, {});
+    let index = stored.date === today && Number.isInteger(stored.index) ? (stored.index as number) : -1;
+    if (index < 0 || index >= verses.length) {
+      index = Math.floor(Math.random() * verses.length);
+      if (verses.length > 1 && index === stored.index) index = (index + 1) % verses.length;
+      writeJson(AYAH_INDEX_KEY, { date: today, index });
     }
     currentVerse = verses[index];
     if (arabicEl) arabicEl.textContent = currentVerse.arabic;
     if (bnEl) bnEl.textContent = lang === 'bn' ? currentVerse.bn : currentVerse.en;
-    if (refEl) refEl.textContent = `${currentVerse.surahNameBn} · ${localizeNumber(currentVerse.ayah, lang)}`;
+    if (refEl) {
+      const surahName = lang === 'bn' ? currentVerse.surahNameBn : currentVerse.surahNameEn;
+      refEl.textContent = `${surahName} · ${localizeNumber(currentVerse.ayah, lang)}`;
+    }
     if (linkEl) linkEl.setAttribute('href', `/quran/${currentVerse.surah}#ayah-${currentVerse.ayah}`);
   }
 
@@ -555,6 +570,23 @@ export function mountHomeDashboard(root: HTMLElement, lang: Language): () => voi
     };
     resetBtn.addEventListener('click', onReset);
     cleanups.push(() => resetBtn.removeEventListener('click', onReset));
+  }
+
+  // ---- District / city selector ----
+  // updatePrefs() re-renders the app, so prayer times, weather and the hero panel all
+  // pick up the new city in one pass instead of being patched in place.
+  if (citySelect) {
+    const onCityChange = () => {
+      const picked = BANGLADESH_CITIES.find((c) => c.id === citySelect.value);
+      updatePrefs({ cityId: citySelect.value, customLat: undefined, customLng: undefined });
+      showToast(
+        lang === 'bn'
+          ? `নামাজের সময়সূচি ও আবহাওয়া ${picked?.nameBn ?? ''}-এর জন্য হালনাগাদ হয়েছে`
+          : `Prayer times and weather updated for ${picked?.nameEn ?? 'the selected city'}`
+      );
+    };
+    citySelect.addEventListener('change', onCityChange);
+    cleanups.push(() => citySelect.removeEventListener('change', onCityChange));
   }
 
   return () => {

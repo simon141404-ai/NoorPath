@@ -1,4 +1,4 @@
-import { APP_IMAGES, BANGLADESH_CITIES, CALC_METHODS } from '../constants';
+import { APP_IMAGES, BANGLADESH_CITIES } from '../constants';
 import {
   calculatePrayerTimes,
   formatDuration,
@@ -8,7 +8,7 @@ import {
 } from '../core/calculations';
 import { COURSE_MODULES, getCourseLesson, getOverallCourseProgress } from '../core/courseService';
 import { CMS_POST_CATEGORIES, getCmsConfig, type CmsPostCategory } from '../core/cmsStore';
-import { escapeHtml, PRAYER_LABELS, t } from '../core/i18n';
+import { escapeHtml, t } from '../core/i18n';
 import { isSafeUrl } from '../core/sanitize';
 import {
   countWorshipProgress,
@@ -17,7 +17,6 @@ import {
   isBookmarked,
   toggleBookmark,
   toggleWorshipItem,
-  updatePrefs,
 } from '../core/store';
 import { getOverallQuizStats } from '../data/course/courseQuizzes';
 import { ALL_BIOGRAPHIES } from '../core/biographiesService';
@@ -25,7 +24,6 @@ import { getAllArticles } from '../core/encyclopediaService';
 import { DAILY_HADITH, DUAS } from '../data/duaHadithData';
 import { HISTORY_ERAS } from '../data/islamicHistoryData';
 import { getBanglaDate } from '../data/islamicCalendarData';
-import { DAILY_VERSE } from '../data/quranData';
 import { openArticleReader } from '../components/articleReaderModal';
 import { mountHomeDashboard, renderHomeDashboard } from '../components/homeDashboard';
 import { icons, starDivider } from '../components/icons';
@@ -74,7 +72,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
 
   const cms = getCmsConfig();
   const cmsLayout = cms.layout;
-  const verseCard = cms.dailyCards.verse;
   const hadithCard = cms.dailyCards.hadith;
   const duaCard = cms.dailyCards.dua;
   const publishedPosts = cms.posts.filter((p) => p.status === 'published');
@@ -98,7 +95,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     return { iso, dayLabel, completed: p.completed, total: p.total, percent: p.percent, isToday: i === 6 };
   });
 
-  const verseSaved = isBookmarked('ayah', `${DAILY_VERSE.surahNumber}:6`);
   const hadithSaved = isBookmarked('hadith', DAILY_HADITH.id);
   const duaSaved = isBookmarked('dua', fallbackDua.id);
   const isRamadan = hijri.month === 9;
@@ -109,15 +105,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
     month: 'long',
     year: 'numeric',
   });
-
-  const prayerRows: Array<{ id: keyof typeof PRAYER_LABELS; time: string; isNext: boolean }> = [
-    { id: 'fajr', time: schedule.fajr, isNext: next.id === 'fajr' },
-    { id: 'sunrise', time: schedule.sunrise, isNext: false },
-    { id: 'dhuhr', time: schedule.dhuhr, isNext: next.id === 'dhuhr' },
-    { id: 'asr', time: schedule.asr, isNext: next.id === 'asr' },
-    { id: 'maghrib', time: schedule.maghrib, isNext: next.id === 'maghrib' },
-    { id: 'isha', time: schedule.isha, isNext: next.id === 'isha' },
-  ];
 
   // Requested 8 primary Quick Access cards with distinct icons
   const quickAccessTools = [
@@ -219,53 +206,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
 
       ${renderHomeDashboard(lang)}
 
-      <!-- 2. Prayer Times Bar (6 Cards + District/City Selector Dropdown) -->
-      <section aria-labelledby="today-prayers-heading">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
-          <div>
-            <h2 id="today-prayers-heading" class="text-xl font-bold text-[var(--np-text)]">
-              ${t(lang, 'আজকের নামাজের সময়সূচি', 'Today’s Prayer Times')}
-            </h2>
-            <p class="text-xs text-[var(--np-text-muted)] mt-0.5">
-              ${t(lang, CALC_METHODS[state.prefs.calcMethod].nameBn, CALC_METHODS[state.prefs.calcMethod].nameEn)} · ${t(lang, 'স্থানীয় মসজিদের সময়ের সাথে মিলিয়ে নিন', 'Verify with local mosque timetable')}
-            </p>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <label for="home-city-select" class="text-xs font-medium text-[var(--np-text-muted)] whitespace-nowrap">
-              ${t(lang, 'জেলা / শহর:', 'District / City:')}
-            </label>
-            <select
-              id="home-city-select"
-              data-action="select-city"
-              class="min-h-[38px] px-3 py-1.5 rounded-lg bg-[var(--np-surface)] border border-[var(--np-border-strong)] text-sm font-medium text-[var(--np-text)] focus:border-[var(--np-primary)] transition-colors"
-            >
-              ${BANGLADESH_CITIES.map(
-                (c) => `<option value="${c.id}" ${c.id === city.id ? 'selected' : ''}>${lang === 'bn' ? c.nameBn : c.nameEn}</option>`
-              ).join('')}
-            </select>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          ${prayerRows
-            .map(
-              (row) => `
-              <div class="np-card-lift rounded-xl p-4 transition-all ${row.isNext ? 'np-prayer-next bg-[var(--np-primary)] text-[var(--np-primary-text)] border border-[var(--np-primary)]' : 'np-surface text-[var(--np-text)] hover:border-[var(--np-primary)]/60'}">
-                <div class="flex items-center justify-between gap-1.5">
-                  <span class="text-xs ${row.isNext ? 'opacity-90 font-medium' : 'text-[var(--np-text-muted)]'}">
-                    ${lang === 'bn' ? PRAYER_LABELS[row.id].bn : PRAYER_LABELS[row.id].en}${row.isNext ? ` · ${t(lang, 'পরবর্তী', 'Next')}` : ''}
-                  </span>
-                  <span class="${row.isNext ? 'opacity-85' : row.id === 'fajr' || row.id === 'sunrise' ? 'text-[var(--np-gold)]' : row.id === 'maghrib' || row.id === 'isha' ? 'text-[var(--np-primary)]' : 'text-[var(--np-gold)]'}">
-                    ${row.id === 'maghrib' || row.id === 'isha' ? icons.moon : icons.sun}
-                  </span>
-                </div>
-                <div class="mt-1.5 text-lg font-bold tabular-nums">${row.time}</div>
-              </div>
-            `
-            )
-            .join('')}
-        </div>
-      </section>
-
       ${
         isRamadan
           ? `
@@ -283,53 +223,8 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           : ''
       }
 
-      <!-- 3. Daily Verse, Hadith & Dua Cards (RTL Arabic + Transliteration + Translation + Bookmark + Copy Toast) -->
-      <section aria-label="${t(lang, 'আজকের আয়াত, হাদিস ও দোয়া', 'Daily Verse, Hadith & Dua')}" class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        <!-- Daily Quran Verse Highlight -->
-        <article class="np-surface np-subtle-lattice np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="text-xs text-[var(--np-text-muted)]">
-              <span class="font-semibold text-[var(--np-gold)]">${t(lang, 'আজকের কুরআনের আয়াত', 'Daily Quran Verse')}</span>
-              <span aria-hidden="true"> · </span>
-              <span>${escapeHtml(lang === 'bn' ? verseCard.reference : DAILY_VERSE.ayahLabelEn)}</span>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                data-copy-card="daily-verse"
-                class="min-h-[34px] inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--np-border)] text-[var(--np-text-secondary)] hover:border-[var(--np-primary)] hover:text-[var(--np-text)] transition-colors whitespace-nowrap"
-                aria-label="${t(lang, 'আয়াত কপি করুন', 'Copy verse')}"
-              >
-                ${icons.copy}
-                <span>${t(lang, 'কপি', 'Copy')}</span>
-              </button>
-              <button
-                type="button"
-                data-home-bookmark="daily-verse"
-                class="min-h-[34px] inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--np-border)] hover:border-[var(--np-primary)] transition-colors whitespace-nowrap ${verseSaved ? 'text-[var(--np-primary)] bg-[var(--np-primary-soft)] border-[var(--np-primary)]/40' : 'text-[var(--np-text-secondary)]'}"
-                aria-label="${t(lang, 'আয়াত সংরক্ষণ করুন', 'Bookmark verse')}"
-              >
-                ${icons.bookmark(verseSaved)}
-                <span>${verseSaved ? t(lang, 'সংরক্ষিত', 'Saved') : t(lang, 'সংরক্ষণ করুন', 'Save')}</span>
-              </button>
-            </div>
-          </div>
-          <p class="font-arabic np-arabic-gold text-2xl sm:text-[30px] text-[var(--np-text)] text-center my-5 leading-[2]" dir="rtl" lang="ar">
-            ${escapeHtml(verseCard.arabic)}
-          </p>
-          <div class="max-w-2xl mx-auto text-center space-y-1.5">
-            <p class="text-sm text-[var(--np-text-muted)]">${escapeHtml(verseCard.transliteration)}</p>
-            <p class="text-lg font-medium text-[var(--np-text)]">
-              “${escapeHtml(lang === 'bn' ? verseCard.translation : DAILY_VERSE.translationEn)}”
-            </p>
-          </div>
-          <div class="mt-5 text-center">
-            <a href="/quran/${DAILY_VERSE.surahNumber}" class="inline-flex items-center gap-1 text-sm font-medium text-[var(--np-primary)] hover:underline">
-              ${t(lang, 'সূরাটি পড়ুন', 'Read this Surah')} ${icons.chevronRight}
-            </a>
-          </div>
-        </article>
-
+      <!-- Daily Hadith & Dua cards -->
+      <section aria-label="${t(lang, 'আজকের হাদিস ও দোয়া', 'Daily Hadith & Dua')}" class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         <!-- Daily Hadith -->
           <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
             <div>
@@ -376,7 +271,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
             </div>
           </article>
 
-          <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 lg:col-span-2">
+          <article class="np-surface np-card-lift rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div class="text-xs text-[var(--np-text-muted)] min-w-0 leading-relaxed">
@@ -731,22 +626,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
 
       const disposeDashboard = mountHomeDashboard(el, getState().prefs.language);
 
-      const citySelect = el.querySelector('#home-city-select') as HTMLSelectElement | null;
-      const onCityChange = () => {
-        if (!citySelect) return;
-        updatePrefs({ cityId: citySelect.value, customLat: undefined, customLng: undefined });
-        const picked = BANGLADESH_CITIES.find((c) => c.id === citySelect.value);
-        if (picked) {
-          const curLang = getState().prefs.language;
-          showToast(
-            curLang === 'bn'
-              ? `নামাজের সময়সূচি ${picked.nameBn}-এর জন্য হালনাগাদ হয়েছে`
-              : `Prayer times updated for ${picked.nameEn}`
-          );
-        }
-      };
-      citySelect?.addEventListener('change', onCityChange);
-
       const onChange = (e: Event) => {
         const input = e.target as HTMLInputElement | null;
         if (input && input.matches('input[type="checkbox"][data-worship]')) {
@@ -778,17 +657,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
         const bmBtn = target.closest('[data-home-bookmark]') as HTMLElement | null;
         if (bmBtn) {
           const which = bmBtn.dataset.homeBookmark;
-          if (which === 'daily-verse') {
-            const added = toggleBookmark({
-              type: 'ayah',
-              key: `${DAILY_VERSE.surahNumber}:6`,
-              titleBn: verseCard.reference,
-              titleEn: DAILY_VERSE.ayahLabelEn,
-              subtitle: verseCard.translation,
-              route: `/quran/${DAILY_VERSE.surahNumber}`,
-            });
-            showToast(added ? t(curLang, 'আয়াত সংরক্ষিত হয়েছে', 'Verse saved to bookmarks') : t(curLang, 'বুকমার্ক থেকে সরানো হয়েছে', 'Removed from bookmarks'));
-          } else if (which === 'daily-hadith') {
+          if (which === 'daily-hadith') {
             const added = toggleBookmark({
               type: 'hadith',
               key: DAILY_HADITH.id,
@@ -815,10 +684,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
         const copyBtn = target.closest('[data-copy-card]') as HTMLElement | null;
         if (copyBtn) {
           const which = copyBtn.dataset.copyCard;
-          if (which === 'daily-verse') {
-            const payload = `${verseCard.arabic}\n${verseCard.transliteration}\n“${verseCard.translation}”\n— ${verseCard.reference}`;
-            void copyToClipboard(payload, t(curLang, 'আয়াত কপি হয়েছে', 'Verse copied to clipboard'), t(curLang, 'কপি করা যায়নি', 'Could not copy'));
-          } else if (which === 'daily-hadith') {
+          if (which === 'daily-hadith') {
             const payload = `${hadithCard.arabic}\n${hadithCard.transliteration}\n“${hadithCard.translation}”\n— ${hadithCard.reference}`;
             void copyToClipboard(payload, t(curLang, 'হাদিস কপি হয়েছে', 'Hadith copied to clipboard'), t(curLang, 'কপি করা যায়নি', 'Could not copy'));
           } else if (which === 'daily-dua') {
@@ -832,7 +698,6 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
       return () => {
         disposeDashboard();
         clearInterval(timer);
-        citySelect?.removeEventListener('change', onCityChange);
         el.removeEventListener('change', onChange);
         el.removeEventListener('click', onClick);
       };
