@@ -1,4 +1,5 @@
-import { localizeNumber } from '../core/calculations';
+import { BANGLADESH_CITIES } from '../constants';
+import { calculatePrayerTimes, cityNow, getNextPrayer, localizeNumber } from '../core/calculations';
 import { escapeHtml, t } from '../core/i18n';
 import { getState } from '../core/store';
 import type { Language } from '../types';
@@ -7,14 +8,19 @@ import { showToast } from '../components/toast';
 import { DHAKA_MOSQUE_SEED } from '../data/mosqueSeed';
 import { fetchMosques, haversineKm, MosqueAbortError, type Mosque } from '../core/mosqueApi';
 import { createMosqueMap, type MosqueMap } from '../components/mosqueMap';
+import { openMosqueDetail } from '../components/mosqueDetail';
+import { formatSlot, getJummah, subscribeJummah, type JummahEntry } from '../core/jummahStore';
 
 export type { Mosque };
 
 const DHAKA: [number, number] = [90.4074, 23.7104];
 const SEED_MERGE_KM = 0.12;
-const MAX_MAP_PINS = 80;
+const MAX_MAP_PINS = 120;
+const AUTO_RELOAD_KM = 0.4;
 
-type MosqueRow = Mosque & { source: 'osm' | 'seed' };
+
+
+type MosqueRow = Mosque & { source: 'osm' | 'seed'; jummahTimes?: JummahEntry };
 
 const GENERIC_NAMES = new Set(['মসজিদ', 'mosque', 'masjid', 'jame mosque', 'jame masjid']);
 
@@ -27,7 +33,7 @@ function formatKm(km: number, lang: Language): string {
   return `${localizeNumber(value, lang)} ${t(lang, 'কি.মি.', 'km')}`;
 }
 
-function directionsUrl(mosque: Mosque): string {
+function directionsUrl(mosque: { lat: number; lng: number }): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}`;
 }
 
@@ -44,16 +50,41 @@ function seedRows(origin: [number, number], lang: Language): MosqueRow[] {
   }));
 }
 
+const TIME_ROWS: Array<{ id: 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'; bn: string; en: string }> = [
+  { id: 'fajr', bn: 'ফজর', en: 'Fajr' },
+  { id: 'sunrise', bn: 'সূর্যোদয়', en: 'Sunrise' },
+  { id: 'dhuhr', bn: 'যোহর', en: 'Dhuhr' },
+  { id: 'asr', bn: 'আসর', en: 'Asr' },
+  { id: 'maghrib', bn: 'মাগরিব', en: 'Maghrib' },
+  { id: 'isha', bn: 'এশা', en: 'Isha' },
+];
+
+function minutesInZone(now: Date, tz: number): number {
+  const local = cityNow(now, tz);
+  return local.getHours() * 60 + local.getMinutes() + local.getSeconds() / 60;
+}
+
 export function renderMosquesPage(lang: Language): { html: string; mount: (el: HTMLElement) => () => void } {
   const html = `
     <div class="np-mosques">
       <aside class="np-mosques__panel">
         <div class="px-5 pt-5 pb-3">
-          <h1 class="text-[26px] sm:text-[30px] font-bold leading-tight text-[var(--np-text)]">${t(lang, 'মসজিদসমূহ', 'Mosques')}</h1>
-          <p id="np-mosque-count" class="mt-1 text-[13px] text-[var(--np-text-secondary)]">${t(lang, 'ঢাকার কাছে মসজিদ খোঁজা হচ্ছে…', 'Looking for mosques near Dhaka…')}</p>
+          <h1 class="text-[26px] sm:text-[30px] font-bold leading-tight text-[var(--np-text)]">${t(lang, 'নিকটস্থ মসজিদ', 'Nearby mosques')}</h1>
+          <p id="np-mosque-count" class="mt-1 text-[13px] text-[var(--np-text-secondary)]">${t(lang, 'আপনার আশপাশের মসজিদ খোঁজা হচ্ছে…', 'Looking for mosques around you…')}</p>
         </div>
 
         <div class="px-5">
+          <div class="rounded-xl border border-[var(--np-border)] bg-[var(--np-surface-soft)] p-3">
+            <div class="flex items-center justify-between gap-2">
+              <p class="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--np-text-secondary)]">${icons.clock}<span>${t(lang, 'আজকের নামাজের সময়', "Today's prayer times")}</span></p>
+              <button type="button" id="np-mosque-refresh-times" class="text-[10.5px] font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'লোকেশন আপডেট', 'Update location')}</button>
+            </div>
+            <div id="np-mosque-times" class="mt-2 grid grid-cols-3 gap-1.5 text-center"></div>
+            <p id="np-mosque-next" class="mt-2 text-[11px] font-semibold text-[var(--np-primary)]"></p>
+          </div>
+        </div>
+
+        <div class="px-5 pt-3">
           <label class="flex items-center gap-2 h-11 rounded-xl border border-[var(--np-border)] bg-[var(--np-surface)] px-3">
             <span class="text-[var(--np-text-muted)] shrink-0">${icons.search}</span>
             <span class="sr-only">${t(lang, 'মসজিদ খুঁজুন', 'Search mosques')}</span>
@@ -69,7 +100,7 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
 
         <div class="px-5 pt-3 flex flex-wrap gap-2" role="group" aria-label="${t(lang, 'ফিল্টার', 'Filters')}">
           <button type="button" data-mosque-filter="all" class="np-mosque-chip np-mosque-chip--active">
-            ${icons.mosque}<span>${t(lang, 'সব', 'All')}</span>
+            ${icons.mosque}<span>${t(lang, 'সব মসজিদ', 'All')}</span>
           </button>
           <button type="button" data-mosque-filter="jummah" class="np-mosque-chip">
             ${icons.clock}<span>${t(lang, 'জুমার সময় আছে', "Has Jumu'ah time")}</span>
@@ -77,6 +108,12 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
           <button type="button" data-mosque-filter="phone" class="np-mosque-chip">
             ${icons.phone}<span>${t(lang, 'ফোন আছে', 'Has phone')}</span>
           </button>
+        </div>
+
+        <div class="px-5 pt-2 flex items-center gap-2 text-[11px] text-[var(--np-text-muted)]">
+          <span class="font-semibold">${t(lang, 'সার্চ রেডিয়াস', 'Radius')}</span>
+          <button type="button" data-mosque-radius="5" class="np-mosque-radius np-mosque-radius--active">${t(lang, '৫ কি.মি.', '5 km')}</button>
+          <button type="button" data-mosque-radius="10" class="np-mosque-radius">${t(lang, '১০ কি.মি.', '10 km')}</button>
         </div>
 
         <p id="np-mosque-status" class="hidden px-5 pt-2 text-[11px] leading-snug text-[var(--np-text-muted)]"></p>
@@ -113,11 +150,20 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       let map: MosqueMap | null = null;
       let liveMosques: Mosque[] = [];
       let rows: MosqueRow[] = [];
-      let origin: [number, number] = [...DHAKA] as [number, number];
+      const prefsCity =
+        BANGLADESH_CITIES.find((c) => c.id === getState().prefs.cityId) ?? BANGLADESH_CITIES[0];
+      let origin: [number, number] = [prefsCity.lng, prefsCity.lat] as [number, number];
+      let originLabel = lang === 'bn' ? prefsCity.nameBn : prefsCity.nameEn;
+      // A fixed city keeps its own clock; only a real geolocation switches to the device zone.
+      let originTz = prefsCity.timezoneOffsetHours;
+      let geolocated = false;
       let activeFilter: 'all' | 'jummah' | 'phone' = 'all';
       let searchTerm = '';
+      let radiusKm = 5;
       let selectedId: string | null = null;
       let abort: AbortController | null = null;
+      let closeDetail: (() => void) | null = null;
+      let moveTimer = 0;
 
       const listEl = el.querySelector('#np-mosque-list') as HTMLElement | null;
       const countEl = el.querySelector('#np-mosque-count') as HTMLElement | null;
@@ -125,11 +171,45 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       const retryEl = el.querySelector('#np-mosque-retry') as HTMLButtonElement | null;
       const mapEl = el.querySelector('#np-mosque-map') as HTMLElement | null;
       const statusEl = el.querySelector('#np-mosque-status') as HTMLElement | null;
+      const timesEl = el.querySelector('#np-mosque-times') as HTMLElement | null;
+      const nextEl = el.querySelector('#np-mosque-next') as HTMLElement | null;
 
       const setStatus = (message: string | null) => {
         if (!statusEl) return;
         statusEl.textContent = message ?? '';
         statusEl.classList.toggle('hidden', !message);
+      };
+
+      /** Prayer times for the active origin, in the visitor's own timezone. */
+      const paintTimes = () => {
+        if (!timesEl) return;
+        const prefs = getState().prefs;
+        const tz = originTz;
+        const now = new Date();
+        const schedule = calculatePrayerTimes(
+          cityNow(now, tz),
+          origin[1],
+          origin[0],
+          tz,
+          prefs.calcMethod,
+          prefs.asrMethod,
+          lang,
+          prefs.prayerOffsets
+        );
+        timesEl.innerHTML = TIME_ROWS.map(
+          (row) => `<div class="rounded-lg bg-[var(--np-surface)] px-1.5 py-1.5">
+            <p class="text-[10px] font-semibold text-[var(--np-text-muted)]">${t(lang, row.bn, row.en)}</p>
+            <p class="text-[11.5px] font-bold tabular-nums text-[var(--np-text)]">${escapeHtml(schedule[row.id])}</p>
+          </div>`
+        ).join('');
+        if (nextEl) {
+          const next = getNextPrayer(schedule, minutesInZone(now, tz));
+          nextEl.textContent = t(
+            lang,
+            `পরবর্তী ওয়াক্ত: ${next.nameBn} · ${next.time}`,
+            `Next waqt: ${next.nameEn} · ${next.time}`
+          );
+        }
       };
 
       const rebuildRows = () => {
@@ -146,17 +226,37 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
           );
           if (!duplicate) merged.push({ ...mosque, source: 'osm' });
         }
-        rows = merged.sort((a, b) => a.distanceKm - b.distanceKm);
+        rows = merged
+          .map((row) => ({ ...row, jummahTimes: getJummah(row.id) }))
+          .sort((a, b) => a.distanceKm - b.distanceKm);
       };
 
       const visibleRows = () => {
         const term = searchTerm.trim().toLowerCase();
         return rows.filter((row) => {
-          if (activeFilter === 'jummah' && !row.jummah) return false;
+          if (activeFilter === 'jummah' && !row.jummahTimes?.slots.length) return false;
           if (activeFilter === 'phone' && !row.phone) return false;
           if (!term) return true;
           return `${row.name} ${row.address}`.toLowerCase().includes(term);
         });
+      };
+
+      const jummahBlock = (row: MosqueRow) => {
+        if (row.jummahTimes?.slots.length) {
+          return `<div class="mt-2 flex flex-wrap items-center gap-1.5">
+            ${row.jummahTimes.slots
+              .map(
+                (slot) =>
+                  `<span class="rounded-full bg-[var(--np-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--np-primary)]">${escapeHtml(formatSlot(slot, lang))}</span>`
+              )
+              .join('')}
+          </div>`;
+        }
+        return `<div class="mt-2 flex items-center gap-1.5 text-[11.5px]">
+          <span class="font-semibold text-[var(--np-text-secondary)]">${t(lang, 'জুমা', "Jumu'ah")}</span>
+          <span class="text-[var(--np-text-muted)]">${t(lang, 'এখনো যোগ হয়নি', 'Not added yet')}</span>
+          <button type="button" data-mosque-add-jummah="${escapeHtml(row.id)}" class="ml-auto font-semibold text-[var(--np-primary)] hover:underline">${t(lang, 'সময় যোগ করুন', 'Add time')}</button>
+        </div>`;
       };
 
       const cardHtml = (row: MosqueRow) => {
@@ -169,14 +269,11 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
             </div>
             <span class="np-mosque-distance">${escapeHtml(formatKm(row.distanceKm, lang))}</span>
           </div>
-          <div class="mt-2 flex items-center gap-1.5 text-[11.5px]">
-            <span class="font-semibold text-[var(--np-text-secondary)]">${t(lang, 'জুমা', "Jumu'ah")}</span>
-            <span class="text-[var(--np-text-muted)]">${t(lang, 'এখনো যোগ হয়নি', 'Not added yet')}</span>
-          </div>
+          ${jummahBlock(row)}
           <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
             <a href="${escapeHtml(directionsUrl(row))}" target="_blank" rel="noopener noreferrer" class="np-mosque-action">${icons.navigation}<span>${t(lang, 'দিকনির্দেশনা', 'Directions')}</span></a>
             ${row.phone ? `<a href="tel:${escapeHtml(row.phone)}" class="np-mosque-action">${icons.phone}<span>${t(lang, 'কল', 'Call')}</span></a>` : ''}
-            <button type="button" data-mosque-show="${escapeHtml(row.id)}" class="np-mosque-action">${icons.map}<span>${t(lang, 'ম্যাপ', 'Map')}</span></button>
+            <button type="button" data-mosque-show="${escapeHtml(row.id)}" class="np-mosque-action">${icons.map}<span>${t(lang, 'ম্যাপে দেখুন', 'Map')}</span></button>
             ${
               row.source === 'seed'
                 ? `<span class="ml-auto text-[10.5px] text-[var(--np-text-muted)]">${t(lang, 'তালিকা অযাচাইকৃত', 'Unconfirmed listing')}</span>`
@@ -190,11 +287,13 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         if (!listEl) return;
         const items = visibleRows();
         if (countEl) {
-          countEl.textContent = t(
-            lang,
-            `ঢাকার কাছে · ${localizeNumber(items.length, lang)}টি মসজিদ`,
-            `Near Dhaka · ${items.length} mosques`
-          );
+          countEl.textContent = geolocated
+            ? t(lang, `আপনার আশপাশে · ${localizeNumber(items.length, lang)}টি মসজিদ`, `Around you · ${items.length} mosques`)
+            : t(
+                lang,
+                `${originLabel} ও আশপাশে · ${localizeNumber(items.length, lang)}টি মসজিদ`,
+                `Around ${originLabel} · ${items.length} mosques`
+              );
         }
         if (items.length === 0) {
           listEl.innerHTML = `<p class="py-8 text-center text-xs text-[var(--np-text-muted)]">${t(
@@ -209,7 +308,6 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
 
       const paintMarkers = () => {
         if (!map) return;
-        // Hundreds of pins collapse into an unreadable blob; the nearest ones carry the map.
         map.setPoints(
           visibleRows()
             .slice(0, MAX_MAP_PINS)
@@ -218,19 +316,39 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         map.setSelected(selectedId);
       };
 
+      const renderAll = () => {
+        rebuildRows();
+        renderList();
+        paintMarkers();
+      };
+
       const selectMosque = (id: string, fly: boolean) => {
         selectedId = id;
         renderList();
         paintMarkers();
         const row = rows.find((item) => item.id === id);
         if (!row || !map) return;
-        if (fly) map.flyTo(row.lat, row.lng, Math.max(15, 15));
+        if (fly) map.flyTo(row.lat, row.lng, 16);
       };
 
-      const renderAll = () => {
-        rebuildRows();
-        renderList();
-        paintMarkers();
+      const openDetail = (id: string) => {
+        const row = rows.find((item) => item.id === id);
+        if (!row) return;
+        selectMosque(id, false);
+        closeDetail?.();
+        closeDetail = openMosqueDetail(
+          {
+            id: row.id,
+            name: row.name,
+            address: row.address,
+            lat: row.lat,
+            lng: row.lng,
+            distanceKm: row.distanceKm,
+            phone: row.phone,
+          },
+          lang,
+          { onChange: renderAll }
+        );
       };
 
       let requestSeq = 0;
@@ -245,11 +363,12 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         if (options.force) setStatus(t(lang, 'লাইভ তালিকা আনা হচ্ছে…', 'Fetching the live list…'));
 
         try {
-          const found = await fetchMosques(center, { signal: controller.signal });
+          const found = await fetchMosques(center, { signal: controller.signal, radiusM: radiusKm * 1000 });
           if (disposed || seq !== requestSeq) return;
           liveMosques = found;
           origin = center;
           renderAll();
+          paintTimes();
           setStatus(
             found.length > 0
               ? t(
@@ -279,7 +398,17 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         map = createMosqueMap(mapEl, {
           center: origin,
           zoom: 13,
-          onSelect: (id) => selectMosque(id, true),
+          onSelect: (id) => openDetail(id),
+          onMoved: () => {
+            if (!map) return;
+            const [lng, lat] = map.getCenter();
+            if (haversineKm(origin[1], origin[0], lat, lng) > AUTO_RELOAD_KM) {
+              window.clearTimeout(moveTimer);
+              moveTimer = window.setTimeout(() => {
+                if (map) void loadLive(map.getCenter());
+              }, 1200);
+            }
+          },
         });
         paintMarkers();
       };
@@ -300,6 +429,9 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             const center: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+            originLabel = t(lang, 'আপনার লোকেশন', 'your location');
+            originTz = -new Date().getTimezoneOffset() / 60;
+            geolocated = true;
             map?.flyTo(center[1], center[0], 14);
             void loadLive(center, { force: true });
           },
@@ -329,6 +461,7 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
 
       // The curated list paints first so the page is never empty, then the live layer merges in.
       renderAll();
+      paintTimes();
       try {
         initMap();
       } catch {
@@ -336,19 +469,38 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       }
       void loadLive(origin);
 
+      const unsubscribe = subscribeJummah(() => {
+        if (!disposed) renderAll();
+      });
+
       const onClick = (event: Event) => {
         const target = event.target as HTMLElement | null;
         if (!target) return;
+
+        const radiusBtn = target.closest('[data-mosque-radius]') as HTMLElement | null;
+        if (radiusBtn?.dataset.mosqueRadius) {
+          radiusKm = Number(radiusBtn.dataset.mosqueRadius) || 5;
+          el.querySelectorAll('[data-mosque-radius]').forEach((btn) => {
+            btn.classList.toggle('np-mosque-radius--active', btn === radiusBtn);
+          });
+          void loadLive(map?.getCenter() ?? origin, { force: true });
+          return;
+        }
+
+        const addBtn = target.closest('[data-mosque-add-jummah]') as HTMLElement | null;
+        if (addBtn?.dataset.mosqueAddJummah) {
+          openDetail(addBtn.dataset.mosqueAddJummah);
+          return;
+        }
+
         const showBtn = target.closest('[data-mosque-show]') as HTMLElement | null;
         if (showBtn?.dataset.mosqueShow) {
           selectMosque(showBtn.dataset.mosqueShow, true);
           return;
         }
-        const card = target.closest('[data-mosque-card]') as HTMLElement | null;
-        if (card?.dataset.mosqueCard) {
-          selectMosque(card.dataset.mosqueCard, true);
-          return;
-        }
+
+        if (target.closest('a')) return;
+
         const filterBtn = target.closest('[data-mosque-filter]') as HTMLElement | null;
         if (filterBtn?.dataset.mosqueFilter) {
           activeFilter = filterBtn.dataset.mosqueFilter as 'all' | 'jummah' | 'phone';
@@ -357,6 +509,12 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
           });
           renderList();
           paintMarkers();
+          return;
+        }
+
+        const card = target.closest('[data-mosque-card]') as HTMLElement | null;
+        if (card?.dataset.mosqueCard) {
+          openDetail(card.dataset.mosqueCard);
         }
       };
       el.addEventListener('click', onClick);
@@ -371,6 +529,10 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       const locateBtn = el.querySelector('#np-mosque-locate');
       const locateHandler = () => locate();
       locateBtn?.addEventListener('click', locateHandler);
+
+      const refreshTimesBtn = el.querySelector('#np-mosque-refresh-times');
+      const refreshTimesHandler = () => locate();
+      refreshTimesBtn?.addEventListener('click', refreshTimesHandler);
 
       const areaBtn = el.querySelector('#np-mosque-search-area');
       const areaHandler = () => {
@@ -394,9 +556,13 @@ export function renderMosquesPage(lang: Language): { html: string; mount: (el: H
       return () => {
         disposed = true;
         abort?.abort();
+        window.clearTimeout(moveTimer);
+        unsubscribe();
+        closeDetail?.();
         el.removeEventListener('click', onClick);
         searchEl?.removeEventListener('input', onSearch);
         locateBtn?.removeEventListener('click', locateHandler);
+        refreshTimesBtn?.removeEventListener('click', refreshTimesHandler);
         areaBtn?.removeEventListener('click', areaHandler);
         retryEl?.removeEventListener('click', retryHandler);
         map?.destroy();

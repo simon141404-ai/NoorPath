@@ -8,7 +8,7 @@ const OVERPASS_ENDPOINTS = [
   'https://overpass.private.coffee/api/interpreter',
 ];
 
-const SEARCH_RADIUS_M = 4000;
+export const SEARCH_RADIUS_M = 5000;
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_ATTEMPTS = 4;
 const DEFAULT_BACKOFF_MS = [400, 900, 1600];
@@ -108,11 +108,11 @@ export function mapElements(elements: OverpassElement[], origin: [number, number
   return out.sort((a, b) => a.distanceKm - b.distanceKm);
 }
 
-export function buildOverpassQuery(center: [number, number]): string {
+export function buildOverpassQuery(center: [number, number], radiusM: number = SEARCH_RADIUS_M): string {
   const [lng, lat] = center;
   return `[out:json][timeout:25];(
-    node["amenity"="place_of_worship"]["religion"="muslim"](around:${SEARCH_RADIUS_M},${lat},${lng});
-    way["amenity"="place_of_worship"]["religion"="muslim"](around:${SEARCH_RADIUS_M},${lat},${lng});
+    node["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusM},${lat},${lng});
+    way["amenity"="place_of_worship"]["religion"="muslim"](around:${radiusM},${lat},${lng});
   );out center tags;`;
 }
 
@@ -178,6 +178,8 @@ async function requestOnce(
 
 export interface FetchMosquesOptions {
   signal: AbortSignal;
+  /** Search radius in metres around the centre point. */
+  radiusM?: number;
   timeoutMs?: number;
   attempts?: number;
   backoffMs?: number[];
@@ -190,12 +192,13 @@ export async function fetchMosques(
 ): Promise<Mosque[]> {
   const {
     signal,
+    radiusM = SEARCH_RADIUS_M,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     attempts = DEFAULT_ATTEMPTS,
     backoffMs = DEFAULT_BACKOFF_MS,
     endpoints = OVERPASS_ENDPOINTS,
   } = options;
-  const body = `data=${encodeURIComponent(buildOverpassQuery(center))}`;
+  const body = `data=${encodeURIComponent(buildOverpassQuery(center, radiusM))}`;
   let lastError: unknown = null;
 
   for (let i = 0; i < attempts; i += 1) {

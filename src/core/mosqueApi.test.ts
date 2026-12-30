@@ -39,7 +39,7 @@ const jsonResponse = (body: unknown, status = 200) =>
 test('buildOverpassQuery asks for muslim places of worship inside the radius', () => {
   const query = buildOverpassQuery(DHAKA);
   assert.match(query, /religion"="muslim/);
-  assert.match(query, /around:4000,23\.7104,90\.4074/);
+  assert.match(query, /around:5000,23\.7104,90\.4074/);
   assert.match(query, /out center tags/);
 });
 

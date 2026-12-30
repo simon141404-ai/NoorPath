@@ -1037,6 +1037,35 @@ body.np-focus-mode [data-rdr-body] h3 {
   color: var(--np-primary-text);
 }
 
+.np-mosque-radius {
+  display: inline-flex;
+  align-items: center;
+  height: 1.6rem;
+  padding: 0 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid var(--np-border);
+  background: var(--np-surface);
+  color: var(--np-text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.np-mosque-radius:hover {
+  border-color: var(--np-primary);
+  color: var(--np-primary);
+}
+
+.np-mosque-radius--active {
+  background: var(--np-primary);
+  border-color: var(--np-primary);
+  color: var(--np-primary-text);
+}
+
 .np-mosque-action {
   display: inline-flex;
   align-items: center;
