@@ -673,3 +673,140 @@ body.np-focus-mode [data-rdr-body] h3 {
 @media (prefers-reduced-motion: reduce) {
   .np-prayer-next { animation: none; }
 }
+
+/* ---- Home dashboard: sky card, sun arc and weekly tracker ---- */
+.np-sky-card {
+  background: linear-gradient(160deg, #1B4B7A 0%, #2E6E9E 55%, #4A93B8 100%);
+  transition: background 900ms ease;
+}
+
+.np-sky-card[data-sky='dawn'] {
+  background: linear-gradient(160deg, #2C4A6B 0%, #B4695C 55%, #E8A05A 100%);
+}
+
+.np-sky-card[data-sky='day'] {
+  background: linear-gradient(160deg, #1B6FA8 0%, #3597CE 55%, #7CC4E4 100%);
+}
+
+.np-sky-card[data-sky='sunset'] {
+  background: linear-gradient(160deg, #3B2450 0%, #8C3B58 55%, #D4763F 100%);
+}
+
+.np-sky-card[data-sky='night'] {
+  background: linear-gradient(160deg, #0B1A33 0%, #14294A 55%, #1F3A63 100%);
+}
+
+.np-sun-label {
+  font-family: var(--np-font-bn);
+}
+
+.np-ayah-arabic {
+  font-family: var(--np-font-arabic, 'Amiri', 'Noto Naskh Arabic', serif);
+}
+
+.np-tracker-dot {
+  background: transparent;
+  cursor: pointer;
+}
+
+.np-tracker-dot svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.np-tracker-dot:hover {
+  border-color: var(--np-primary);
+}
+
+.np-tracker-dot--on {
+  background: var(--np-primary);
+  border-color: var(--np-primary);
+}
+
+/* ---- Mosques page: chips, map pins and popups ---- */
+.np-chip {
+  background: var(--np-surface);
+  color: var(--np-text-secondary);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.np-chip--active {
+  background: var(--np-primary);
+  border-color: var(--np-primary);
+  color: var(--np-primary-text);
+}
+
+.np-mosque-pin {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: block;
+}
+
+.np-mosque-pin__dot {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px 9999px 9999px 2px;
+  transform: rotate(45deg);
+  background: linear-gradient(160deg, #F0C75E, #C79A2E);
+  border: 2px solid #FFF6DC;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.28);
+  transition: transform 150ms ease;
+}
+
+.np-mosque-pin--active .np-mosque-pin__dot {
+  background: linear-gradient(160deg, #1E6B4F, #144530);
+  border-color: #F0C75E;
+  transform: rotate(45deg) scale(1.25);
+}
+
+.np-mosque-popup {
+  font-family: var(--np-font-bn);
+  color: #1E2421;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.np-mosque-popup__meta {
+  font-size: 11px;
+  color: #4A5750;
+}
+
+.np-mosque-popup a {
+  font-size: 11px;
+  font-weight: 700;
+  color: #144530;
+  text-decoration: underline;
+}
+
+.maplibregl-popup-content {
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+}
+
+/* ---- Ayah card designer ---- */
+.np-seg {
+  color: var(--np-text-secondary);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.np-seg--active {
+  background: var(--np-surface);
+  color: var(--np-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.np-shape,
+.np-theme-swatch {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.np-theme-swatch {
+  min-height: 2.5rem;
+  overflow: hidden;
+}

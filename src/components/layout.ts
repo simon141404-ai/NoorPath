@@ -237,6 +237,7 @@ export function renderSidebar(currentPath: string, lang: Language): string {
   ];
 
   const toolItems = [
+    { href: '/mosques', icon: icons.mosque, label: t(lang, 'মসজিদ', 'Mosques') },
     vis.prayerTimes && { href: '/prayer-times', icon: icons.clock, label: t(lang, 'নামাজের সময়সূচি', 'Prayer Times') },
     vis.calendar && { href: '/calendar', icon: icons.calendar, label: t(lang, 'হিজরি ক্যালেন্ডার', 'Hijri Calendar') },
     vis.qibla !== false && { href: '/qibla', icon: icons.compass, label: t(lang, 'কিবলা কম্পাস', 'Qibla Compass') },

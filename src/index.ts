@@ -32,6 +32,7 @@ import { renderInfoPage } from './pages/info';
 import { renderJanazahPage } from './pages/janazah';
 import { renderLibraryArticlePage, renderLibraryHubPage } from './pages/library';
 import { renderNamazDetailPage, renderNamazHubPage, renderPurificationPage } from './pages/namaz';
+import { renderMosquesPage } from './pages/mosques';
 import { renderNamesPage } from './pages/names';
 import { renderBookmarksPage, renderSearchPage, renderSettingsPage, type PWAInstallController } from './pages/personal';
 import { renderPilgrimagePage } from './pages/pilgrimage';
@@ -138,6 +139,7 @@ function resolvePage(route: RouteMatch) {
   if (first === 'dua') {
     return renderDuaPage(second, route.segments[2], lang);
   }
+  if (first === 'mosques') return renderMosquesPage(lang);
   if (first === 'prayer-times') return renderPrayerTimesPage(lang);
   if (first === 'qibla') return renderQiblaPage(lang);
   if (first === 'calendar') return renderCalendarPage(lang, false);

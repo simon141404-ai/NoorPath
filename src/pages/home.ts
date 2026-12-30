@@ -27,6 +27,7 @@ import { HISTORY_ERAS } from '../data/islamicHistoryData';
 import { getBanglaDate } from '../data/islamicCalendarData';
 import { DAILY_VERSE } from '../data/quranData';
 import { openArticleReader } from '../components/articleReaderModal';
+import { mountHomeDashboard, renderHomeDashboard } from '../components/homeDashboard';
 import { icons, starDivider } from '../components/icons';
 import { copyToClipboard, showToast } from '../components/toast';
 import type { DailyWorshipLog, Language } from '../types';
@@ -215,6 +216,8 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
           </div>
         </div>
       </section>
+
+      ${renderHomeDashboard(lang)}
 
       <!-- 2. Prayer Times Bar (6 Cards + District/City Selector Dropdown) -->
       <section aria-labelledby="today-prayers-heading">
@@ -726,6 +729,8 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
         countdownEl.textContent = formatDuration(nx.remainingSeconds, getState().prefs.language);
       }, 1000);
 
+      const disposeDashboard = mountHomeDashboard(el, getState().prefs.language);
+
       const citySelect = el.querySelector('#home-city-select') as HTMLSelectElement | null;
       const onCityChange = () => {
         if (!citySelect) return;
@@ -825,6 +830,7 @@ export function renderHomePage(lang: Language): { html: string; mount: (el: HTML
       el.addEventListener('click', onClick);
 
       return () => {
+        disposeDashboard();
         clearInterval(timer);
         citySelect?.removeEventListener('change', onCityChange);
         el.removeEventListener('change', onChange);

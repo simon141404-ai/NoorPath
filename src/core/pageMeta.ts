@@ -24,6 +24,7 @@ const STATIC_TITLES: Record<string, { bn: string; en: string; descriptionBn?: st
   wudu: { bn: 'ওযু', en: 'Wudu', descriptionBn: 'ওযুর সঠিক নিয়ম, ফরজ ও মাসআলা।' },
   ghusl: { bn: 'গোসল', en: 'Ghusl', descriptionBn: 'গোসলের ফরজ ও সুন্নাহ পদ্ধতি।' },
   tayammum: { bn: 'তায়াম্মুম', en: 'Tayammum', descriptionBn: 'তায়াম্মুমের নিয়ম ও বৈধতার শর্ত।' },
+  mosques: { bn: 'মসজিদ', en: 'Mosques', descriptionBn: 'আপনার কাছাকাছি মসজিদ খুঁজুন, দূরত্ব, দিকনির্দেশনা ও যোগাযোগের তথ্যসহ।' },
   'prayer-times': { bn: 'নামাজের সময়', en: 'Prayer Times', descriptionBn: 'আপনার শহরের নির্ভুল নামাজের সময়সূচি।' },
   qibla: { bn: 'কিবলা', en: 'Qibla', descriptionBn: 'কিবলার দিক নির্ণয়।' },
   calendar: { bn: 'হিজরি ক্যালেন্ডার', en: 'Hijri Calendar', descriptionBn: 'হিজরি ও ইংরেজি তারিখ, রমজান ও ঈদের সময়।' },
