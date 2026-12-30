@@ -1834,7 +1834,6 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
 
       let rafPending = false;
       const onScroll = () => {
-        if (Date.now() - mountedAt > 900) markUserScroll();
         if (rafPending) return;
         rafPending = true;
         requestAnimationFrame(() => {
@@ -1852,6 +1851,11 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         });
       };
       window.addEventListener('scroll', onScroll, { passive: true });
+      // Scroll events also fire for layout shifts (late font loading, image tiles), so only
+      // genuine input marks the reader as scrolling.
+      for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown'] as const) {
+        window.addEventListener(type, markUserScroll, { passive: true });
+      }
 
       /**
        * A surah that fits on one screen never scrolls, so the observer has nothing to report.
@@ -2185,6 +2189,9 @@ export function renderQuranReaderPage(surahNum: number, lang: Language): { html:
         observer?.disconnect();
         el.removeEventListener('change', onChange);
         window.removeEventListener('scroll', onScroll);
+        for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown'] as const) {
+          window.removeEventListener(type, markUserScroll);
+        }
         document.removeEventListener('keydown', onKeyDown);
         el.removeEventListener('input', onInput);
         el.removeEventListener('click', onClick);
